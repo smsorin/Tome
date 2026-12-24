@@ -264,6 +264,10 @@ button.empty {
   border: 1px solid var(--line);
 }
 .marker-todo, .marker-later, .marker-now, .marker-doing { color: var(--accent); }
+button.marker { position: relative; cursor: pointer; }
+button.marker:hover { border-color: var(--accent); }
+/* A larger touch target than the small label. */
+button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .props, .page-props { font-size: 0.8rem; color: var(--muted); }
 .props { margin: 0.1rem 0 0.25rem; }
 .page-props { margin-bottom: 0.75rem; padding: 0.4rem 0.6rem; background: var(--soft); border-radius: 6px; }

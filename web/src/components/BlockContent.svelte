@@ -1,13 +1,20 @@
 <script lang="ts">
   // One block's text (with task marker) and its properties, rendered.
+  // With `onswitch`, clicking a LATER/NOW/TODO/DOING marker calls it (M7).
   import type { Property } from '../lib/bindings/Property'
   import { md } from '../lib/markdown'
-  import { splitMarker } from '../lib/outline'
+  import { splitMarker, switchedMarker } from '../lib/outline'
   import { pageHref } from '../lib/router.svelte'
 
-  let { text, properties = [] }: { text: string; properties?: Property[] } = $props()
+  let {
+    text,
+    properties = [],
+    onswitch,
+  }: { text: string; properties?: Property[]; onswitch?: () => void } = $props()
 
   const parts = $derived(splitMarker(text))
+  const markerClass = $derived(`marker marker-${parts.marker?.toLowerCase()}`)
+  const next = $derived(switchedMarker(parts.marker))
   const html = $derived(md.render(parts.text))
   const isList = (key: string) => ['tags', 'alias'].includes(key.toLowerCase())
   const names = (value: string) =>
@@ -18,7 +25,11 @@
 </script>
 
 <div class={['block-content', { done: parts.marker === 'DONE' || parts.marker?.startsWith('CANCEL') }]}>
-  {#if parts.marker}<span class="marker marker-{parts.marker.toLowerCase()}">{parts.marker}</span>{/if}
+  {#if next && onswitch}
+    <button class={markerClass} title="Switch to {next}" onclick={onswitch}>{parts.marker}</button>
+  {:else if parts.marker}
+    <span class={markerClass}>{parts.marker}</span>
+  {/if}
   <div class="md">{@html html}</div>
 </div>
 {#if properties.length}

@@ -171,3 +171,11 @@ export function splitMarker(text: string): { marker: string | null; text: string
   const m = MARKER.exec(text)
   return m ? { marker: m[1], text: text.slice(m[0].length) } : { marker: null, text }
 }
+
+/** What clicking a marker switches it to: not started <-> in progress, in either naming (M7). */
+const SWITCH: Record<string, string> = { LATER: 'NOW', NOW: 'LATER', TODO: 'DOING', DOING: 'TODO' }
+
+/** The marker that clicking `marker` switches to; null when it doesn't switch (`DONE`, ...). */
+export function switchedMarker(marker: string | null): string | null {
+  return (marker && SWITCH[marker]) || null
+}

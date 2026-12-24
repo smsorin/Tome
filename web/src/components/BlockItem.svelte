@@ -11,12 +11,14 @@
     editing = null,
     editor,
     onedit,
+    onswitch,
   }: {
     node: BlockNode
     offset?: number
     editing?: number | null
     editor?: Snippet
     onedit?: (segment: number, before: string | null) => void
+    onswitch?: (segment: number) => void
   } = $props()
 
   const segment = $derived(node.index + offset)
@@ -28,13 +30,13 @@
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="block-body" onclick={(e) => onedit && clickToEdit(e, (before) => onedit(segment, before))}>
-      <BlockContent text={node.block.text} properties={node.block.properties} />
+      <BlockContent text={node.block.text} properties={node.block.properties} onswitch={onswitch && (() => onswitch(segment))} />
     </div>
   {/if}
   {#if node.children.length}
     <ul class="blocks">
       {#each node.children as child (child.block.line)}
-        <BlockItem node={child} {offset} {editing} {editor} {onedit} />
+        <BlockItem node={child} {offset} {editing} {editor} {onedit} {onswitch} />
       {/each}
     </ul>
   {/if}

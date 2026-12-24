@@ -52,6 +52,27 @@ test('edit blocks inline with outline keys', async ({ page }, info) => {
   )
 })
 
+test('switch a task between not started and in progress', async ({ page }, info) => {
+  const title = pageName(info, 'Edit markers')
+  const content = '- LATER read a [[link]]\n- TODO write\n\t- DONE outline\n'
+  await put(page.request, title, content)
+  await page.goto(url(title))
+  const saved = async () => (await (await page.request.get(api(title))).json()).content
+
+  await page.getByRole('button', { name: 'LATER' }).click()
+  await page.getByRole('button', { name: 'TODO' }).click()
+  await expect(editor(page)).toBeHidden()
+  await expect.poll(saved).toBe('- NOW read a [[link]]\n- DOING write\n\t- DONE outline\n')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  // Off the label, so its hover style isn't in the screenshot.
+  await page.mouse.move(0, 0)
+  await shot(page, 'edit-markers-switched.png')
+
+  await page.getByRole('button', { name: 'NOW' }).click()
+  await page.getByRole('button', { name: 'DOING' }).click()
+  await expect.poll(saved).toBe(content)
+})
+
 test('the cursor goes where the block was clicked', async ({ page }, info) => {
   const title = pageName(info, 'Edit click')
   await put(page.request, title, '- A [[link]] then **bold** and a longwordinthemiddle here\n')

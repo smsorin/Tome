@@ -3,7 +3,7 @@
 // segment per outline block, in file order (the same blocks as parsePage).
 // Every operation rewrites only the lines of the blocks it touches; all other
 // bytes, line endings and the trailing newline stay as they were.
-import { parsePage } from './outline'
+import { parsePage, parseProperty, splitMarker, switchedMarker } from './outline'
 
 export type SegmentKind = 'props' | 'preamble' | 'block'
 
@@ -115,6 +115,19 @@ export function setSegmentText(content: string, i: number, text: string): string
   }
   doc.lines.splice(s.start, s.end - s.start, ...next)
   return fromDoc(doc)
+}
+
+/** Switches segment `i`'s task marker (LATER <-> NOW, TODO <-> DOING); null if it has none that switches. */
+export function switchMarker(content: string, i: number): string | null {
+  const text = segmentText(content, i).split('\n')
+  // Properties may come before the text, which is where the marker shows.
+  const at = text.findIndex((l) => !parseProperty(l))
+  if (at < 0) return null
+  const { marker } = splitMarker(text[at])
+  const to = switchedMarker(marker)
+  if (!marker || !to) return null
+  text[at] = to + text[at].slice(marker.length)
+  return setSegmentText(content, i, text.join('\n'))
 }
 
 /** Segment index just past `i`'s subtree. */

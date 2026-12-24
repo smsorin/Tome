@@ -1,12 +1,12 @@
 // Clicking rendered text to edit it, with the cursor where the click was.
 
 /**
- * Starts editing on a click, unless it was on a link or ended a text
- * selection. `edit` gets the rendered text of `container` before the click
+ * Starts editing on a click, unless it was on a link or button or ended a
+ * text selection. `edit` gets the rendered text of `container` before the click
  * point (null when the browser can't tell), for `sourceOffset`.
  */
 export function clickToEdit(event: MouseEvent, edit: (before: string | null) => void) {
-  if ((event.target as Element).closest('a')) return
+  if ((event.target as Element).closest('a, button')) return
   if (window.getSelection()?.toString()) return
   edit(textBefore(event, event.currentTarget as Element))
 }

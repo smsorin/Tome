@@ -13,6 +13,7 @@
     segmentText,
     setSegmentText,
     splitBlock,
+    switchMarker,
     type Edit,
   } from '../lib/edit'
   import { sourceOffset } from '../lib/click'
@@ -153,6 +154,15 @@
     commit()
     const text = segmentText(content, index)
     editing = { index, cursor: before === null ? text.length : sourceOffset(text, before), key: ++keys }
+  }
+
+  /** Switches a clicked task marker (LATER <-> NOW, TODO <-> DOING; M7), without opening the editor. */
+  function clickMarker(index: number) {
+    if (editing) stopEdit()
+    const switched = switchMarker(content, index)
+    if (switched === null) return
+    content = switched
+    saver?.change()
   }
 
   /** Edits the page properties from the task banner, at the end of property `key`'s line. */
@@ -320,6 +330,7 @@
         editing={editing?.index ?? null}
         editor={blockEditor}
         onedit={clickEdit}
+        onswitch={clickMarker}
       />
     {/if}
     {#if editing && !rawView}

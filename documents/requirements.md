@@ -65,6 +65,7 @@ IDs are for cross-referencing in issues and commits.
 - **M1** CommonMark + GFM (tables, task lists, strikethrough, autolinks).
 - **M2** LogSeq outline structure: nested bullets rendered as collapsible blocks.
 - **M3** LogSeq extras that are commonly used: `TODO`/`DONE`/`NOW`/`LATER` markers, `key:: value` properties (rendered subtly or hidden), page properties at the top of the file.
+- **M7** Clicking a `LATER` or `TODO` label switches it to `NOW` or `DOING`, and clicking again switches it back (`LATER` ↔ `NOW`, `TODO` ↔ `DOING`). Other markers don't react, and no time tracking is written. *(Done, D-035.)*
 - **M4** Images and assets from `assets/` are served and displayed.
 - **M5** Unsupported syntax (block refs, embeds, queries, macros) is rendered as visible literal text, never dropped.
 - **M6** Conflicted files (jj conflict markers) are shown as raw text with a clear conflict banner.
