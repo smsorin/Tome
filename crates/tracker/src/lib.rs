@@ -2,6 +2,7 @@
 
 mod assets;
 pub mod cli;
+pub mod mount;
 pub mod write;
 
 use std::future::Future;
@@ -186,7 +187,11 @@ pub async fn run(
     args: cli::Args,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
+    if args.require_mount {
+        mount::require_mount(&args.dir)?;
+    }
     let mut state = AppState::open(&args.dir)?;
+    mount::require_writable(state.repo.root())?;
     state.today_override = args.today;
     tracing::info!(
         root = %state.repo.root().display(),

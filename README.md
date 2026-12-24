@@ -41,3 +41,11 @@ target/release/tracker /path/to/notes          # localhost:4747
 target/release/tracker /path/to/notes --listen-all --port 8080
 ```
 The notes directory must be a jj repository root (`jj git init --colocate`).
+
+### Docker
+```sh
+make docker                                   # builds the image `tracker`
+docker run -d -p 127.0.0.1:4747:4747 \
+  -v /path/to/notes:/notes --user "$(id -u):$(id -g)" -e TZ=Europe/Zurich tracker
+```
+The notes are never stored in the container: it refuses to start unless a directory is mounted at `/notes`, is a jj repo and is writable by the container's user (`--user`, default uid 1000). Set `TZ`, because "today" is the server's date. Extra arguments are passed to `tracker` (e.g. `--port 8080`). See `compose.yaml` for Docker Compose and D-032 for details. `make docker-test` builds the image and checks those refusals.

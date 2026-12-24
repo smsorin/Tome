@@ -3,7 +3,7 @@ export PATH := $(HOME)/.cargo/bin:$(PATH)
 
 DEV_GRAPH := target/dev-graph
 
-.PHONY: help web build test coverage visual visual-prereqs visual-update check dev-graph dev-server dev-web clean-dev-graph
+.PHONY: help web build test coverage visual visual-prereqs visual-update check dev-graph dev-server dev-web clean-dev-graph docker docker-test
 
 help:
 	@echo "make build       - release binary with embedded UI (target/release/tracker)"
@@ -14,6 +14,8 @@ help:
 	@echo "make check       - everything: tests, coverage, visual, clippy, rustfmt"
 	@echo "make dev-server  - run the server (debug) against a scratch copy of the fixture graph"
 	@echo "make dev-web     - Vite dev server with hot reload, proxies /api to dev-server"
+	@echo "make docker      - build the container image (tracker:latest; notes are mounted at /notes)"
+	@echo "make docker-test - build the image and check it refuses to start without a proper notes mount"
 	@echo "make dev-graph   - (re)create the scratch graph at $(DEV_GRAPH)"
 
 web/node_modules: web/package.json
@@ -51,6 +53,13 @@ check: test coverage visual
 	cargo clippy --all-targets -- -D warnings
 	cargo fmt --check
 	cd web && npm run check
+
+# The image builds the UI and the binary itself; no local build needed.
+docker:
+	docker build -t tracker .
+
+docker-test:
+	docker/test.sh
 
 # A throwaway jj repo with a copy of the fixture graph. Never point dev tools at real notes.
 $(DEV_GRAPH):

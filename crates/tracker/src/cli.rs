@@ -23,6 +23,12 @@ pub struct Args {
     #[arg(long)]
     pub bind: Option<IpAddr>,
 
+    /// Refuse to start unless DIR is on a mounted volume rather than the
+    /// root filesystem. The Docker image sets this, so notes can't end up
+    /// inside the container.
+    #[arg(long)]
+    pub require_mount: bool,
+
     /// Pretend today is this date (YYYY-MM-DD). For tests only.
     #[arg(long, hide = true)]
     pub today: Option<chrono::NaiveDate>,
@@ -49,6 +55,12 @@ mod tests {
         assert_eq!(args.addr(), "127.0.0.1:4747".parse().unwrap());
         assert_eq!(args.dir, PathBuf::from("."));
         assert_eq!(args.today, None);
+        assert!(!args.require_mount);
+    }
+
+    #[test]
+    fn require_mount_flag() {
+        assert!(Args::parse_from(["tracker", "--require-mount"]).require_mount);
     }
 
     #[test]
