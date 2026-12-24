@@ -164,6 +164,13 @@ export function blockTree(blocks: Block[]): BlockNode[] {
   return roots
 }
 
+/** Index of the top-level block that contains block `index` (itself, if it's top-level). */
+export function rootBlock(blocks: Block[], index: number): number {
+  let root = index
+  for (let parent = blocks[root]?.parent; parent != null; parent = blocks[root].parent) root = parent
+  return root
+}
+
 const MARKER = /^(TODO|DOING|DONE|LATER|NOW|WAITING|CANCELED|CANCELLED)(?: |$)/
 
 /** Splits a leading task marker (`TODO`, `DONE`, ...) off a block's text. */

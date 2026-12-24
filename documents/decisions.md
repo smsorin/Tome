@@ -162,3 +162,12 @@ Not strong security: the aim is that a guest on the same Wi-Fi can't open the jo
 - **Edits from before the move** (another device, or one that was offline) are merged into the moved file: when the base version has no such file in `done/`, the one in `pages/` is the base, and the other way round.
 - **Aliases:** names that match no indexed page or `done/` title are looked up among the aliases in `done/`. That reads those files, only when a page isn't found otherwise. A done task's linked references include links by alias.
 - Not done yet: files moved by hand still need a restart to be noticed (file watcher, S4).
+
+## D-038 — Privacy mode (2026-12-24, accepted)
+Against somebody glancing at the screen, not against anyone using the device: the text is still in the page.
+- **One root at a time** (the user's choice): each first-level bullet is a root, readable or blurred together with everything under it. The current root is the one being edited or last pressed. Page properties (with the task banner's fields), each linked reference and the raw view count as one item each. Opening a page starts with nothing current, so everything is blurred.
+- **The first press only unblurs.** It doesn't edit, follow a link or switch a task marker, as the user can't see what they're pressing. Once readable, the root reacts as usual.
+- **Not blurred:** page titles, in the page itself, the sidebar and the headings of linked references; and the Tasks page. Privacy mode is about the notes on a single page (the user's scope).
+- The switch is remembered per browser, so a reload stays blurred. Pressing it keeps the cursor in the block being edited.
+- If a save merges changes made elsewhere while nothing is being edited, everything is blurred again, because the blocks may have moved.
+- On phones the header now stays at the top while scrolling, so that Privacy (and Today, J1) are always in reach.

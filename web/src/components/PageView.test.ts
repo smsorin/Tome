@@ -7,6 +7,7 @@ import { connection } from '../lib/connection.svelte'
 import { recall } from '../lib/offline'
 import { pendingFor, queue } from '../lib/outbox.svelte'
 import { loadPages, pageList } from '../lib/pages.svelte'
+import { privacy } from '../lib/privacy.svelte'
 import { mockFetch } from '../test/fetch'
 import PageView from './PageView.svelte'
 
@@ -789,5 +790,33 @@ describe('PageView editing', () => {
     unmount()
     await waitFor(() => expect(puts(fetch)).toBe(2))
     expect(sent(fetch, 1).content).toBe('- a12\n')
+  })
+
+  it('in privacy mode, a merge blurs everything unless a block is being edited', async () => {
+    const merged = (body: unknown) => ({ ...accept()(body), content: '- from elsewhere\n' + (body as { content: string }).content, merged: true })
+    mockFetch({ '/api/pages/Project%20Alpha': view({ content: '- a\n- b\n' }), 'PUT /api/pages/Project%20Alpha': merged })
+    privacy.on = true
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await screen.findByText('b')
+    await fireEvent.click(blockBody(container, 'b'))
+    type(await editor(), '!')
+    expect(container.querySelectorAll('.block:not([data-veiled])')).toHaveLength(1)
+    await press(await editor(), 'Escape')
+    // Block 1 is now `a`, which wasn't readable before.
+    await screen.findByText('from elsewhere')
+    expect(container.querySelectorAll('.block:not([data-veiled])')).toHaveLength(0)
+    privacy.on = false
+  })
+
+  it('in privacy mode, typing in the raw view makes it readable', async () => {
+    mockFetch({ '/api/pages/Project%20Alpha': view(), 'PUT /api/pages/Project%20Alpha': accept() })
+    localStorage.setItem('tracker:raw:project alpha', '1')
+    privacy.on = true
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    const ed = await editor('Edit page')
+    expect(container.querySelector('.raw')).toHaveAttribute('data-veiled')
+    type(ed, 'x')
+    await waitFor(() => expect(container.querySelector('.raw')).not.toHaveAttribute('data-veiled'))
+    privacy.on = false
   })
 })

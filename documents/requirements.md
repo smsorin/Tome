@@ -99,3 +99,4 @@ IDs are for cross-referencing in issues and commits.
 - **U1** Small, efficient visuals: minimal chrome, small bundle, fast first paint. No heavy UI framework or component library.
 - **U2** Desktop: a sidebar with navigation (Today, journals, pages, search). Mobile: a compact header with the same controls.
 - **U3** Detailed UI design happens per feature, as we get to it.
+- **U4** **Privacy mode:** a **Privacy** button that's always in view (sidebar on desktop, header on mobile) blurs a page's notes so they can't be read at a glance. Only the current **root** stays readable: the first-level bullet being worked in, with everything under it. Pressing something blurred makes it the current one, and blurs the one before. *(Done, D-038.)*

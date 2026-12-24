@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockTree, parsePage, parseProperty, splitMarker, switchedMarker } from './outline'
+import { blockTree, parsePage, rootBlock, parseProperty, splitMarker, switchedMarker } from './outline'
 import { dedup, lines, propertyRefs, scanRefs } from './refs'
 
 // Edge cases mirrored from crates/graph/src/parse.rs unit tests.
@@ -65,6 +65,13 @@ describe('parsePage', () => {
     const tree = blockTree(parsePage('- a\n\t- b\n\t\t- c\n- d\n').blocks)
     expect(tree.map((n) => n.block.text)).toEqual(['a', 'd'])
     expect(tree[0].children[0].children[0].block.text).toBe('c')
+  })
+})
+
+describe('rootBlock', () => {
+  it('finds the top-level block', () => {
+    const { blocks } = parsePage('- a\n\t- b\n\t\t- c\n- d\n\t- e\n')
+    expect([0, 1, 2, 3, 4].map((i) => rootBlock(blocks, i))).toEqual([0, 0, 0, 3, 3])
   })
 })
 

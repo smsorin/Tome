@@ -16,6 +16,8 @@
     switchMarker,
     type Edit,
   } from '../lib/edit'
+  import { parsePage, rootBlock } from '../lib/outline'
+  import { blockKey, privacy, propsKey, rawKey as rawPrivacyKey, veiled } from '../lib/privacy.svelte'
   import { sourceOffset } from '../lib/click'
   import { loadPages, pageList } from '../lib/pages.svelte'
   import { connection } from '../lib/connection.svelte'
@@ -51,8 +53,8 @@
   let keys = 0
 
   const segs = $derived(segments(content))
-  // The task banner edits the page properties (segment 0), where the task's keys are.
-  const taskProps = $derived(segs[0]?.kind === 'props')
+  // Segment 0 is the page properties. The task banner edits those: the task's keys are there.
+  const hasProps = $derived(segs[0]?.kind === 'props')
   const conflict = $derived(hasConflict(content))
   const rawView = $derived(raw || conflict)
   const titles = () => pageList.pages.map((p) => p.title)
@@ -98,6 +100,14 @@
   $effect(() => {
     if (connection.online) saver?.retry()
   })
+
+  /** In privacy mode, what's being edited stays readable: its top-level block, or the page properties. */
+  function reveal() {
+    if (!page || !editing) return
+    const block = editing.index - (hasProps ? 1 : 0)
+    privacy.open = block < 0 ? propsKey(page.title) : blockKey(page.title, rootBlock(parsePage(content).blocks, block))
+  }
+  $effect.pre(reveal)
 
   /** Puts the editor's pending text into `content`. */
   function commit() {
@@ -147,7 +157,11 @@
     // Merged with changes made elsewhere: show the merged file.
     content = result.content
     if (rawView) rawKey++
-    else if (editing) editing = editing.index < segs.length ? { ...editing, key: ++keys } : null
+    else {
+      if (editing) editing = editing.index < segs.length ? { ...editing, key: ++keys } : null
+      // Blocks may have moved, so the readable one could now be another.
+      if (!editing) privacy.open = null
+    }
   }
 
   function startEdit(index: number, cursor?: number) {
@@ -257,6 +271,7 @@
 
   function stopEdit() {
     commit()
+    reveal() // `commit` can move the block
     editing = null
     if (beforeAppend !== null) content = beforeAppend
     beforeAppend = null
@@ -270,6 +285,7 @@
 
   function onRawChange(text: string) {
     content = text
+    privacy.open = rawPrivacyKey(page!.title) // never type into blurred text
     saver?.change()
   }
 
@@ -331,12 +347,13 @@
     {#if page.aliases.length}
       <p class="aliases">Also known as {page.aliases.join(', ')}</p>
     {/if}
-    {#if page.task && !(editing?.index === 0 && taskProps)}
+    {#if page.task && !(editing?.index === 0 && hasProps)}
       <TaskBanner
         task={page.task}
-        onedit={taskProps && !rawView ? bannerEdit : undefined}
+        onedit={hasProps && !rawView ? bannerEdit : undefined}
         onmove={page.kind === 'page' && !conflict ? moveTask : undefined}
         disabled={moving || !connection.online}
+        veil={veiled(propsKey(page.title))}
       />
     {/if}
     {#if moveError}<p class="error" role="alert">{moveError}</p>{/if}
@@ -349,7 +366,7 @@
     {/if}
     {#if rawView}
       {#key rawKey}
-        <div class="raw">
+        <div class="raw" data-veiled={veiled(rawPrivacyKey(page.title))}>
           <Editor text={content} cursor={0} label="Edit page" {titles} onchange={onRawChange} />
         </div>
       {/key}
@@ -359,6 +376,7 @@
       </button>
     {:else}
       <Outline
+        title={page.title}
         {content}
         hideProps={page.task ? TASK_KEYS : []}
         editing={editing?.index ?? null}
