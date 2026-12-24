@@ -204,3 +204,11 @@ Typing `#gifts` suggests [[Christmas]], even if nothing is called "gifts".
 - **Not enough memory:** if the vectors need more than half of what's free (in the container, if there is one), suggestions are off, with a warning in the log. `TODO` in `related.rs`: search the file on disk instead.
 - **UI:** matches by name show at once, as before. Related pages follow 300 ms after the last key, below them, on a purple background and labelled "related" (at most 5). Enter never picks one that wasn't chosen: if no name matches, the first option is what was typed, labelled "new page". Offline, or if the provider fails or takes longer than 3 s, there are just none.
 - **Cutoff:** pages less similar than `min_similarity` in `[ai.embeddings]` aren't suggested. `TODO`: the default, 0.5, is a guess, left for later by the user. To be tuned with `cargo run -p ai --example similarity` on made-up notes.
+
+## D-042 — No MCP server for the providers' own apps, for now (2026-12-24, on hold)
+The wish: ask questions about the notes in a normal Claude or Gemini chat, without downloading or uploading files. The idea was for Tracker to offer its notes as MCP tools (search, read pages and journals, follow links, list tasks). Dropped for now, to come back to later:
+- **No nice way from the Docker container to the regular apps.** claude.ai, the Claude phone apps and the Gemini app connect to MCP servers from the provider's cloud, so Tracker would have to be reachable from the internet. It isn't, and won't be (D-008).
+- **Not wanted:** running Claude Code or Gemini CLI in the container.
+- **Considered:** a `tracker mcp` command on the user's computer, which Claude Desktop starts and which talks to Tracker over the LAN or VPN. It needs a program and settings on each computer, and doesn't cover phones or the Gemini app.
+- **Still open:** a chat page in Tracker itself, using the `Assistant` interface (D-039). It works wherever Tracker does, phones included, but needs API keys and isn't the providers' own app.
+- **Worth checking again:** whether the apps can reach private MCP servers by then. In December 2026 Claude had tunnels for that only on Enterprise plans.
