@@ -1,0 +1,63 @@
+{
+  "page_properties": [],
+  "page_refs": [],
+  "blocks": [
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 1,
+      "text": "Ends with punctuation #reading. and #project, and (#paren) and #q? and #colon: end",
+      "properties": [],
+      "refs": [
+        "reading",
+        "project",
+        "paren",
+        "q",
+        "colon"
+      ]
+    },
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 2,
+      "text": "Not tags: foo#bar, https://example.com/page#section, `#code` and `[[code]]`, # space, ## heading-ish",
+      "properties": [],
+      "refs": []
+    },
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 3,
+      "text": "Escaped \\#nope and **#bold** and #[[With Space]]. Also #v1.2 and #a/b",
+      "properties": [],
+      "refs": [
+        "With Space",
+        "v1.2",
+        "a/b"
+      ]
+    },
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 4,
+      "text": "```\n[[in fence]] #infence\n- not a block\n```",
+      "properties": [],
+      "refs": []
+    },
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 8,
+      "text": "After fence #after",
+      "properties": [],
+      "refs": [
+        "after"
+      ]
+    }
+  ]
+}

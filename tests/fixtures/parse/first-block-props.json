@@ -1,0 +1,26 @@
+{
+  "page_properties": [
+    [
+      "title",
+      "Custom"
+    ],
+    [
+      "tags",
+      "x"
+    ]
+  ],
+  "page_refs": [
+    "x"
+  ],
+  "blocks": [
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 3,
+      "text": "Real block",
+      "properties": [],
+      "refs": []
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "page_properties": [],
+  "page_refs": [],
+  "blocks": [
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 1,
+      "text": "a\ncontinuation of a",
+      "properties": [],
+      "refs": []
+    },
+    {
+      "depth": 1,
+      "parent": 0,
+      "preamble": false,
+      "line": 3,
+      "text": "b",
+      "properties": [],
+      "refs": []
+    },
+    {
+      "depth": 2,
+      "parent": 1,
+      "preamble": false,
+      "line": 4,
+      "text": "c",
+      "properties": [],
+      "refs": []
+    },
+    {
+      "depth": 1,
+      "parent": 0,
+      "preamble": false,
+      "line": 6,
+      "text": "d",
+      "properties": [],
+      "refs": []
+    },
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 7,
+      "text": "",
+      "properties": [],
+      "refs": []
+    }
+  ]
+}

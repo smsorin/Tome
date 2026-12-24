@@ -1,0 +1,28 @@
+{
+  "page_properties": [],
+  "page_refs": [],
+  "blocks": [
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 1,
+      "text": "DONE call [[Bob]]\nwith a second line\n\n    indented code-looking line",
+      "properties": [],
+      "refs": [
+        "Bob"
+      ]
+    },
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 5,
+      "text": "[[outer [[inner]] ]] and [[]] and [[unclosed",
+      "properties": [],
+      "refs": [
+        "outer [[inner]]"
+      ]
+    }
+  ]
+}

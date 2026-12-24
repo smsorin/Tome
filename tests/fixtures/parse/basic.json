@@ -1,0 +1,30 @@
+{
+  "page_properties": [],
+  "page_refs": [],
+  "blocks": [
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 1,
+      "text": "First block with a [[Page Link]] and a #tag",
+      "properties": [],
+      "refs": [
+        "Page Link",
+        "tag"
+      ]
+    },
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 2,
+      "text": "Second block #[[Multi Word]] and [[page link]] again, [[Page Link]] dup",
+      "properties": [],
+      "refs": [
+        "Multi Word",
+        "page link"
+      ]
+    }
+  ]
+}

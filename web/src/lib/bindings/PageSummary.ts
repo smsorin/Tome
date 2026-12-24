@@ -10,7 +10,7 @@ export type PageSummary = {
  */
 id: string, 
 /**
- * Display title, original casing.
+ * Display title, original casing. Journals use the graph's title format.
  */
 title: string, kind: PageKind, 
 /**
