@@ -10,6 +10,7 @@ import {
   segmentText,
   setSegmentText,
   splitBlock,
+  switchMarker,
 } from './edit'
 
 const page = [
@@ -177,5 +178,28 @@ describe('helpers', () => {
     expect(hasConflict('<<<<<<<\n>>>>>>>\n')).toBe(true)
     expect(hasConflict('- <<<<<<< not at line start\n')).toBe(false)
     expect(hasConflict('<<<<<<< only one side\n')).toBe(false)
+  })
+})
+
+describe('switchMarker', () => {
+  it('switches back and forth, changing only the marker', () => {
+    const before = 'a:: b\r\n\r\n- LATER read  NOW\r\n\t- TODO x\r\n\t   odd indent\r\n\r\n- DOING'
+    const now = switchMarker(before, 1)!
+    expect(now).toBe(before.replace('LATER', 'NOW'))
+    expect(switchMarker(now, 1)).toBe(before)
+    const doing = switchMarker(before, 2)!
+    expect(doing).toBe(before.replace('TODO', 'DOING'))
+    expect(switchMarker(doing, 2)).toBe(before)
+    expect(switchMarker(before, 3)).toBe(before.replace('- DOING', '- TODO'))
+  })
+
+  it('finds the marker after properties and in text before the first bullet', () => {
+    expect(switchMarker('- k:: v\n  TODO x\n', 0)).toBe('- k:: v\n  DOING x\n')
+    expect(switchMarker('TODO x\n\n- y\n', 0)).toBe('DOING x\n\n- y\n')
+  })
+
+  it('leaves other blocks alone', () => {
+    const c = 'p:: v\n\n- DONE a\n- plain TODO\n- LATERAL\n- x\n  TODO second line\n'
+    for (const i of segments(c).keys()) expect(switchMarker(c, i)).toBeNull()
   })
 })

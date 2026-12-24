@@ -347,6 +347,52 @@ describe('PageView editing', () => {
     )
   })
 
+  it('switches a task marker on click, and back, without opening the editor', async () => {
+    const content = '- LATER read\n\t- TODO [[Bob]]\n- DONE x\n'
+    const fetch = mockFetch({ '/api/pages/A': simple(content), 'PUT /api/pages/A': accept() })
+    render(PageView, { title: 'A' })
+    const later = await screen.findByRole('button', { name: 'LATER' })
+    expect(later).toHaveAttribute('title', 'Switch to NOW')
+    // Finished tasks don't switch.
+    expect(screen.queryByRole('button', { name: 'DONE' })).toBeNull()
+
+    await fireEvent.click(later)
+    await fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
+    expect(screen.getByRole('button', { name: 'NOW' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    // Quick clicks are saved together.
+    await waitFor(() => expect(puts(fetch)).toBe(1), { timeout: 2500 })
+    expect(sent(fetch).content).toBe('- NOW read\n\t- DOING [[Bob]]\n- DONE x\n')
+
+    await fireEvent.click(screen.getByRole('button', { name: 'NOW' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'DOING' }))
+    await waitFor(() => expect(puts(fetch)).toBe(2), { timeout: 2500 })
+    expect(sent(fetch, 1).content).toBe(content)
+  })
+
+  it('keeps the text being typed when a marker elsewhere is clicked', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- one\n- TODO two\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('two')
+    await fireEvent.click(blockBody(container, 'one'))
+    type(await editor(), ' more')
+    await fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await waitFor(() => expect(sent(fetch, puts(fetch) - 1).content).toBe('- one more\n- DOING two\n'), { timeout: 2500 })
+  })
+
+  it('ignores a marker that typing has just removed', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- a\n- TODO b\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('b')
+    await fireEvent.click(blockBody(container, 'a'))
+    // A new bullet typed into the first block moves the others down.
+    type(await editor(), '\n- new')
+    await fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toContain('TODO b')
+  })
+
   it('puts the cursor where the block was clicked', async () => {
     const fetch = mockFetch({ '/api/pages/A': simple('- see [[Big Ideas]] and **more**\n'), 'PUT /api/pages/A': accept() })
     const { container } = render(PageView, { title: 'A' })

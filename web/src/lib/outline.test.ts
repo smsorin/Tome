@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockTree, parsePage, parseProperty, splitMarker } from './outline'
+import { blockTree, parsePage, parseProperty, splitMarker, switchedMarker } from './outline'
 import { dedup, lines, propertyRefs, scanRefs } from './refs'
 
 // Edge cases mirrored from crates/graph/src/parse.rs unit tests.
@@ -73,5 +73,12 @@ describe('splitMarker', () => {
     expect(splitMarker('TODO write tests')).toEqual({ marker: 'TODO', text: 'write tests' })
     expect(splitMarker('DONE')).toEqual({ marker: 'DONE', text: '' })
     expect(splitMarker('TODOS are not markers')).toEqual({ marker: null, text: 'TODOS are not markers' })
+  })
+})
+
+describe('switchedMarker', () => {
+  it('switches between not started and in progress, keeping the naming', () => {
+    expect(['LATER', 'NOW', 'TODO', 'DOING'].map(switchedMarker)).toEqual(['NOW', 'LATER', 'DOING', 'TODO'])
+    expect(['DONE', 'WAITING', 'CANCELED', 'CANCELLED', null].map(switchedMarker)).toEqual([null, null, null, null, null])
   })
 })

@@ -141,3 +141,9 @@ Not strong security: the aim is that a guest on the same Wi-Fi can't open the jo
 - **State:** `.jj/tracker/devices.json` (approved: name, token hash, date; written only by the CLI, re-read by the server when its inode or mtime changes) and `.jj/tracker/pending.json` (waiting codes; written only by the server, emptied at startup). Inside `.jj`, jj never snapshots them, they survive restarts and container rebuilds, and a backup of the notes holds nothing to log in with.
 - **UI:** a refused device sees only "Access denied" with its code and the command to run; no sidebar or page list. The copies kept for offline reading are deleted. Edits waiting in the outbox are kept, so they sync if the device is approved again.
 - **Not covered:** an iPhone home-screen app has its own cookies, separate from Safari, so it's approved once more after installing. Clearing a browser's site data means approving it again.
+
+## D-035 — Click a task label to start or pause it (2026-12-24, accepted)
+- `LATER` ↔ `NOW` and `TODO` ↔ `DOING` (M7): each naming stays in its own pair, as in LogSeq. `DONE`, `WAITING` and `CANCELED` aren't clickable; they're still changed by editing the text.
+- **No time tracking** (the user's choice): LogSeq's `:LOGBOOK:` entries are never written. Only the marker word changes in the file (E6).
+- It's an ordinary edit: autosave, the outbox and merging apply, and quick clicks are saved together.
+- Labels in linked references aren't clickable: those blocks belong to other pages, and a page only saves itself.

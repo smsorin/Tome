@@ -96,10 +96,11 @@ describe('click to edit', () => {
     div.remove()
   })
 
-  it('ignores clicks on links and after selecting text', () => {
-    const div = setup('<p><a href="/x">x</a> y</p>')
+  it('ignores clicks on links and buttons and after selecting text', () => {
+    const div = setup('<p><a href="/x">x</a> <button>b</button> y</p>')
     const edit = vi.fn()
     clickToEdit(click(div.querySelector('a')!, div), edit)
+    clickToEdit(click(div.querySelector('button')!, div), edit)
     vi.stubGlobal('getSelection', () => ({ toString: () => 'y' }))
     clickToEdit(click(div.querySelector('p')!, div), edit)
     expect(edit).not.toHaveBeenCalled()
