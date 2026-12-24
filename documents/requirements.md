@@ -47,7 +47,7 @@ IDs are for cross-referencing in issues and commits.
   - **Needs attention:** most overdue first, then by deadline, then undated.
   - **Waiting:** soonest deadline first.
 - **T5** `done/` is **not indexed**: done tasks aren't in the page list or the tasks page, and their own links don't create backlinks. Links *to* a done task still open it, with a Done banner.
-- **T6** For now tasks are **read-only** in the UI. You set the properties and move files to `done/` by hand. Banner actions (make task, set next step and deadline, mark done) come with the write path.
+- **T6** Clicking the TASK banner edits the task's properties (`type::`, `next::`, `deadline::`) like a block, with the cursor on the field clicked; the banner updates as soon as the edit is saved. Making a page a task means adding `type:: task` by hand. Marking a task done (moving its file to `done/`) is still by hand.
 
 ## Editing
 - **E1** Editing is **block-based and inline**. The block (bullet/paragraph) under the cursor is shown as **raw text**, and everything else on the page stays **rendered**. Moving the cursor or focus to another block switches which one is raw. This is LogSeq's model.

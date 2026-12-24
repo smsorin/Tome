@@ -110,7 +110,7 @@ button.empty {
 }
 
 /* Editing */
-.block-body, .page-props { cursor: text; }
+.block-body, .page-props, .task-banner.editable { cursor: text; }
 .editor .cm-editor { background: none; }
 .editor .cm-editor.cm-focused { outline: none; }
 .editor .cm-scroller { font: inherit; line-height: inherit; }

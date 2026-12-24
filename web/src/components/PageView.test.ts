@@ -2,6 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageData as View, SaveResult } from '../lib/api'
+import type { TaskInfo } from '../lib/bindings/TaskInfo'
 import { mockFetch } from '../test/fetch'
 import PageView from './PageView.svelte'
 
@@ -50,7 +51,7 @@ const press = (ed: EditorView, key: string, shiftKey = false) => fireEvent.keyDo
 
 /** A PUT handler that saves whatever was sent. */
 const accept = (path = 'pages/Project Alpha.md') => (body: unknown) =>
-  ({ version: 'v2', content: (body as { content: string }).content, path, merged: false, conflict: false }) satisfies SaveResult
+  ({ version: 'v2', content: (body as { content: string }).content, path, merged: false, conflict: false, task: null }) satisfies SaveResult
 
 /** The content of the n-th PUT. */
 function sent(fetch: ReturnType<typeof mockFetch>, n = 0): { content: string; base_version: string } {
@@ -172,6 +173,67 @@ describe('PageView', () => {
     const props = container.querySelector('.page-props')!
     expect(props).toHaveTextContent('color')
     expect(props).not.toHaveTextContent('deadline')
+  })
+
+  it('edits the task from its banner and updates the banner on save', async () => {
+    const content = 'type:: task\nnext:: call [[Bob]]\ndeadline:: 2026-12-31\n\n- notes\n'
+    const waiting: TaskInfo = { state: 'waiting', next: 'call [[Bob]]', deadline: '2026-12-31', days_left: 7, reasons: [] }
+    const fetch = mockFetch({
+      '/api/pages/T': view({ title: 'T', aliases: [], content, task: waiting, backlinks: [] }),
+      'PUT /api/pages/T': (body: unknown) => ({
+        ...accept('pages/T.md')(body),
+        task: { state: 'attention', next: null, deadline: '2026-12-31', days_left: 7, reasons: ['no_next_step'] },
+      }),
+    })
+    render(PageView, { title: 'T' })
+    const banner = await screen.findByRole('region', { name: 'Task' })
+
+    // A click on a link in the banner follows it; one on a field edits that property.
+    await fireEvent.click(screen.getByRole('link', { name: 'Bob' }))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await fireEvent.click(banner.querySelector('dd[data-key="deadline"]')!)
+    let ed = await editor()
+    expect(screen.queryByRole('region', { name: 'Task' })).toBeNull()
+    expect(ed.state.doc.toString()).toBe('type:: task\nnext:: call [[Bob]]\ndeadline:: 2026-12-31')
+    expect(ed.state.selection.main.head).toBe(ed.state.doc.length)
+    await press(ed, 'Escape')
+    expect(puts(fetch)).toBe(0)
+
+    await fireEvent.click(screen.getByRole('region', { name: 'Task' }).querySelector('dt[data-key="next"]')!)
+    ed = await editor()
+    expect(ed.state.selection.main.head).toBe('type:: task\nnext:: call [[Bob]]'.length)
+    ed.dispatch({ changes: { from: 'type:: task\n'.length, to: 'type:: task\nnext:: call [[Bob]]\n'.length } })
+    await press(ed, 'Escape')
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+    expect(sent(fetch).content).toBe('type:: task\ndeadline:: 2026-12-31\n\n- notes\n')
+    const updated = screen.getByRole('region', { name: 'Task' })
+    expect(updated).toHaveTextContent('Needs attention')
+    expect(updated).toHaveTextContent('No next step')
+
+    // Elsewhere in the banner: the cursor goes to the end of the properties.
+    await fireEvent.click(updated.querySelector('.task-label')!)
+    ed = await editor()
+    expect(ed.state.selection.main.head).toBe(ed.state.doc.length)
+  })
+
+  it('does not edit from the banner after selecting text or in the raw view', async () => {
+    mockFetch({
+      '/api/pages/T': view({
+        title: 'T', aliases: [], backlinks: [],
+        content: 'type:: task\n\n- notes\n',
+        task: { state: 'attention', next: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] },
+      }),
+    })
+    render(PageView, { title: 'T' })
+    const banner = await screen.findByRole('region', { name: 'Task' })
+    vi.stubGlobal('getSelection', () => ({ toString: () => 'TASK' }))
+    await fireEvent.click(banner)
+    vi.unstubAllGlobals()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: 'Raw' }))
+    await fireEvent.click(screen.getByRole('region', { name: 'Task' }))
+    expect(screen.queryByRole('textbox', { name: 'Edit block' })).toBeNull()
   })
 
   it('shows missing task fields and reasons; done tasks keep their properties box clean', async () => {

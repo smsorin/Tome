@@ -5,7 +5,7 @@
 <script lang="ts">
   // A CodeMirror 6 editor over one block's raw text (or the whole file).
   // Outline keys are reported to the parent, which turns them into edits.
-  import { autocompletion, completionKeymap, type CompletionContext } from '@codemirror/autocomplete'
+  import { autocompletion, completionKeymap, completionStatus, type CompletionContext } from '@codemirror/autocomplete'
   import { defaultKeymap, history, historyKeymap, insertTab } from '@codemirror/commands'
   import { EditorState } from '@codemirror/state'
   import { EditorView, keymap, type KeyBinding } from '@codemirror/view'
@@ -55,7 +55,6 @@
     const keys: KeyBinding[] = [
       { key: 'ArrowUp', run: (v) => onFirstLine(v) && send('up')(v) },
       { key: 'ArrowDown', run: (v) => onLastLine(v) && send('down')(v) },
-      { key: 'Escape', run: send('escape') },
       ...(outline
         ? [
             { key: 'Enter', run: send('enter') },
@@ -77,8 +76,18 @@
           history(),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ 'aria-label': untrack(() => label) }),
-          autocompletion({ override: [complete], icons: false }),
-          keymap.of([...completionKeymap, ...keys, ...defaultKeymap, ...historyKeymap]),
+          autocompletion({ override: [complete], icons: false, defaultKeymap: false }),
+          // Escape closes an open completion popup, else stops editing. The
+          // completion keymap's Escape would also swallow it while a lookup
+          // is pending (just after typing a letter), so it's bound here, with
+          // the extension's own highest-precedence keymap turned off.
+          keymap.of([
+            { key: 'Escape', run: (v) => completionStatus(v.state) !== 'active' && send('escape')(v) },
+            ...completionKeymap,
+            ...keys,
+            ...defaultKeymap,
+            ...historyKeymap,
+          ]),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onchange(u.state.doc.toString())
           }),

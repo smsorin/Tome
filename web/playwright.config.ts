@@ -18,7 +18,11 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   outputDir: 'test-results',
   expect: {
-    toHaveScreenshot: { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0 },
+    // Any colour change counts (threshold 0: Playwright's default 0.2 can't
+    // see light-grey backgrounds, such as an editor left open). A handful of
+    // pixels may differ: Chromium's anti-aliasing of rounded corners varies
+    // between runs. Any real change touches far more pixels than that.
+    toHaveScreenshot: { animations: 'disabled', caret: 'hide', threshold: 0, maxDiffPixels: 10 },
   },
   use: {
     baseURL: `http://127.0.0.1:${port}`,

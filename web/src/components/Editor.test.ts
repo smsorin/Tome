@@ -1,6 +1,6 @@
-import { acceptCompletion, currentCompletions, startCompletion } from '@codemirror/autocomplete'
+import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from '@codemirror/autocomplete'
 import { EditorView } from '@codemirror/view'
-import { render, screen, waitFor } from '@testing-library/svelte'
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { describe, expect, it, vi } from 'vitest'
 import Editor from './Editor.svelte'
 
@@ -33,5 +33,22 @@ describe('Editor', () => {
     startCompletion(ed)
     await new Promise((r) => setTimeout(r, 50))
     expect(currentCompletions(ed.state)).toEqual([])
+  })
+
+  it('Escape closes an open popup, else stops editing even while a lookup is pending', async () => {
+    const onkey = vi.fn(() => true)
+    render(Editor, { text: '', label: 'Edit', titles: () => ['Project Alpha'], onchange: () => {}, onkey })
+    const ed = view()
+    typeText(ed, '[[pro')
+    await waitFor(() => expect(completionStatus(ed.state)).toBe('active'))
+    await fireEvent.keyDown(ed.contentDOM, { key: 'Escape' })
+    expect(completionStatus(ed.state)).toBeNull()
+    expect(onkey).not.toHaveBeenCalled()
+
+    // Just typed a letter: the lookup is still pending.
+    typeText(ed, 'j')
+    expect(completionStatus(ed.state)).toBe('pending')
+    await fireEvent.keyDown(ed.contentDOM, { key: 'Escape' })
+    expect(onkey).toHaveBeenCalledWith('escape', '[[proj', 6)
   })
 })

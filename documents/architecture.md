@@ -81,7 +81,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 |---|---|---|
 | GET | `/api/pages` | Page list (id, title, kind, path, journal date). Also feeds autocomplete. **Implemented.** |
 | GET | `/api/pages/{name}` | `PageData`: title, kind, path (null if the page has no file yet), aliases, raw content, **backlinks** grouped by source page (journals newest first, then pages), and `version` (jj commit id read at). Resolves aliases and journal titles case-insensitively. `{name}` may contain `/`. **Implemented.** |
-| PUT | `/api/pages/{name}` | `SaveRequest {content, base_version}` → `SaveResult {version, content, path, merged, conflict}`. Creates the file on first non-empty save (journal titles → `journals/`, others → `pages/`). Stale bases are merged (D-026). 409 for an unknown base version. **Implemented.** |
+| PUT | `/api/pages/{name}` | `SaveRequest {content, base_version}` → `SaveResult {version, content, path, merged, conflict, task}`. Creates the file on first non-empty save (journal titles → `journals/`, others → `pages/`). Stale bases are merged (D-026). 409 for an unknown base version. **Implemented.** |
 | POST | `/api/pages/{name}/append` | Append a block (used by quick-add / offline outbox); idempotency key |
 | GET | `/api/tasks` | `TaskList`: open tasks split into `attention` and `waiting`, each with next step, deadline, `days_left` and reasons, as of the server's date. `PageView` also carries `task` for task pages. **Implemented.** |
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |

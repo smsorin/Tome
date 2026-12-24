@@ -392,6 +392,40 @@ async fn todays_journal_is_created_on_first_write() {
 }
 
 #[tokio::test]
+async fn saves_return_the_task_banner_for_the_new_content() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let page = get_json(&app, "/api/pages/Plan%20trip").await;
+    assert_eq!(page["task"]["state"], "waiting");
+
+    // Dropping the next step makes the task need attention.
+    let content = page["content"]
+        .as_str()
+        .unwrap()
+        .replace("next:: Wait for [[Bob]] to confirm dates\n", "");
+    let result = save(&app, "Plan%20trip", &content, &page["version"]).await;
+    assert_eq!(result["task"]["state"], "attention");
+    assert_eq!(
+        result["task"]["reasons"],
+        serde_json::json!(["no_next_step"])
+    );
+    assert_eq!(result["task"]["days_left"], 17);
+    let tasks = get_json(&app, "/api/tasks").await;
+    assert!(
+        tasks["attention"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["title"] == "Plan trip")
+    );
+
+    // No longer a task.
+    let page = get_json(&app, "/api/pages/Plan%20trip").await;
+    let result = save(&app, "Plan%20trip", "- just notes\n", &page["version"]).await;
+    assert_eq!(result["task"], serde_json::Value::Null);
+}
+
+#[tokio::test]
 async fn done_pages_are_edited_in_place_and_stay_unindexed() {
     let dir = common::fixture_repo();
     let app = app(dir.path());
@@ -399,6 +433,7 @@ async fn done_pages_are_edited_in_place_and_stay_unindexed() {
     let content = format!("{}- one more\n", page["content"].as_str().unwrap());
     let result = save(&app, "Buy%20gifts", &content, &page["version"]).await;
     assert_eq!(result["path"], "done/Buy gifts.md");
+    assert_eq!(result["task"]["state"], "done");
     let pages = get_json(&app, "/api/pages").await;
     assert!(
         !pages
