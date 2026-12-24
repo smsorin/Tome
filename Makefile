@@ -3,11 +3,15 @@ export PATH := $(HOME)/.cargo/bin:$(PATH)
 
 DEV_GRAPH := target/dev-graph
 
-.PHONY: help web build test check dev-graph dev-server dev-web clean-dev-graph
+.PHONY: help web build test coverage visual visual-prereqs visual-update check dev-graph dev-server dev-web clean-dev-graph
 
 help:
 	@echo "make build       - release binary with embedded UI (target/release/tracker)"
-	@echo "make test        - Rust tests (regenerates TS bindings) + frontend typecheck"
+	@echo "make test        - Rust tests (regenerates TS bindings) + frontend unit tests + typecheck"
+	@echo "make coverage    - Rust + frontend coverage, fails below 95% lines"
+	@echo "make visual      - Playwright visual regression tests (desktop/mobile, light/dark)"
+	@echo "make visual-update - deliberately re-record screenshot baselines"
+	@echo "make check       - everything: tests, coverage, visual, clippy, rustfmt"
 	@echo "make dev-server  - run the server (debug) against a scratch copy of the fixture graph"
 	@echo "make dev-web     - Vite dev server with hot reload, proxies /api to dev-server"
 	@echo "make dev-graph   - (re)create the scratch graph at $(DEV_GRAPH)"
@@ -24,11 +28,29 @@ build: web
 
 test: web/node_modules
 	cargo test
+	cd web && npm test
 	cd web && npm run check
 
-check: test
+COVERAGE_MIN := 95
+
+coverage: web/node_modules
+	cargo llvm-cov --workspace --fail-under-lines $(COVERAGE_MIN) --summary-only
+	cd web && npm run coverage
+
+# Visual tests run the real (debug) binary, which reads web/dist from disk.
+visual-prereqs: web
+	cargo build -p tracker
+
+visual: visual-prereqs
+	cd web && npm run visual
+
+visual-update: visual-prereqs
+	cd web && npm run visual:update
+
+check: test coverage visual
 	cargo clippy --all-targets -- -D warnings
 	cargo fmt --check
+	cd web && npm run check
 
 # A throwaway jj repo with a copy of the fixture graph. Never point dev tools at real notes.
 $(DEV_GRAPH):

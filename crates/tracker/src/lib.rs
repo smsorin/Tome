@@ -1,9 +1,12 @@
 //! Tracker server: HTTP API + embedded web UI over a LogSeq-style graph.
 
 mod assets;
+pub mod cli;
 
+use std::future::Future;
 use std::sync::Arc;
 
+use anyhow::Context;
 use axum::{
     Json, Router,
     extract::State,
@@ -18,6 +21,28 @@ pub struct AppState {
     pub repo: vcs::Repo,
 }
 
+/// Opens the graph, binds the listener and serves until `shutdown` resolves.
+pub async fn run(
+    args: cli::Args,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> anyhow::Result<()> {
+    let repo = vcs::Repo::open(&args.dir)?;
+    let graph = graph::Graph::open(repo.root())?;
+    tracing::info!(root = %repo.root().display(), "opened graph");
+
+    let addr = args.addr();
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("binding {addr}"))?;
+    tracing::info!("listening on http://{}", listener.local_addr()?);
+
+    axum::serve(listener, router(Arc::new(AppState { graph, repo })))
+        .with_graceful_shutdown(shutdown)
+        .await?;
+    tracing::info!("shut down");
+    Ok(())
+}
+
 pub fn router(state: Arc<AppState>) -> Router {
     let api = Router::new()
         .route("/health", get(health))
@@ -26,7 +51,7 @@ pub fn router(state: Arc<AppState>) -> Router {
 
     Router::new()
         .nest("/api", api)
-        .fallback(assets::serve)
+        .fallback(assets::serve::<assets::WebDist>)
         .with_state(state)
 }
 

@@ -18,3 +18,4 @@ Real notes live in `../Journals`. **Never touch, modify or run the server agains
 Conventions:
 - Docs are Markdown and live in this directory, versioned with the code (jj).
 - When we decide an open question, move it into `decisions.md` and update the affected doc.
+- Instructions for AI agents (testing policy, hard rules) are in [`../CLAUDE.md`](../CLAUDE.md).

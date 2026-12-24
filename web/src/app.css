@@ -1,5 +1,7 @@
+@import '@fontsource-variable/inter';
+
 :root {
-  font: 15px/1.5 system-ui, sans-serif;
+  font: 15px/1.5 'Inter Variable', system-ui, sans-serif;
   --fg: #1d1f23;
   --bg: #fff;
   --muted: #6b7280;

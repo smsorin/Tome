@@ -128,6 +128,66 @@ mod tests {
     }
 
     #[test]
+    fn skips_non_markdown_and_tolerates_odd_layouts() {
+        let dir = tempfile::tempdir().unwrap();
+        // No pages/ dir at all; journals/ with a mix of entries.
+        let journals = dir.path().join("journals");
+        std::fs::create_dir_all(journals.join("nested")).unwrap();
+        std::fs::write(journals.join("notes.txt"), "x").unwrap();
+        std::fs::write(journals.join("README"), "x").unwrap();
+        std::fs::write(journals.join("nested/2026_01_01.md"), "x").unwrap();
+        std::fs::write(journals.join("Some Journal.md"), "- x").unwrap();
+
+        let pages = Graph::open(dir.path()).unwrap().list_pages().unwrap();
+        assert_eq!(pages.len(), 1);
+        let page = &pages[0];
+        assert_eq!(page.kind, PageKind::Journal);
+        assert_eq!(page.title, "Some Journal");
+        assert_eq!(page.id, "some journal");
+        assert_eq!(page.journal_date, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skips_non_utf8_file_names() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().unwrap();
+        let pages = dir.path().join("pages");
+        std::fs::create_dir(&pages).unwrap();
+        std::fs::write(pages.join(std::ffi::OsStr::from_bytes(b"bad\xff.md")), "x").unwrap();
+        std::fs::write(pages.join("good.md"), "x").unwrap();
+        let titles: Vec<_> = Graph::open(dir.path())
+            .unwrap()
+            .list_pages()
+            .unwrap()
+            .into_iter()
+            .map(|p| p.title)
+            .collect();
+        assert_eq!(titles, ["good"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_directory_is_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let pages = dir.path().join("pages");
+        std::fs::create_dir(&pages).unwrap();
+        std::fs::set_permissions(&pages, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let result = Graph::open(dir.path()).unwrap().list_pages();
+        std::fs::set_permissions(&pages, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let err = result.unwrap_err();
+        assert!(matches!(err, Error::Walk(_)));
+        assert!(err.to_string().starts_with("failed to scan graph"));
+    }
+
+    #[test]
+    fn root_accessor() {
+        let graph = Graph::open(fixture_graph()).unwrap();
+        assert_eq!(graph.root(), fixture_graph());
+    }
+
+    #[test]
     fn rejects_missing_root() {
         assert!(matches!(
             Graph::open("/definitely/not/here"),
