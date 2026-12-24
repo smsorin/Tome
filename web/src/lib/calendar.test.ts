@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localToday, monthDays, monthLabel, monthOf, shiftMonth } from './calendar'
+import { localToday, monthDays, monthLabel, monthOf, shiftDay, shiftMonth } from './calendar'
 
 describe('calendar', () => {
   it('moves between months across years', () => {
@@ -25,5 +25,13 @@ describe('calendar', () => {
 
   it("formats the browser's local date", () => {
     expect(localToday(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05')
+  })
+})
+
+describe('shiftDay', () => {
+  it('moves across months and years', () => {
+    expect(shiftDay('2026-12-24', -13)).toBe('2026-12-11')
+    expect(shiftDay('2026-12-31', 1)).toBe('2027-01-01')
+    expect(shiftDay('2026-03-01', -1)).toBe('2026-02-28')
   })
 })

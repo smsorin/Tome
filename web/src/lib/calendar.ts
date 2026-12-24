@@ -39,3 +39,9 @@ export function monthDays(month: string): (string | null)[] {
 export function localToday(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
+
+/** The ISO date `delta` days after `date`. */
+export function shiftDay(date: string, delta: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10)
+}

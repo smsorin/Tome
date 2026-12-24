@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageData as View, SaveResult } from '../lib/api'
 import type { TaskInfo } from '../lib/bindings/TaskInfo'
+import { recall } from '../lib/offline'
 import { pageList } from '../lib/pages.svelte'
 import { mockFetch } from '../test/fetch'
 import PageView from './PageView.svelte'
@@ -301,7 +302,18 @@ describe('PageView', () => {
     mockFetch({ '/api/pages/Broken': 500 })
     render(PageView, { title: 'Broken' })
     expect(screen.getByText('Loading…')).toBeInTheDocument()
-    expect(await screen.findByText(/HTTP 500/)).toBeInTheDocument()
+    expect(await screen.findByText(/HTTP 500/)).not.toHaveClass('missing')
+  })
+
+  it('says, without alarm, when a page is not saved on this device while offline', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    render(PageView, { title: 'Elsewhere' })
+    expect(await screen.findByText(/isn't saved on this device yet/)).toHaveClass('error', 'missing')
   })
 })
 
@@ -327,6 +339,10 @@ describe('PageView editing', () => {
     expect(sent(fetch)).toEqual({ content: view().content.replace('- TODO next', '- TODO next soon'), base_version: 'v1' })
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(blockBody(container, 'TODO next soon')).toBeDefined()
+    // The offline copy follows the save, with the version it was saved at.
+    await waitFor(async () =>
+      expect(await recall<View>('/api/pages/project%20alpha')).toMatchObject({ content: sent(fetch).content, version: 'v2' }),
+    )
   })
 
   it('puts the cursor where the block was clicked', async () => {

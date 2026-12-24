@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api } from './api'
+import { api, OfflineError, rememberPage, type PageData } from './api'
+import { connection } from './connection.svelte'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -50,5 +51,85 @@ describe('api.today', () => {
     vi.stubGlobal('fetch', fetch)
     await expect(api.today()).resolves.toEqual({ title: '2026/12/24' })
     expect(fetch.mock.calls[0][0]).toBe('/api/journals/today')
+  })
+})
+
+describe('offline', () => {
+  const down = () =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+  const serve = (body: unknown, status = 200) =>
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status })))
+
+  it('keeps copies of what it fetched and returns them when the server is unreachable', async () => {
+    serve([{ title: 'A' }])
+    await api.pages()
+    expect(connection.online).toBe(true)
+    down()
+    await expect(api.pages()).resolves.toEqual([{ title: 'A' }])
+    expect(connection.online).toBe(false)
+    await expect(api.tasks()).rejects.toThrow("isn't saved on this device yet")
+  })
+
+  it('treats proxy errors (502–504) as unreachable', async () => {
+    serve({ error: 'bad gateway' }, 502)
+    await expect(api.pages()).rejects.toBeInstanceOf(OfflineError)
+    expect(connection.online).toBe(false)
+    serve([])
+    await api.pages()
+    expect(connection.online).toBe(true)
+  })
+
+  it('finds pages by any capitalization of the name they were opened by, or their title', async () => {
+    const page = { title: 'Project Alpha', content: '- a\n', version: 'v1' }
+    serve(page)
+    await api.page('project alpha')
+    down()
+    await expect(api.page('PROJECT ALPHA')).resolves.toEqual(page)
+    await expect(api.page('Project Alpha')).resolves.toEqual(page)
+    await expect(api.page('Elsewhere')).rejects.toBeInstanceOf(OfflineError)
+    await rememberPage({ ...page, content: '- b\n' } as PageData)
+    await expect(api.page('project alpha')).resolves.toMatchObject({ content: '- b\n' })
+  })
+
+  it("returns today's journal offline only if the copy is from today", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 9), toFake: ['Date'] })
+    serve({ title: '2026/12/24', journal_date: '2026-12-24', content: '- a\n' })
+    await api.today()
+    down()
+    await expect(api.today()).resolves.toMatchObject({ title: '2026/12/24' })
+    await expect(api.page('2026/12/24')).resolves.toMatchObject({ content: '- a\n' })
+    vi.setSystemTime(new Date(2026, 11, 25, 9))
+    await expect(api.today()).rejects.toBeInstanceOf(OfflineError)
+    vi.useRealTimers()
+  })
+
+  it("doesn't answer today's date from a copy", async () => {
+    serve({ date: '2026-12-24' })
+    await expect(api.todayDate()).resolves.toEqual({ date: '2026-12-24' })
+    down()
+    await expect(api.todayDate()).rejects.toBeInstanceOf(OfflineError)
+  })
+
+  it('pings to learn whether the server is back', async () => {
+    down()
+    await api.ping()
+    expect(connection.online).toBe(false)
+    serve({ status: 'ok' })
+    await api.ping()
+    expect(connection.online).toBe(true)
+  })
+
+  it('marks saves that cannot reach the server as offline', async () => {
+    down()
+    await expect(api.save('A', 'x', 'v1')).rejects.toThrow('Failed to fetch')
+    expect(connection.online).toBe(false)
+    serve({ error: 'gateway timeout' }, 504)
+    await expect(api.save('A', 'x', 'v1')).rejects.toThrow('gateway timeout')
+    expect(connection.online).toBe(false)
   })
 })

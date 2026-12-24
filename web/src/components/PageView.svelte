@@ -2,7 +2,7 @@
   // One page: rendered outline with inline block editing (E1, E3), or the
   // whole file in a raw editor (E2). Edits autosave (E5).
   import { onDestroy } from 'svelte'
-  import { api, type PageData, type SaveResult } from '../lib/api'
+  import { api, OfflineError, rememberPage, type PageData, type SaveResult } from '../lib/api'
   import {
     appendBlock,
     hasConflict,
@@ -31,6 +31,8 @@
 
   let page = $state<PageData | null>(null)
   let error = $state<string | null>(null)
+  /** Offline, with no copy of the page: expected, so not shown as an error. */
+  let missing = $state(false)
   let content = $state('')
   let raw = $state(false)
   let saver = $state<Saver | null>(null)
@@ -65,7 +67,10 @@
           startAppend()
         }
       },
-      (e: unknown) => (error = String(e)),
+      (e: unknown) => {
+        error = String(e)
+        missing = e instanceof OfflineError
+      },
     )
   })
 
@@ -117,6 +122,8 @@
       page.path = result.path
       void loadPages()
     }
+    // The offline copy: what the server now has, at the version it has it.
+    if (page) void rememberPage({ ...$state.snapshot(page), content: result.content, version: result.version })
     if (!adopt || result.content === sent) return
     // Merged with changes made elsewhere: show the merged file.
     content = result.content
@@ -255,7 +262,7 @@
 {/snippet}
 
 {#if error}
-  <p class="error">{error}</p>
+  <p class={['error', { missing }]}>{error}</p>
 {:else if page}
   <article class="page">
     <header class={['page-header', { 'day-colored': page.color }]} style:--day={page.color}>

@@ -103,6 +103,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn service_worker_and_manifest_always_revalidate() {
+        // An HTTP-cached sw.js would hold back app updates.
+        let (status, ct, cc, _) = get::<Built>("/sw.js").await;
+        assert_eq!(
+            (status, ct.as_str(), cc.as_str()),
+            (StatusCode::OK, "text/javascript", "no-cache")
+        );
+        let (status, ct, cc, _) = get::<Built>("/manifest.webmanifest").await;
+        assert_eq!(
+            (status, ct.as_str(), cc.as_str()),
+            (StatusCode::OK, "application/manifest+json", "no-cache")
+        );
+    }
+
+    #[tokio::test]
     async fn spa_routes_fall_back_to_index() {
         let (status, _, _, body) = get::<Built>("/page/Some%20Page").await;
         assert_eq!(status, StatusCode::OK);

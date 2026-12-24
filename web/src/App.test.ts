@@ -4,6 +4,7 @@ import App from './App.svelte'
 import type { PageData, PageSummary } from './lib/api'
 import { pageList } from './lib/pages.svelte'
 import { location } from './lib/router.svelte'
+import { update } from './lib/update.svelte'
 import { mockFetch } from './test/fetch'
 
 const summary = (title: string, kind: 'page' | 'journal', date: string | null = null): PageSummary => ({
@@ -152,9 +153,47 @@ describe('App', () => {
   })
 
   it('shows an error when the page list cannot be loaded', async () => {
-    mockFetch({ '/api/pages': 503 })
+    mockFetch({ '/api/pages': 500 })
     render(App)
-    expect(await screen.findByText(/HTTP 503/)).toBeInTheDocument()
+    expect(await screen.findByText(/HTTP 500/)).toBeInTheDocument()
+  })
+
+  it('says when it is offline, and reloads the page list when the server is back', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    mockFetch({ '/api/pages': pages })
+    const { unmount } = render(App)
+    await screen.findByText('Alpha')
+    unmount()
+
+    // Offline: the page list comes from the copy.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    render(App)
+    expect(await screen.findByRole('status')).toHaveTextContent("Offline: showing the copies saved on this device. Edits can't be saved")
+    expect(screen.getByText('Alpha')).toBeInTheDocument()
+
+    // Back: the next retry finds the server, and the list is reloaded.
+    const fetch = mockFetch({ '/api/health': { status: 'ok' }, '/api/pages': [summary('Beta', 'page')] })
+    vi.advanceTimersByTime(15_000)
+    expect(await screen.findByText('Beta')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(fetch.mock.calls.map(([url]) => url)).toContain('/api/health')
+    vi.useRealTimers()
+  })
+
+  it('offers to reload when a new version is ready', async () => {
+    mockFetch({ '/api/pages': pages })
+    const apply = vi.fn()
+    Object.assign(update, { ready: true, apply })
+    render(App)
+    expect(screen.getByRole('status')).toHaveTextContent('A new version of Tracker is ready.')
+    await fireEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    expect(apply).toHaveBeenCalled()
+    Object.assign(update, { ready: false, apply: () => {} })
   })
 
   it('leaves clicks that are not links alone', async () => {

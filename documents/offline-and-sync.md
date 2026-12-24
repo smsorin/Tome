@@ -66,10 +66,12 @@ D-011 originally planned to rebase in a separate jj workspace. A spike showed th
 ## Interaction with external edits
 The user may also edit files or run `jj` directly. The file watcher picks up changes, re-indexes, and emits SSE events, and open clients refresh unfocused blocks. If the block being edited changed underneath, the client keeps the local edit and the save goes through the merge path.
 
-## Client cache policy
-- Always cached: app shell, page-name list (for autocomplete and link rendering), server config (timezone, journal formats).
-- Journals for the last ~14 days, plus every page opened in the last ~30 days. LRU eviction above a size cap.
+## Client cache policy (D-030)
+- App shell: precached by the service worker (`vite-plugin-pwa`). Navigations offline get `index.html`; `/api` is never handled by the worker. A new version waits for the user to click "Reload".
+- API data: the app keeps the last response of every GET in IndexedDB (`web/src/lib/offline.ts`): the page list, tasks, every page opened, and the journals of the last 14 days, fetched in the background. Saves update the page's copy. The newest 500 entries are kept.
+- Offline (the server can't be reached: a network error or a proxy's 502–504), the API returns the copy, and the UI says it's offline. Pages without a copy say so. The app pings `/api/health` until the server answers again.
 - Not a full mirror, by design.
+- Not cached yet: server config (timezone, journal formats). Needed for an empty Today page offline.
 
 ## Platform caveats
 - iOS Safari has no Background Sync, so the client syncs on app open/focus/`online` events. Storage may be evicted if the PWA isn't installed to the home screen.

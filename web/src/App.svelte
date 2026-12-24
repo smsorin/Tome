@@ -1,8 +1,12 @@
 <script lang="ts">
   import { api } from './lib/api'
   import { localToday } from './lib/calendar'
+  import { connection, retryWhileOffline } from './lib/connection.svelte'
+  import { prune } from './lib/offline'
+  import { prefetchJournals } from './lib/prefetch'
   import { loadPages, pageList } from './lib/pages.svelte'
   import { byRecency } from './lib/recency'
+  import { update } from './lib/update.svelte'
   import { interceptLinkClick, location, pageHref, parseRoute } from './lib/router.svelte'
   import Calendar from './components/Calendar.svelte'
   import PageView from './components/PageView.svelte'
@@ -15,11 +19,23 @@
   // The server's date (D-009); the browser's until it arrives.
   let today = $state(localToday())
 
-  void loadPages()
-  api.todayDate().then(
-    (t) => (today = t.date),
+  const dated = api.todayDate().then(
+    (t) => void (today = t.date),
     () => {},
   )
+  void Promise.all([loadPages(), dated]).then(() => {
+    void prune()
+    void prefetchJournals(pageList.pages, today)
+  })
+
+  // Back online: refresh what may have changed meanwhile.
+  let wasOnline = true
+  $effect(() => {
+    const online = connection.online
+    if (online && !wasOnline) void loadPages().then(() => prefetchJournals(pageList.pages, today))
+    wasOnline = online
+  })
+  $effect(() => retryWhileOffline(api.ping))
 
   const pages = $derived(pageList.pages)
   const error = $derived(pageList.error)
@@ -67,6 +83,16 @@
     </ul>
   </nav>
   <main>
+    {#if !connection.online}
+      <p class="offline-bar" role="status">
+        Offline: showing the copies saved on this device. Edits can't be saved until you're back online.
+      </p>
+    {/if}
+    {#if update.ready}
+      <p class="update-bar" role="status">
+        A new version of Tracker is ready. <button onclick={update.apply}>Reload</button>
+      </p>
+    {/if}
     {#if error}
       <p class="error">{error}</p>
     {:else if route.name === 'today'}
