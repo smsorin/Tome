@@ -48,4 +48,12 @@ make docker                                   # builds the image `tracker`
 docker run -d -p 127.0.0.1:4747:4747 \
   -v /path/to/notes:/notes --user "$(id -u):$(id -g)" -e TZ=Europe/Zurich tracker
 ```
+Only approved devices get in. A new device shows "Access denied" and a short code; approve it on the host, then reload the page:
+```sh
+docker exec <container> tracker devices                            # waiting codes and approved devices
+docker exec <container> tracker devices allow K7QM3P --name Phone
+docker exec <container> tracker devices revoke Phone
+```
+Outside Docker, pass `--approve-devices` to get the same (D-034).
+
 The notes are never stored in the container: it refuses to start unless a directory is mounted at `/notes`, is a jj repo and is writable by the container's user (`--user`, default uid 1000). Set `TZ`, because "today" is the server's date. Extra arguments are passed to `tracker` (e.g. `--port 8080`). See `compose.yaml` for Docker Compose and D-032 for details. `make docker-test` builds the image and checks those refusals.

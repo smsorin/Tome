@@ -3,7 +3,11 @@
 // `navigator.onLine` alone isn't enough: the phone can be online while the
 // server (on the LAN or behind a VPN) isn't reachable.
 
-export const connection = $state({ online: true })
+export const connection = $state({
+  online: true,
+  /** Set when the server refused this device (D-034): the code to approve it with. */
+  denied: null as string | null,
+})
 
 /**
  * While offline, calls `ping` every `every` ms and whenever the browser says

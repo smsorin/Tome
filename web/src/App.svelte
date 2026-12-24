@@ -71,68 +71,77 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="layout" {onclick}>
-  <header class="topbar">
-    <button class="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>Menu</button>
-    <a class="brand" href="/">Tracker</a>
-    <a class="today" href="/today">Today</a>
-  </header>
-  <nav class={["sidebar", { open: menuOpen }]}>
-    <a class="today" href="/today" aria-current={route.name === 'today' ? 'page' : undefined}>Today</a>
-    <a class="nav-tasks" href="/tasks" aria-current={route.name === 'tasks' ? 'page' : undefined}>Tasks</a>
-    <h2>Journals</h2>
-    <Calendar {journals} {today} />
-    <div class="pages-head">
-      <h2>Pages</h2>
-      <button
-        class="sort-toggle"
-        aria-pressed={recent}
-        title={recent ? 'Most recently edited or mentioned first. Click to sort by name.' : 'Sorted by name. Click to show the most recently edited or mentioned first.'}
-        onclick={toggleSort}>Recent</button
-      >
-    </div>
-    <ul>
-      {#each others as p (p.id)}<li><a href={pageHref(p.title)}>{p.title}</a></li>{/each}
-    </ul>
-  </nav>
-  <main>
-    {#if !connection.online}
-      <p class="offline-bar" role="status">
-        Offline: showing the copies saved on this device. Edits are kept here and sync when you're back online.
-        {#if sync.pending}<span class="pending">{waiting}</span>{/if}
-      </p>
-    {/if}
-    {#each sync.conflicts as title (title)}
-      <p class="sync-bar" role="alert">
-        Your offline edit of <a href={pageHref(title)}>{title}</a> conflicted with a change made elsewhere. Both
-        versions are in the page.
-        <button onclick={() => (sync.conflicts = sync.conflicts.filter((t) => t !== title))}>Dismiss</button>
-      </p>
-    {/each}
-    {#each sync.failed as f (f.title)}
-      <p class="sync-bar" role="alert">
-        Couldn't sync <a href={pageHref(f.title)}>{f.title}</a>: {f.error}. Your edit is kept on this device.
-        <button onclick={() => (sync.failed = sync.failed.filter((x) => x !== f))}>Dismiss</button>
-      </p>
-    {/each}
-    {#if update.ready}
-      <p class="update-bar" role="status">
-        A new version of Tracker is ready. <button onclick={update.apply}>Reload</button>
-      </p>
-    {/if}
-    {#if error}
-      <p class="error">{error}</p>
-    {:else if route.name === 'today'}
-      <PageView today />
-    {:else if route.name === 'tasks'}
-      <TasksPage />
-    {:else if route.name === 'page'}
-      {#key route.title}
-        <PageView title={route.title} />
-      {/key}
-    {:else}
-      <p class="hint">Pick a page or journal from the sidebar.</p>
-    {/if}
+{#if connection.denied}
+  <main class="denied">
+    <h1>Access denied</h1>
+    <p>This device isn't approved to use Tracker yet. Its code is <strong class="device-code">{connection.denied}</strong>.</p>
+    <p>To approve it, run this on the server, then reload this page:</p>
+    <pre><code>tracker devices allow {connection.denied} --name NAME</code></pre>
   </main>
-</div>
+{:else}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="layout" {onclick}>
+    <header class="topbar">
+      <button class="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>Menu</button>
+      <a class="brand" href="/">Tracker</a>
+      <a class="today" href="/today">Today</a>
+    </header>
+    <nav class={["sidebar", { open: menuOpen }]}>
+      <a class="today" href="/today" aria-current={route.name === 'today' ? 'page' : undefined}>Today</a>
+      <a class="nav-tasks" href="/tasks" aria-current={route.name === 'tasks' ? 'page' : undefined}>Tasks</a>
+      <h2>Journals</h2>
+      <Calendar {journals} {today} />
+      <div class="pages-head">
+        <h2>Pages</h2>
+        <button
+          class="sort-toggle"
+          aria-pressed={recent}
+          title={recent ? 'Most recently edited or mentioned first. Click to sort by name.' : 'Sorted by name. Click to show the most recently edited or mentioned first.'}
+          onclick={toggleSort}>Recent</button
+        >
+      </div>
+      <ul>
+        {#each others as p (p.id)}<li><a href={pageHref(p.title)}>{p.title}</a></li>{/each}
+      </ul>
+    </nav>
+    <main>
+      {#if !connection.online}
+        <p class="offline-bar" role="status">
+          Offline: showing the copies saved on this device. Edits are kept here and sync when you're back online.
+          {#if sync.pending}<span class="pending">{waiting}</span>{/if}
+        </p>
+      {/if}
+      {#each sync.conflicts as title (title)}
+        <p class="sync-bar" role="alert">
+          Your offline edit of <a href={pageHref(title)}>{title}</a> conflicted with a change made elsewhere. Both
+          versions are in the page.
+          <button onclick={() => (sync.conflicts = sync.conflicts.filter((t) => t !== title))}>Dismiss</button>
+        </p>
+      {/each}
+      {#each sync.failed as f (f.title)}
+        <p class="sync-bar" role="alert">
+          Couldn't sync <a href={pageHref(f.title)}>{f.title}</a>: {f.error}. Your edit is kept on this device.
+          <button onclick={() => (sync.failed = sync.failed.filter((x) => x !== f))}>Dismiss</button>
+        </p>
+      {/each}
+      {#if update.ready}
+        <p class="update-bar" role="status">
+          A new version of Tracker is ready. <button onclick={update.apply}>Reload</button>
+        </p>
+      {/if}
+      {#if error}
+        <p class="error">{error}</p>
+      {:else if route.name === 'today'}
+        <PageView today />
+      {:else if route.name === 'tasks'}
+        <TasksPage />
+      {:else if route.name === 'page'}
+        {#key route.title}
+          <PageView title={route.title} />
+        {/key}
+      {:else}
+        <p class="hint">Pick a page or journal from the sidebar.</p>
+      {/if}
+    </main>
+  </div>
+{/if}

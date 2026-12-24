@@ -50,6 +50,8 @@ ENV JJ_USER=Tracker \
 WORKDIR /notes
 USER 1000:1000
 EXPOSE 4747
+# Only approved devices get in (D-034): a new device shows a code, approved
+# with `docker exec <container> tracker devices allow CODE --name NAME`.
 # Arguments to `docker run` are appended (e.g. `--port 8080`). DIR defaults
 # to the working directory, /notes.
-ENTRYPOINT ["tracker", "--require-mount", "--bind", "0.0.0.0"]
+ENTRYPOINT ["tracker", "--require-mount", "--approve-devices", "--bind", "0.0.0.0"]

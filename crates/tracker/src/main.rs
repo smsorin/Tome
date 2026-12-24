@@ -13,7 +13,11 @@ async fn main() -> anyhow::Result<()> {
         .with_ansi(std::io::stderr().is_terminal())
         .init();
 
-    tracker::run(tracker::cli::Args::parse(), shutdown_signal()).await
+    let mut args = tracker::cli::Args::parse();
+    match args.command.take() {
+        Some(cmd) => tracker::command(cmd, &mut std::io::stdout()),
+        None => tracker::run(args, shutdown_signal()).await,
+    }
 }
 
 async fn shutdown_signal() {

@@ -44,7 +44,7 @@ export async function prune(max = MAX_ENTRIES): Promise<void> {
   }
 }
 
-/** Deletes every copy (tests). */
+/** Deletes every copy (when the device is refused, and in tests). */
 export async function forgetAll(): Promise<void> {
   await clear(db())
 }

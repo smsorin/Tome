@@ -2,6 +2,7 @@
 
 mod assets;
 pub mod cli;
+pub mod devices;
 pub mod mount;
 pub mod write;
 
@@ -11,8 +12,9 @@ use std::sync::{Arc, Mutex, RwLock};
 use anyhow::Context;
 use axum::{
     Json, Router,
-    extract::{Path, State},
-    http::StatusCode,
+    extract::{ConnectInfo, Path, Request, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -28,6 +30,8 @@ pub struct AppState {
     pub repo: vcs::Repo,
     /// Fixed "today" for tests; otherwise the server's local date (D-009).
     pub today_override: Option<chrono::NaiveDate>,
+    /// Approved devices, with `--approve-devices` (D-034); `None` answers everyone.
+    pub devices: Option<devices::Devices>,
     /// Serializes writes, so each save sees the result of the previous one.
     writes: Mutex<()>,
 }
@@ -84,6 +88,7 @@ impl AppState {
             index: RwLock::new(index),
             repo,
             today_override: None,
+            devices: None,
             writes: Mutex::new(()),
         })
     }
@@ -193,6 +198,9 @@ pub async fn run(
     let mut state = AppState::open(&args.dir)?;
     mount::require_writable(state.repo.root())?;
     state.today_override = args.today;
+    if args.approve_devices {
+        state.devices = Some(devices::Devices::open(state.repo.root())?);
+    }
     tracing::info!(
         root = %state.repo.root().display(),
         pages = state.index().pages().count(),
@@ -205,7 +213,8 @@ pub async fn run(
         .with_context(|| format!("binding {addr}"))?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
-    axum::serve(listener, router(Arc::new(state)))
+    let app = router(Arc::new(state)).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown)
         .await?;
     tracing::info!("shut down");
@@ -213,19 +222,147 @@ pub async fn run(
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
+    // Everything but /health is for approved devices only (D-034).
     let api = Router::new()
-        .route("/health", get(health))
         .route("/pages", get(list_pages))
         .route("/pages/{*name}", get(view_page).put(save_page))
         .route("/journals/today", get(today_journal))
         .route("/today", get(today_date))
         .route("/tasks", get(list_tasks))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            approved_devices,
+        ))
+        .route("/health", get(health))
         .fallback(|| async { StatusCode::NOT_FOUND });
 
     Router::new()
         .nest("/api", api)
         .fallback(assets::serve::<assets::WebDist>)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            issue_device_cookie,
+        ))
         .with_state(state)
+}
+
+/// Lets only approved devices through, with `--approve-devices`. Every
+/// answer (re)sets the device cookie, so it lives as long as it's used.
+async fn approved_devices(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let Some(devices) = &state.devices else {
+        return next.run(req).await;
+    };
+    let headers = req.headers();
+    let token = device_token(headers).unwrap_or_else(devices::new_token);
+    let https = header_str(headers, "x-forwarded-proto") == Some("https");
+    let peer = req
+        .extensions()
+        .get::<ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip().to_string());
+    // Behind a reverse proxy, the peer is the proxy.
+    let client = header_str(headers, "x-forwarded-for")
+        .and_then(|v| v.split(',').next())
+        .map(|v| v.trim().to_owned())
+        .or(peer)
+        .unwrap_or_default();
+    let agent = header_str(headers, "user-agent")
+        .unwrap_or_default()
+        .to_owned();
+    let now = chrono::Utc::now().timestamp();
+    let mut resp = match devices.check(&token, &client, &agent, now) {
+        Ok(devices::Access::Allowed) => next.run(req).await,
+        Ok(devices::Access::Denied { code }) => {
+            tracing::info!(code, client, "device not approved");
+            (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": "device not allowed", "code": code })),
+            )
+                .into_response()
+        }
+        Err(e) => ApiError(e).into_response(),
+    };
+    resp.headers_mut()
+        .append(header::SET_COOKIE, device_cookie(&token, https));
+    resp
+}
+
+/// Gives a device without a token one with the page itself, before the app
+/// starts: its first API requests go out together, and without a cookie
+/// each would get a different token and code.
+async fn issue_device_cookie(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let fresh = state.devices.is_some()
+        && !req.uri().path().starts_with("/api/")
+        && device_token(req.headers()).is_none();
+    let https = header_str(req.headers(), "x-forwarded-proto") == Some("https");
+    let mut resp = next.run(req).await;
+    if fresh {
+        resp.headers_mut().append(
+            header::SET_COOKIE,
+            device_cookie(&devices::new_token(), https),
+        );
+    }
+    resp
+}
+
+fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name).and_then(|v| v.to_str().ok())
+}
+
+/// The device token from the request's cookies, if it has a valid one.
+fn device_token(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|c| c.trim().split_once('='))
+        .find(|(name, value)| *name == devices::COOKIE && devices::valid_token(value))
+        .map(|(_, value)| value.to_owned())
+}
+
+/// Browsers cap cookies at 400 days; each answer renews it.
+const COOKIE_MAX_AGE: u32 = 400 * 24 * 3600;
+
+fn device_cookie(token: &str, https: bool) -> HeaderValue {
+    let secure = if https { "; Secure" } else { "" };
+    let cookie = format!(
+        "{}={token}; Path=/; Max-Age={COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict{secure}",
+        devices::COOKIE
+    );
+    HeaderValue::from_str(&cookie).expect("tokens are hex")
+}
+
+/// Runs a subcommand (`tracker devices …`), writing its output to `out`.
+pub fn command(cmd: cli::Command, out: &mut dyn std::io::Write) -> anyhow::Result<()> {
+    let cli::Command::Devices { dir, action } = cmd;
+    let repo = vcs::Repo::open(&dir)?;
+    let root = repo.root();
+    let now = chrono::Utc::now().timestamp();
+    match action.unwrap_or(cli::DeviceAction::List) {
+        cli::DeviceAction::List => devices::list(root, now, out),
+        cli::DeviceAction::Allow { code, name } => {
+            devices::allow(root, &code, &name, now)?;
+            writeln!(
+                out,
+                "Approved {}. Reload the page on the device.",
+                name.trim()
+            )?;
+            Ok(())
+        }
+        cli::DeviceAction::Revoke { name } => {
+            devices::revoke(root, &name)?;
+            writeln!(out, "Revoked {}.", name.trim())?;
+            Ok(())
+        }
+    }
 }
 
 async fn health() -> Json<serde_json::Value> {

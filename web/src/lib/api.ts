@@ -2,7 +2,7 @@
 // the Rust structs by ts-rs (`cargo test`); don't edit those by hand.
 import { todayIn } from './calendar'
 import { connection } from './connection.svelte'
-import { recall, remember } from './offline'
+import { forgetAll, recall, remember } from './offline'
 import type { PageData } from './bindings/PageData'
 import type { PageSummary } from './bindings/PageSummary'
 import type { PageView } from './bindings/PageView'
@@ -21,6 +21,36 @@ export class OfflineError extends Error {
   }
 }
 
+/** The server doesn't answer this device until it's approved (D-034). */
+export class DeniedError extends Error {
+  name = 'Denied'
+  constructor(readonly code: string) {
+    super(`this device isn't approved yet (code ${code})`)
+  }
+}
+
+/**
+ * Throws `DeniedError` if `resp` is the server refusing this device. The
+ * copies kept for offline reading go too; edits waiting in the outbox stay,
+ * to be sent once the device is approved again.
+ */
+async function checkDenied(resp: Response): Promise<void> {
+  if (resp.status !== 403) return
+  const body = await resp
+    .clone()
+    .json()
+    .then(
+      (j: { error?: string; code?: string }) => j,
+      () => ({}) as { error?: string; code?: string },
+    )
+  if (body.error !== 'device not allowed' || !body.code) return
+  const first = connection.denied === null
+  // The latest code is the one for the cookie the browser kept.
+  connection.denied = body.code
+  if (first) await forgetAll().catch(() => {})
+  throw new DeniedError(body.code)
+}
+
 // A reverse proxy answers these when the server behind it is down.
 const UNREACHABLE = new Set([502, 503, 504])
 
@@ -35,6 +65,7 @@ async function fetchJson<T>(path: string): Promise<T | null> {
   }
   connection.online = !UNREACHABLE.has(resp.status)
   if (!connection.online) return null
+  await checkDenied(resp)
   if (!resp.ok) throw new Error(`${path}: HTTP ${resp.status}`)
   return resp.json() as Promise<T>
 }
@@ -66,6 +97,7 @@ async function putJson<T>(path: string, body: unknown, keepalive = false): Promi
     throw e
   }
   connection.online = !UNREACHABLE.has(resp.status)
+  await checkDenied(resp)
   if (!resp.ok) {
     const detail = await resp.json().then(
       (j: { error?: string }) => j.error,

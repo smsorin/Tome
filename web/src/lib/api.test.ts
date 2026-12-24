@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, OfflineError, rememberPage, updateCopy, type PageData } from './api'
+import { api, DeniedError, OfflineError, rememberPage, updateCopy, type PageData } from './api'
+import { recall, remember } from './offline'
 import { connection } from './connection.svelte'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -179,5 +180,37 @@ describe('offline', () => {
     serve({ error: 'gateway timeout' }, 504)
     await expect(api.save('A', 'x', 'v1')).rejects.toThrow('gateway timeout')
     expect(connection.online).toBe(false)
+  })
+})
+
+describe('a device the server refuses (D-034)', () => {
+  const respond = (body: string, status: number) =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status })))
+  const denied = () => respond(JSON.stringify({ error: 'device not allowed', code: 'K7QM3P' }), 403)
+
+  it('throws DeniedError, remembers the code and drops the offline copies', async () => {
+    await remember('/api/pages', [{ title: 'Secret' }])
+    denied()
+    const err = await api.pages().catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(DeniedError)
+    expect((err as DeniedError).code).toBe('K7QM3P')
+    expect(connection.denied).toBe('K7QM3P')
+    expect(connection.online).toBe(true)
+    expect(await recall('/api/pages')).toBeUndefined()
+
+    // Later refusals don't clear again; saves are refused the same way.
+    await remember('/api/tasks', [])
+    await expect(api.save('A', 'x', 'v1')).rejects.toBeInstanceOf(DeniedError)
+    expect(await recall('/api/tasks')).toEqual([])
+  })
+
+  it('treats other 403s as ordinary errors', async () => {
+    respond(JSON.stringify({ error: 'forbidden' }), 403)
+    await expect(api.pages()).rejects.toThrow('/api/pages: HTTP 403')
+    respond('not json', 403)
+    await expect(api.save('A', 'x', 'v1')).rejects.toThrow('HTTP 403')
+    respond(JSON.stringify({ error: 'device not allowed' }), 403)
+    await expect(api.tasks()).rejects.toThrow('HTTP 403')
+    expect(connection.denied).toBeNull()
   })
 })

@@ -24,8 +24,8 @@ Shell out to `jj`. Revisit `jj-lib` if performance or control requires it.
 ## D-007 — LogSeq block references not supported (2026-12-24, accepted)
 `((uuid))`, embeds and queries are shown as literal text and preserved on write.
 
-## D-008 — No authentication; TLS via reverse proxy (2026-12-24, accepted)
-The network is trusted (LAN/VPN). The server speaks plain HTTP behind a user-managed reverse proxy.
+## D-008 — No authentication; TLS via reverse proxy (2026-12-24, accepted; amended by D-034)
+The network is trusted (LAN/VPN). The server speaks plain HTTP behind a user-managed reverse proxy. There are still no passwords or user accounts, but with `--approve-devices` only approved devices get in (D-034).
 
 ## D-009 — Server date is authoritative (2026-12-24, accepted)
 "Today" and all timestamps use the server's timezone. The client gets it from `/api/config` and uses it offline.
@@ -132,3 +132,12 @@ Amends D-011, which planned a rebase in a server-owned jj workspace.
 
 ## D-033 — No push to a remote, for now (2026-12-24, accepted)
 Drops the daily push (V5, D-022). The user's remote is an NFS mount, and backups will be made by an automated job on the machine that holds the notes, not by Tracker. Tracker never runs `jj git push` or `fetch`, so it needs no credentials, and the Docker image needs neither `git` nor an SSH client. Revisit if a networked remote is wanted (see future.md).
+
+## D-034 — Approved devices only (2026-12-24, accepted)
+Not strong security: the aim is that a guest on the same Wi-Fi can't open the journal by accident. IP allowlists don't work because devices change addresses, so each browser is recognised by a cookie and approved once from the server.
+- **Token:** with `--approve-devices` (on in the Docker image, off for a bare `tracker`), every browser gets a random 256-bit token in the `tracker_device` cookie (`HttpOnly`, `SameSite=Strict`, `Secure` behind an HTTPS proxy that sends `X-Forwarded-Proto`, 400 days, the browser maximum, renewed with every answer). The page itself hands it out, before the app starts: the app's first API requests go out together, and without a cookie each would get its own token. The token is never shown, and the server stores only its SHA-256.
+- **Code:** a device whose token isn't approved gets `403 {"error":"device not allowed","code":"K7QM3P"}` from every `/api` route except `/api/health` (which the app pings to tell whether the server is up). The code is 6 characters without look-alikes (no 0/O, 1/I/L, U), stays the same for that device, and expires an hour after it was first shown. At most 20 codes wait at a time. The code only names a waiting token; it isn't a credential, so its length doesn't matter.
+- **Approving:** `tracker devices` lists the waiting codes (with the client address, from `X-Forwarded-For` behind a proxy, and the user agent) and the approved devices; `tracker devices allow CODE --name NAME` approves one; `tracker devices revoke NAME` removes one. In Docker: `docker exec <container> tracker devices …`. The running server notices changes, so no restart is needed: the device reloads and is in.
+- **State:** `.jj/tracker/devices.json` (approved: name, token hash, date; written only by the CLI, re-read by the server when its inode or mtime changes) and `.jj/tracker/pending.json` (waiting codes; written only by the server, emptied at startup). Inside `.jj`, jj never snapshots them, they survive restarts and container rebuilds, and a backup of the notes holds nothing to log in with.
+- **UI:** a refused device sees only "Access denied" with its code and the command to run; no sidebar or page list. The copies kept for offline reading are deleted. Edits waiting in the outbox are kept, so they sync if the device is approved again.
+- **Not covered:** an iPhone home-screen app has its own cookies, separate from Safari, so it's approved once more after installing. Clearing a browser's site data means approving it again.

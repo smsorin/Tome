@@ -16,9 +16,18 @@ fn tracker() -> Command {
 // The caller owns the returned child and waits on it.
 #[allow(clippy::zombie_processes)]
 fn start(dir: &std::path::Path) -> (Child, String, BufReader<std::process::ChildStderr>) {
+    start_with(dir, &[])
+}
+
+#[allow(clippy::zombie_processes)]
+fn start_with(
+    dir: &std::path::Path,
+    args: &[&str],
+) -> (Child, String, BufReader<std::process::ChildStderr>) {
     let mut child = tracker()
         .arg(dir)
         .args(["--port", "0"])
+        .args(args)
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
@@ -37,8 +46,17 @@ fn start(dir: &std::path::Path) -> (Child, String, BufReader<std::process::Child
 }
 
 fn http_get(addr: &str, path: &str) -> String {
+    http_get_with(addr, path, "")
+}
+
+/// GET with extra header lines (each ending in `\r\n`).
+fn http_get_with(addr: &str, path: &str, headers: &str) -> String {
     let mut stream = TcpStream::connect(addr).unwrap();
-    write!(stream, "GET {path} HTTP/1.0\r\nHost: {addr}\r\n\r\n").unwrap();
+    write!(
+        stream,
+        "GET {path} HTTP/1.0\r\nHost: {addr}\r\n{headers}\r\n"
+    )
+    .unwrap();
     let mut resp = String::new();
     stream.read_to_string(&mut resp).unwrap();
     resp
@@ -116,4 +134,73 @@ fn refuses_a_repo_it_cannot_write_to() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("can't write to"), "{stderr}");
     assert!(stderr.contains("--user $(id -u):$(id -g)"), "{stderr}");
+}
+
+/// Runs `tracker devices ARGS --dir DIR`; returns success, stdout, stderr.
+fn devices(dir: &std::path::Path, args: &[&str]) -> (bool, String, String) {
+    let out = tracker()
+        .arg("devices")
+        .args(args)
+        .arg("--dir")
+        .arg(dir)
+        .output()
+        .unwrap();
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    (out.status.success(), text(&out.stdout), text(&out.stderr))
+}
+
+#[test]
+fn devices_are_approved_from_the_command_line() {
+    let dir = common::fixture_repo();
+    let (mut child, addr, _stderr) = start_with(dir.path(), &["--approve-devices"]);
+
+    let resp = http_get_with(&addr, "/api/pages", "User-Agent: Phone browser\r\n");
+    assert!(resp.starts_with("HTTP/1.0 403"), "{resp}");
+    let code = resp.split(r#""code":""#).nth(1).unwrap()[..6].to_owned();
+    let cookie = resp
+        .lines()
+        .find_map(|l| l.strip_prefix("set-cookie: "))
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+
+    let (ok, out, _) = devices(dir.path(), &[]);
+    assert!(ok);
+    assert!(
+        out.contains(&format!("  {code}  just now  127.0.0.1  Phone browser")),
+        "{out}"
+    );
+
+    let (ok, out, err) = devices(dir.path(), &["allow", &code, "--name", "Phone"]);
+    assert!(ok, "{err}");
+    assert_eq!(out, "Approved Phone. Reload the page on the device.\n");
+    let resp = http_get_with(&addr, "/api/pages", &format!("Cookie: {cookie}\r\n"));
+    assert!(resp.starts_with("HTTP/1.0 200"), "{resp}");
+
+    let (ok, out, _) = devices(dir.path(), &["list"]);
+    assert!(
+        ok && out.contains("Approved:\n  Phone  approved just now"),
+        "{out}"
+    );
+    let (ok, out, _) = devices(dir.path(), &["revoke", "Phone"]);
+    assert!(ok);
+    assert_eq!(out, "Revoked Phone.\n");
+    let resp = http_get_with(&addr, "/api/pages", &format!("Cookie: {cookie}\r\n"));
+    assert!(resp.starts_with("HTTP/1.0 403"), "{resp}");
+
+    let (ok, _, err) = devices(dir.path(), &["revoke", "Phone"]);
+    assert!(!ok);
+    assert!(err.contains("no approved device is named"), "{err}");
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
+
+#[test]
+fn devices_needs_a_notes_repo() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ok, _, err) = devices(dir.path(), &[]);
+    assert!(!ok);
+    assert!(err.contains("jj git init --colocate"), "{err}");
 }
