@@ -10,6 +10,7 @@ IDs are for cross-referencing in issues and commits.
 - **S5** DIR must be a jj repo (colocated with git is fine). If it isn't, the server refuses to start and prints a hint (`jj git init --colocate`). It never initialises a repo on its own.
 - **S6** A Docker image runs the server. The notes directory must be mounted from outside (`-v /path/to/notes:/notes`): without a mounted volume, with a directory that isn't a jj repo, or with one the server can't write to, it refuses to start with a hint (D-032).
 - **S7** Only approved devices can use the app (`--approve-devices`, on in the Docker image). A new device sees "Access denied" with a short code; running `tracker devices allow CODE --name NAME` on the server and reloading lets it in for good. No passwords. `tracker devices` lists waiting and approved devices, and `tracker devices revoke NAME` removes one (D-034).
+- **S8** Settings of a notes directory are in an optional TOML file, `.tracker`, in its root. A mistake in it stops the server from starting, with the line and the reason. API keys are never read from it, only from environment variables (D-040).
 
 ## Browsing
 - **B1** List all pages (sortable and filterable by name, with recently modified first as an option). The sidebar lists the most recent pages first by default; a small **Recent** toggle (remembered per browser) switches to listing them by name. Recent is the later of the day the page was last edited and the date of the latest journal that mentions it. Filtering is not done yet.

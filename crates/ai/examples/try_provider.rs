@@ -1,7 +1,7 @@
 //! Tries a real provider. This sends the text to it, and costs a little:
 //!
 //! ```sh
-//! AI_API_KEY=... cargo run -p ai --example try_provider -- gemini "Why is the sky blue?"
+//! GEMINI_API_KEY=... cargo run -p ai --example try_provider -- gemini "Why is the sky blue?"
 //! ```
 
 use ai::{Error, Provider, Purpose, Question};
@@ -13,7 +13,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("usage: try_provider PROVIDER TEXT".into());
     };
     let provider: Provider = provider.parse()?;
-    let key = std::env::var("AI_API_KEY").map_err(|_| "set AI_API_KEY")?;
+    let key = std::env::var(provider.key_variable())
+        .map_err(|_| format!("set {}", provider.key_variable()))?;
 
     let question = Question {
         instructions: Some("Answer in one short paragraph.".into()),
@@ -24,7 +25,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         provider.assistant(&key, None)?.ask(&question).await?
     );
 
-    match provider.embedder(&key) {
+    match provider.embedder(&key, None) {
         Ok(embedder) => {
             let vectors = embedder.embed(&[text], Purpose::Query).await?;
             println!("{}: {:?}...", embedder.model(), &vectors[0][..4]);

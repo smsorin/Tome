@@ -9,6 +9,9 @@ services:
     user: "${UID_GID:-1000:1000}"
     environment:
       TZ: "${TZ:-UTC}" # "today" is the server's date (D-009)
+      # Only needed for the AI providers chosen in the notes' .tracker file (D-040).
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
     ports:
       - "127.0.0.1:4747:4747"
     volumes:

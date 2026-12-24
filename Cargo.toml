@@ -7,5 +7,6 @@ edition = "2024"
 version = "0.1.0"
 
 [workspace.dependencies]
+ai = { path = "crates/ai" }
 graph = { path = "crates/graph" }
 vcs = { path = "crates/vcs" }
