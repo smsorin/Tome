@@ -11,18 +11,26 @@ export const connection = $state({
 
 /**
  * While offline, calls `ping` every `every` ms and whenever the browser says
- * it's back online or the app is shown again. Returns a function that stops it.
+ * it's back online or the app is shown again. After "back online" it checks
+ * once more: requests sent just before can still fail after it. Returns a function that stops it.
  */
 export function retryWhileOffline(ping: () => Promise<unknown>, every = 15_000): () => void {
   const tick = () => {
     if (!connection.online && document.visibilityState !== 'hidden') ping().catch(() => {})
   }
   const timer = setInterval(tick, every)
-  window.addEventListener('online', tick)
+  let again: ReturnType<typeof setTimeout> | undefined
+  const back = () => {
+    tick()
+    clearTimeout(again)
+    again = setTimeout(tick, 1000)
+  }
+  window.addEventListener('online', back)
   document.addEventListener('visibilitychange', tick)
   return () => {
     clearInterval(timer)
-    window.removeEventListener('online', tick)
+    clearTimeout(again)
+    window.removeEventListener('online', back)
     document.removeEventListener('visibilitychange', tick)
   }
 }

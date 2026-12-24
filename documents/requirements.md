@@ -49,8 +49,8 @@ IDs are for cross-referencing in issues and commits.
 - **T4** A **Tasks** page (`/tasks`, linked from the sidebar) lists open tasks in two groups:
   - **Needs attention:** most overdue first, then by deadline, then undated.
   - **Waiting:** soonest deadline first.
-- **T5** `done/` is **not indexed**: done tasks aren't in the page list or the tasks page, and their own links don't create backlinks. Links *to* a done task still open it, with a Done banner.
-- **T6** Clicking the TASK banner edits the task's properties (`type::`, `next::`, `deadline::`) like a block, with the cursor on the field clicked; the banner updates as soon as the edit is saved. Making a page a task means adding `type:: task` by hand. Marking a task done (moving its file to `done/`) is still by hand.
+- **T5** `done/` is **not indexed**: done tasks aren't in the page list or the tasks page, and their own links don't create backlinks. Links *to* a done task, by title or alias, still open it, with a Done banner, and are listed as its linked references.
+- **T6** Clicking the TASK banner edits the task's properties (`type::`, `next::`, `deadline::`) like a block, with the cursor on the field clicked; the banner updates as soon as the edit is saved. Making a page a task means adding `type:: task` by hand. **Mark done** in the banner moves the task's file to `done/`, and **Reopen** moves it back to `pages/`. Both need the server, so they're greyed out offline.
 - **T7** Links to a task (open or done, by title or alias) carry a small **TASK** badge wherever notes are shown: blocks, properties and linked references.
 
 ## Editing

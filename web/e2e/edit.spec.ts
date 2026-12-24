@@ -180,6 +180,39 @@ test('edit a task from its banner', async ({ page }, info) => {
   expect(saved).toBe('type:: task\nnext:: Book the [[Hotel]]\ndeadline:: 2026-12-01\n\n- Notes\n')
 })
 
+test('mark a task done and reopen it', async ({ page }, info) => {
+  const title = pageName(info, 'Finish task')
+  const alias = pageName(info, 'Finish alias')
+  const notes = pageName(info, 'Finish notes')
+  await put(page.request, title, `alias:: ${alias}\ntype:: task\nnext:: Tidy up\ndeadline:: 2027-01-10\n\n- Notes\n`)
+  await put(page.request, notes, `- By title: [[${title}]]\n- By alias: [[${alias}]]\n`)
+  await page.goto(url(title))
+  const banner = page.getByRole('region', { name: 'Task' })
+  await banner.getByRole('button', { name: 'Mark done' }).click()
+  await expect(banner).toContainText('Done')
+  await expect(banner.getByRole('button', { name: 'Reopen' })).toBeEnabled()
+  await page.mouse.move(0, 0)
+  await shot(page, 'task-marked-done.png')
+  const saved = await (await page.request.get(api(title))).json()
+  expect(saved.path).toBe(`done/${title}.md`)
+
+  // Links by title and by alias still open it, and have their badge.
+  await page.goto(url(notes))
+  await expect(page.locator('main .to-task')).toHaveText([title, alias])
+  await page.getByRole('link', { name: alias }).click()
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+  await expect(banner).toContainText('Done')
+
+  // Undo.
+  await banner.getByRole('button', { name: 'Reopen' }).click()
+  await expect(banner).toContainText('Waiting')
+  await page.mouse.move(0, 0)
+  await shot(page, 'task-reopened.png')
+  const reopened = await (await page.request.get(api(title))).json()
+  expect(reopened.path).toBe(`pages/${title}.md`)
+  expect(reopened.content).toBe(saved.content)
+})
+
 test('links to tasks have a badge', async ({ page }, info) => {
   const title = pageName(info, 'Task links')
   await put(

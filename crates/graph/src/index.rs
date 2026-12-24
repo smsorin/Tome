@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::parse::{ParsedPage, Property, parse_page, property_refs};
+use crate::parse::{ParsedPage, Property, aliases, parse_page};
 use crate::task::{Task, TaskList, TaskSummary};
 use crate::{PageKind, PageSummary};
 use chrono::NaiveDate;
@@ -25,12 +25,7 @@ impl IndexedPage {
             PageKind::Journal => crate::day_color(&parsed.page_properties),
             PageKind::Page => None,
         };
-        let aliases = parsed
-            .page_properties
-            .iter()
-            .filter(|p| p.0.eq_ignore_ascii_case("alias"))
-            .flat_map(property_refs)
-            .collect();
+        let aliases = aliases(&parsed.page_properties);
         Self {
             summary,
             aliases,
@@ -97,6 +92,12 @@ impl Index {
             .pages
             .partition_point(|p| key(&p.summary) <= key(&page.summary));
         self.pages.insert(at, page);
+        self.reindex();
+    }
+
+    /// Drops the page at `path` (moved to `done/`).
+    pub fn remove(&mut self, path: &str) {
+        self.pages.retain(|p| p.summary.path != path);
         self.reindex();
     }
 
@@ -190,14 +191,24 @@ impl Index {
     /// Linked references to `name`, excluding the page's references to itself.
     /// Journals come first (newest first), then pages by name.
     pub fn backlinks(&self, name: &str) -> Vec<BacklinkGroup> {
-        let id = self.canonical_id(name);
-        let Some(occurrences) = self.backlinks.get(&id) else {
-            return Vec::new();
-        };
+        self.backlinks_to_any(&[self.canonical_id(name)])
+    }
+
+    /// Linked references to any of `ids` (see [`Self::canonical_id`]), for
+    /// pages that aren't indexed but go by several names (done tasks).
+    pub fn backlinks_to_any(&self, ids: &[String]) -> Vec<BacklinkGroup> {
+        let mut occurrences: Vec<Occurrence> = ids
+            .iter()
+            .filter_map(|id| self.backlinks.get(id))
+            .flatten()
+            .copied()
+            .collect();
+        occurrences.sort_unstable();
+        occurrences.dedup();
         let mut groups: Vec<(usize, BacklinkGroup)> = Vec::new();
-        for &(page_idx, block) in occurrences {
+        for (page_idx, block) in occurrences {
             let page = &self.pages[page_idx];
-            if page.summary.id == id {
+            if ids.contains(&page.summary.id) {
                 continue;
             }
             let entry = match groups.iter_mut().find(|(i, _)| *i == page_idx) {
@@ -433,6 +444,12 @@ mod tests {
         assert!(idx.resolve("d").is_none());
         assert!(idx.backlinks("beta").iter().any(|g| g.title == "Delta"));
         assert_eq!(idx.pages().count(), 6);
+
+        // Removing it drops its references too.
+        idx.remove("Delta.md");
+        assert!(idx.resolve("delta").is_none());
+        assert!(!idx.backlinks("beta").iter().any(|g| g.title == "Delta"));
+        assert_eq!(idx.pages().count(), 5);
     }
 
     #[test]

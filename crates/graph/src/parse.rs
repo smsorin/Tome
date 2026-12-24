@@ -226,6 +226,15 @@ pub fn parse_property(line: &str) -> Option<Property> {
     Some(Property(key.to_owned(), value.trim().to_owned()))
 }
 
+/// The names in a page's `alias::` properties.
+pub fn aliases(page_properties: &[Property]) -> Vec<String> {
+    page_properties
+        .iter()
+        .filter(|p| p.0.eq_ignore_ascii_case("alias"))
+        .flat_map(property_refs)
+        .collect()
+}
+
 /// References contained in a property value.
 pub fn property_refs(Property(key, value): &Property) -> Vec<String> {
     match key.to_ascii_lowercase().as_str() {

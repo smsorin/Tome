@@ -42,6 +42,8 @@
   /** The segment being edited; `key` changes whenever the editor must be re-created. */
   let editing = $state<{ index: number; cursor: number; key: number } | null>(null)
   let rawKey = $state(0)
+  let moving = $state(false)
+  let moveError = $state<string | null>(null)
   /** Content before an empty block was added for typing into; restored if nothing was typed. */
   let beforeAppend: string | null = null
   /** The editor's text, when it has changes not yet in `content`. */
@@ -167,6 +169,28 @@
     if (switched === null) return
     content = switched
     saver?.change()
+  }
+
+  /** Marks the task done or reopens it: saves what's unsaved, then the server moves its file. */
+  async function moveTask() {
+    const to = page!.task!.state === 'done' ? 'open' : 'done'
+    moving = true
+    moveError = null
+    stopEdit()
+    await saver!.flush()
+    // Not saved, or with a conflict to resolve first: the page says so.
+    if (!['queued', 'error'].includes(saver!.status) && !hasConflict(content)) {
+      try {
+        const moved = await api.moveTask(page!.title, to)
+        // Only what the move changed: edits made meanwhile stay, and are
+        // merged into the moved file from the version they're based on.
+        Object.assign(page!, { path: moved.path, task: moved.task, backlinks: moved.backlinks })
+        void loadPages()
+      } catch (e) {
+        moveError = `${to === 'done' ? 'Not marked done' : 'Not reopened'}: ${e instanceof Error ? e.message : String(e)}`
+      }
+    }
+    moving = false
   }
 
   /** Edits the page properties from the task banner, at the end of property `key`'s line. */
@@ -308,8 +332,14 @@
       <p class="aliases">Also known as {page.aliases.join(', ')}</p>
     {/if}
     {#if page.task && !(editing?.index === 0 && taskProps)}
-      <TaskBanner task={page.task} onedit={taskProps && !rawView ? bannerEdit : undefined} />
+      <TaskBanner
+        task={page.task}
+        onedit={taskProps && !rawView ? bannerEdit : undefined}
+        onmove={page.kind === 'page' && !conflict ? moveTask : undefined}
+        disabled={moving || !connection.online}
+      />
     {/if}
+    {#if moveError}<p class="error" role="alert">{moveError}</p>{/if}
     {#if conflict}
       <section class="conflict-banner" aria-label="Conflict">
         <strong>Conflict.</strong> This page was changed in two places at once. Both versions are kept between

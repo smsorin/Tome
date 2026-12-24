@@ -279,6 +279,69 @@ describe('PageView', () => {
     expect(ed.state.selection.main.head).toBe(ed.state.doc.length)
   })
 
+  describe('Mark done and Reopen', () => {
+    const content = 'type:: task\n\n- a\n'
+    const open: TaskInfo = { state: 'attention', next: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] }
+    const task = view({ title: 'T', path: 'pages/T.md', aliases: [], content, task: open, backlinks: [] })
+    const moved = { ...task, version: 'v3', path: 'done/T.md', task: { ...open, state: 'done', reasons: [] } }
+    const save = (body: unknown) => ({ ...accept('pages/T.md')(body), task: open })
+    const button = () => screen.findByRole('button', { name: 'Mark done' })
+
+    it('saves what is being typed, then moves the task', async () => {
+      const fetch = mockFetch({ '/api/pages/T': task, 'PUT /api/pages/T': save, 'PUT /api/done/T': moved, '/api/pages': [], '/api/task-names': [] })
+      const { container } = render(PageView, { title: 'T' })
+      await screen.findByText('a')
+      await fireEvent.click(blockBody(container, 'a'))
+      type(await editor(), '!')
+      await fireEvent.click(await button())
+      await waitFor(() => expect(screen.getByRole('region', { name: 'Task' })).toHaveTextContent('Done'))
+      expect(screen.queryByRole('button', { name: 'Mark done' })).toBeNull()
+      expect(screen.queryByRole('textbox')).toBeNull()
+      const urls = fetch.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([url]) => url)
+      expect(urls).toEqual(['/api/pages/T', '/api/done/T'])
+      expect(sent(fetch).content).toBe('type:: task\n\n- a!\n')
+      expect(await recall<View>('/api/pages/t')).toMatchObject({ path: 'done/T.md', version: 'v3' })
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pages', expect.anything()))
+    })
+
+    it('reopens a done task, or says why not', async () => {
+      const routes: Record<string, unknown> = { '/api/pages/T': moved, 'PUT /api/open/T': 409, '/api/pages': [], '/api/task-names': [] }
+      mockFetch(routes)
+      render(PageView, { title: 'T' })
+      const reopen = await screen.findByRole('button', { name: 'Reopen' })
+      await fireEvent.click(reopen)
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not reopened: failed with 409')
+      routes['PUT /api/open/T'] = { ...task, version: 'v4' }
+      await fireEvent.click(reopen)
+      expect(await button()).toBeEnabled()
+      expect(screen.getByRole('region', { name: 'Task' })).toHaveTextContent('Needs attention')
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('says why it was refused, and stays open', async () => {
+      mockFetch({ '/api/pages/T': task, 'PUT /api/done/T': 409 })
+      render(PageView, { title: 'T' })
+      await fireEvent.click(await button())
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not marked done: failed with 409')
+      expect(await button()).toBeEnabled()
+    })
+
+    it("isn't done when the last edit can't be saved, or offline", async () => {
+      const fetch = mockFetch({ '/api/pages/T': task, 'PUT /api/pages/T': 500, 'PUT /api/done/T': moved })
+      const { container } = render(PageView, { title: 'T' })
+      await screen.findByText('a')
+      await fireEvent.click(blockBody(container, 'a'))
+      type(await editor(), '!')
+      await fireEvent.click(await button())
+      expect(await screen.findByText('Not saved: failed with 500')).toBeInTheDocument()
+      await waitFor(async () => expect(await button()).toBeEnabled())
+      expect(fetch.mock.calls.map(([url]) => url)).not.toContain('/api/done/T')
+      connection.online = false
+      await waitFor(async () => expect(await button()).toBeDisabled())
+      connection.online = true
+    })
+  })
+
   it('does not edit from the banner after selecting text or in the raw view', async () => {
     mockFetch({
       '/api/pages/T': view({

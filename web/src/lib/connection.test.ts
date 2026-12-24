@@ -26,6 +26,19 @@ describe('retryWhileOffline', () => {
     expect(ping).toHaveBeenCalledTimes(3)
   })
 
+  it('checks again after coming back online, for requests that were still failing then', () => {
+    vi.useFakeTimers()
+    const ping = vi.fn().mockResolvedValue(undefined)
+    const stop = retryWhileOffline(ping)
+    // The browser is back online before the app noticed it was offline.
+    window.dispatchEvent(new Event('online'))
+    expect(ping).not.toHaveBeenCalled()
+    connection.online = false
+    vi.advanceTimersByTime(1000)
+    expect(ping).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
   it("doesn't ping while the app is hidden", () => {
     vi.useFakeTimers()
     const ping = vi.fn().mockResolvedValue(undefined)

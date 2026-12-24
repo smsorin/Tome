@@ -95,7 +95,7 @@ Amends D-011, which planned a rebase in a server-owned jj workspace.
 - **New pages and Today:** a missing page offers "Click to start writing". Today (`/today`) opens the server's today journal with the cursor in a new empty block at the end. An empty block added this way that nothing is typed into is dropped again, so visiting doesn't create files or empty bullets. Files are created by the first save with content. Journal titles map to `journals/yyyy_MM_dd.md`, and other names to `pages/` with `/` → `___` and unsafe characters `%`-encoded.
 - **Autocomplete (R7):** `[[` and `#` complete page names from the page list, refreshed when a save creates a page.
 - **Task banner (T6):** clicking it edits the page properties, where the task's keys are, in place of the banner; clicking Next or Deadline puts the cursor at the end of that line. Saves return the task info recomputed from the saved content (`SaveResult.task`), so the banner is current straight away.
-- Not done yet: undo across blocks (CodeMirror's undo is per block), drag and drop, collapsing blocks, and marking a task done (moving it to `done/`).
+- Not done yet: undo across blocks (CodeMirror's undo is per block), drag and drop, and collapsing blocks. (Marking a task done: D-037.)
 
 ## D-028 — Journals as a calendar, day colors (2026-12-24, proposed)
 - The sidebar's list of journals is replaced by a month calendar (J4): weeks start on Monday, month names are English (no locale dependence), today comes from `GET /api/today` (server date, D-009; the browser's date until it arrives). Today's cell is filled with the button color; days with a journal are tinted and link to it; today without a journal links to `/today`. Journals whose file name isn't a date can't be placed, so they're listed with the pages.
@@ -112,7 +112,7 @@ Amends D-011, which planned a rebase in a server-owned jj workspace.
 - **Service worker:** `vite-plugin-pwa` (Workbox, `generateSW`) precaches the built files (~820 KB, fonts included) and answers navigations with `index.html`, so the app opens with no network (O3). It doesn't touch `/api`. Workbox's runtime is emitted into `dist/` and served by the binary; nothing is loaded from elsewhere. Installable with a manifest (`start_url` `/today`) and PNG icons rendered from the logo by `web/scripts/icons.mjs` (O2).
 - **Updates never reload on their own** (`registerType: 'prompt'`): a new version waits, and the app shows "A new version of Tracker is ready. Reload", so an update can't interrupt typing.
 - **API data is cached by the app, not the service worker:** `lib/offline.ts` keeps the last response of every GET in IndexedDB (`idb-keyval`), keyed by path (pages by lower-cased name and by title). Offline, the API client returns the copy; with no copy, the page says it isn't saved on this device yet. Keeping this in the app keeps it testable and lets it know a copy's version, which offline edits will need as their base. Saves update the copy. The page list, tasks and every opened page are kept, plus the journals of the last 14 days, fetched in the background after the page list (O4). The newest 500 entries are kept.
-- **Offline means "the server can't be reached"**, not `navigator.onLine`: a failed request or a proxy's 502–504 sets it, any answer clears it. While offline the app pings `/api/health` every 15 s, on the browser's `online` event and when shown again; once back, it reloads the page list. A notice above the page says it's offline (O6).
+- **Offline means "the server can't be reached"**, not `navigator.onLine`: a failed request or a proxy's 502–504 sets it, any answer clears it. While offline the app pings `/api/health` every 15 s, on the browser's `online` event (and 1 s after it, for requests that were still failing) and when shown again; once back, it reloads the page list. A notice above the page says it's offline (O6).
 - "Today" offline uses the copy only if it is from the device's date. The server's date (`/api/today`) isn't answered from a copy.
 - Step 2 (offline edits) is D-031.
 
@@ -153,3 +153,12 @@ Not strong security: the aim is that a guest on the same Wi-Fi can't open the jo
 - **Known names, not per-page data:** `GET /api/task-names` lists the names, loaded together with the page list and kept for offline use. So a link typed a moment ago is badged too. `done/` isn't indexed (T5), so it's read on each request, which happens only when the page list loads.
 - The list is reloaded when a save makes a page a task or stops it being one. A new alias of an existing task is picked up at the next load.
 - The badge is CSS generated content, not text in the page: click-to-cursor matching (D-027) and copied text don't see it.
+
+## D-037 — Mark done, Reopen, and aliases of done tasks (2026-12-24, accepted)
+- **Mark done** (T6) saves pending edits, then `PUT /api/done/{name}` renames `pages/X.md` to `done/X.md`, bytes unchanged, and takes it out of the index at once. No `done::` date or other text is added. It's a `PUT` because repeating it is harmless, and because browsers don't let other sites send one.
+- **Refused** if the page isn't a task, is a journal, or if another page would then answer to the title: one in `done/`, or one with it as an alias.
+- **Reopen** (`PUT /api/open/{name}`) is the exact reverse, so a mistaken tap can be undone from the phone. It's refused if the title now opens another page, and never overwrites a file in `pages/`.
+- **Not offline:** the outbox holds page contents, not moves, so the buttons are disabled.
+- **Edits from before the move** (another device, or one that was offline) are merged into the moved file: when the base version has no such file in `done/`, the one in `pages/` is the base, and the other way round.
+- **Aliases:** names that match no indexed page or `done/` title are looked up among the aliases in `done/`. That reads those files, only when a page isn't found otherwise. A done task's linked references include links by alias.
+- Not done yet: files moved by hand still need a restart to be noticed (file watcher, S4).

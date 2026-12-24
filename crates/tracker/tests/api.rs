@@ -207,6 +207,7 @@ async fn lists_names_that_open_a_task() {
             "buy gifts",
             "fix bike",
             "plan trip",
+            "presents",
             "renew passport",
             "tax return",
             "write report"
@@ -546,6 +547,156 @@ async fn done_pages_are_edited_in_place_and_stay_unindexed() {
             .iter()
             .any(|p| p["title"] == "Buy gifts")
     );
+}
+
+async fn mark_done(app: &axum::Router, name: &str) -> (StatusCode, serde_json::Value) {
+    put(app, &format!("/api/done/{name}"), serde_json::Value::Null).await
+}
+
+#[tokio::test]
+async fn marking_a_task_done_moves_it_and_keeps_its_links() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let v = get_json(&app, "/api/pages/Plan%20trip").await["version"].clone();
+    let content = "alias:: Holiday\ntype:: task\n\n- one\n- two\n- three\n";
+    let v = save(&app, "Plan%20trip", content, &v).await["version"].clone();
+    let v = save(&app, "Notes", "- [[Plan trip]]\n- [[Holiday]]\n", &v).await["version"].clone();
+
+    // By alias, too.
+    let (status, page) = mark_done(&app, "Holiday").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["path"], "done/Plan trip.md");
+    assert_eq!(page["task"]["state"], "done");
+    assert_eq!(page["content"], content);
+    assert_eq!(page["backlinks"][0]["blocks"].as_array().unwrap().len(), 2);
+    assert!(!dir.path().join("pages/Plan trip.md").exists());
+    let moved = dir.path().join("done/Plan trip.md");
+    assert_eq!(std::fs::read_to_string(&moved).unwrap(), content);
+
+    // Without a restart: links open it, and it's off the lists.
+    let by_alias = get_json(&app, "/api/pages/holiday").await;
+    assert_eq!(by_alias["title"], "Plan trip");
+    let tasks = get_json(&app, "/api/tasks").await.to_string();
+    assert!(!tasks.contains("Plan trip"));
+    let pages = get_json(&app, "/api/pages").await.to_string();
+    assert!(!pages.contains("Plan trip"));
+    let names = get_json(&app, "/api/task-names").await.to_string();
+    assert!(names.contains("plan trip") && names.contains("holiday"));
+
+    // Repeating it changes nothing.
+    assert_eq!(mark_done(&app, "Plan%20trip").await.1["path"], page["path"]);
+
+    // A device that had it open from before: its edits still merge.
+    let first = save(&app, "Plan%20trip", &content.replace("one", "one!"), &v).await;
+    assert_eq!(first["merged"], false);
+    let second = save(&app, "Plan%20trip", &content.replace("three", "three!"), &v).await;
+    assert_eq!(second["conflict"], false);
+    assert_eq!(second["path"], "done/Plan trip.md");
+    let merged = content.replace("one", "one!").replace("three", "three!");
+    assert_eq!(std::fs::read_to_string(&moved).unwrap(), merged);
+}
+
+#[tokio::test]
+async fn refuses_to_mark_done_what_it_cannot() {
+    let dir = common::fixture_repo();
+    let write = |path: &str, content: &str| std::fs::write(dir.path().join(path), content).unwrap();
+    write("pages/Buy gifts.md", "type:: task\n");
+    write("pages/Clash.md", "type:: task\n");
+    write("pages/Aliased.md", "alias:: clash\n");
+    write("journals/2026_12_01.md", "type:: task\n");
+    let app = app(dir.path());
+    for (name, why) in [
+        ("Q%26A", "Q&A isn't a task"),
+        ("Nowhere", "Nowhere isn't a task"),
+        ("2026/12/01", "2026/12/01 is a journal"),
+        (
+            "Buy%20gifts",
+            "the page Buy gifts already goes by that name",
+        ),
+        ("Clash", "the page Aliased already goes by that name"),
+    ] {
+        let (status, body) = mark_done(&app, name).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{name}");
+        assert_eq!(body["error"], why);
+    }
+    assert!(dir.path().join("pages/Buy gifts.md").exists());
+
+    // The move itself fails: the task stays open.
+    std::fs::rename(dir.path().join("done"), dir.path().join("old")).unwrap();
+    write("done", "a file, not a dir");
+    let (status, body) = mark_done(&app, "Plan%20trip").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        body["error"],
+        "moving pages/Plan trip.md to done/Plan trip.md"
+    );
+    let page = get_json(&app, "/api/pages/Plan%20trip").await;
+    assert_eq!(page["task"]["state"], "waiting");
+}
+
+async fn reopen(app: &axum::Router, name: &str) -> (StatusCode, serde_json::Value) {
+    put(app, &format!("/api/open/{name}"), serde_json::Value::Null).await
+}
+
+#[tokio::test]
+async fn reopening_a_task_undoes_marking_it_done() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let before = get_json(&app, "/api/tasks").await;
+    let content = std::fs::read_to_string(dir.path().join("pages/Plan trip.md")).unwrap();
+    let done = mark_done(&app, "Plan%20trip").await.1;
+
+    let (status, page) = reopen(&app, "Plan%20trip").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["path"], "pages/Plan trip.md");
+    assert_eq!(page["task"]["state"], "waiting");
+    assert_eq!(page["content"], content);
+    assert!(!dir.path().join("done/Plan trip.md").exists());
+    assert_eq!(get_json(&app, "/api/tasks").await, before);
+    // Repeating it changes nothing.
+    assert_eq!(reopen(&app, "Plan%20trip").await.1["path"], page["path"]);
+
+    // Edits from when it was done still merge.
+    let v = &done["version"];
+    let first = save(&app, "Plan%20trip", &format!("{content}- new\n"), v).await;
+    assert_eq!(first["merged"], false);
+    let other = content.replace("type:: task", "type:: Task");
+    let second = save(&app, "Plan%20trip", &other, v).await;
+    assert_eq!(
+        (&second["merged"], &second["conflict"]),
+        (&true.into(), &false.into())
+    );
+    assert_eq!(second["content"], format!("{other}- new\n"));
+
+    // By alias; its links stay.
+    let (_, gifts) = reopen(&app, "Presents").await;
+    assert_eq!(gifts["path"], "pages/Buy gifts.md");
+    assert_eq!(gifts["task"]["state"], "attention");
+    assert_eq!(gifts["backlinks"][0]["title"], "2026/12/20");
+}
+
+#[tokio::test]
+async fn refuses_to_reopen_what_it_cannot() {
+    let dir = common::fixture_repo();
+    let write = |path: &str, content: &str| std::fs::write(dir.path().join(path), content).unwrap();
+    write("done/Clash.md", "alias:: Hidden\ntype:: task\n");
+    write("pages/Other.md", "alias:: Clash\n");
+    write("done/Plain.md", "- x\n");
+    let app = app(dir.path());
+    // Added by hand, after the pages were indexed.
+    write("pages/Buy gifts.md", "- by hand\n");
+    for (name, why) in [
+        ("Plain", "Plain isn't a task"),
+        ("Nowhere", "Nowhere isn't a task"),
+        ("Hidden", "the page Other already goes by that name"),
+        ("Buy%20gifts", "pages/Buy gifts.md already exists"),
+    ] {
+        let (status, body) = reopen(&app, name).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{name}");
+        assert_eq!(body["error"], why);
+    }
+    let kept = std::fs::read_to_string(dir.path().join("pages/Buy gifts.md")).unwrap();
+    assert_eq!(kept, "- by hand\n");
 }
 
 #[tokio::test]

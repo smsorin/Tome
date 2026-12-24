@@ -9,6 +9,7 @@ mod names;
 pub mod parse;
 pub mod task;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
@@ -218,9 +219,8 @@ impl Graph {
 
     /// The page view for `name` as of `today`: content is read fresh from
     /// disk, backlinks come from `index`. Names not in the index are looked
-    /// up in `done/`; unknown names give an empty, file-less page.
+    /// up in `done/` (by title or alias); unknown names give an empty, file-less page.
     pub fn view(&self, index: &Index, name: &str, today: NaiveDate) -> Result<PageView> {
-        let backlinks = index.backlinks(name);
         if let Some(page) = index.resolve(name) {
             let s = &page.summary;
             return Ok(PageView {
@@ -232,26 +232,23 @@ impl Graph {
                 aliases: page.aliases.clone(),
                 task: page.task.as_ref().map(|t| t.info(today, false)),
                 content: self.read(&s.path)?,
-                backlinks,
+                backlinks: index.backlinks(name),
             });
         }
         if let Some((title, path)) = self.find_done(name)? {
             let content = self.read(&path)?;
             let props = parse::parse_page(&content).page_properties;
+            let aliases = parse::aliases(&props);
             return Ok(PageView {
+                backlinks: self.done_backlinks(index, &title, &path, &aliases)?,
                 title,
                 kind: PageKind::Page,
                 path: Some(path),
                 journal_date: None,
                 color: None,
-                aliases: props
-                    .iter()
-                    .filter(|p| p.0.eq_ignore_ascii_case("alias"))
-                    .flat_map(parse::property_refs)
-                    .collect(),
+                aliases,
                 task: task::Task::from_properties(&props).map(|t| t.info(today, true)),
                 content,
-                backlinks,
             });
         }
         let date = self.config.parse_journal_title(name);
@@ -268,56 +265,113 @@ impl Graph {
             aliases: Vec::new(),
             task: None,
             content: String::new(),
-            backlinks,
+            backlinks: index.backlinks(name),
         })
     }
 
     /// Normalized names whose links open a task, sorted: titles and aliases
-    /// of open tasks, and titles of tasks in `done/` (which aren't found by
-    /// alias). Files in `done/` that can't be read are left out.
+    /// of open tasks and of tasks in `done/`.
     pub fn task_names(&self, index: &Index) -> Vec<String> {
-        let mut names: Vec<String> = index.task_names().map(str::to_owned).collect();
-        let done = walkdir::WalkDir::new(self.root.join(DONE_DIR))
-            .min_depth(1)
-            .max_depth(1);
-        for entry in done.into_iter().flatten() {
-            let file_name = entry.file_name().to_string_lossy();
-            let Some(stem) = file_name.strip_suffix(".md") else {
-                continue;
-            };
-            let name = index::normalize(&page_title_from_file_stem(stem));
-            // An indexed page of the same name is what the link opens.
-            if index.resolve(&name).is_none()
-                && let Ok(content) = self.read(&format!("{DONE_DIR}/{file_name}"))
-                && task::Task::from_properties(&parse::parse_page(&content).page_properties)
-                    .is_some()
-            {
-                names.push(name);
+        let done: Vec<_> = self
+            .done_files()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(title, path)| Some((title, self.properties(&path)?)))
+            .collect();
+        // Which page a name opens: as in `find_done`, titles before aliases.
+        let mut opens_task = BTreeMap::new();
+        for (title, props) in &done {
+            let is_task = task::Task::from_properties(props).is_some();
+            opens_task.entry(index::normalize(title)).or_insert(is_task);
+        }
+        for (_, props) in &done {
+            let is_task = task::Task::from_properties(props).is_some();
+            for alias in parse::aliases(props) {
+                opens_task
+                    .entry(index::normalize(&alias))
+                    .or_insert(is_task);
             }
         }
+        // An indexed page of the same name is what the link opens.
+        let mut names: Vec<String> = opens_task
+            .into_iter()
+            .filter(|(name, is_task)| *is_task && index.resolve(name).is_none())
+            .map(|(name, _)| name)
+            .chain(index.task_names().map(str::to_owned))
+            .collect();
         names.sort();
         names
     }
 
-    /// Finds a page in `done/` by title (case-insensitive): (title, path).
-    fn find_done(&self, name: &str) -> Result<Option<(String, String)>> {
+    /// The page properties of a file; `None` if it can't be read.
+    fn properties(&self, rel_path: &str) -> Option<Vec<Property>> {
+        Some(parse::parse_page(&self.read(rel_path).ok()?).page_properties)
+    }
+
+    /// The pages in `done/`: (title, path), sorted by file name.
+    fn done_files(&self) -> Result<Vec<(String, String)>> {
         let dir = self.root.join(DONE_DIR);
         if !dir.is_dir() {
-            return Ok(None);
+            return Ok(Vec::new());
         }
-        let wanted = index::normalize(name);
-        for entry in walkdir::WalkDir::new(&dir).min_depth(1).max_depth(1) {
+        let mut out = Vec::new();
+        for entry in walkdir::WalkDir::new(&dir)
+            .min_depth(1)
+            .max_depth(1)
+            .sort_by_file_name()
+        {
             let entry = entry?;
             let file_name = entry.file_name().to_string_lossy();
-            let Some(stem) = file_name.strip_suffix(".md") else {
-                continue;
-            };
-            let title = page_title_from_file_stem(stem);
-            if entry.file_type().is_file() && index::normalize(&title) == wanted {
-                return Ok(Some((title, format!("{DONE_DIR}/{file_name}"))));
+            if let Some(stem) = file_name.strip_suffix(".md")
+                && entry.file_type().is_file()
+            {
+                out.push((
+                    page_title_from_file_stem(stem),
+                    format!("{DONE_DIR}/{file_name}"),
+                ));
             }
         }
-        Ok(None)
+        Ok(out)
+    }
+
+    /// Finds a page in `done/` (case-insensitive): (title, path). By title,
+    /// else by alias, which reads the files, as they aren't indexed.
+    pub fn find_done(&self, name: &str) -> Result<Option<(String, String)>> {
+        let wanted = index::normalize(name);
+        let files = self.done_files()?;
+        let by_title = files
+            .iter()
+            .find(|(title, _)| index::normalize(title) == wanted);
+        let found = by_title.or_else(|| {
+            files.iter().find(|(_, path)| {
+                self.properties(path).is_some_and(|props| {
+                    parse::aliases(&props)
+                        .iter()
+                        .any(|a| index::normalize(a) == wanted)
+                })
+            })
+        });
+        Ok(found.cloned())
+    }
+
+    /// Linked references to a page in `done/`, by its title and by those of
+    /// its aliases that open it (and not some other page).
+    fn done_backlinks(
+        &self,
+        index: &Index,
+        title: &str,
+        path: &str,
+        aliases: &[String],
+    ) -> Result<Vec<BacklinkGroup>> {
+        let mut ids = vec![index::normalize(title)];
+        for alias in aliases {
+            if index.resolve(alias).is_none()
+                && self.find_done(alias)?.is_some_and(|(_, p)| p == path)
+            {
+                ids.push(index::normalize(alias));
+            }
+        }
+        Ok(index.backlinks_to_any(&ids))
     }
 }
 
@@ -542,7 +596,10 @@ mod tests {
         write("pages/Fix Bike.md", "alias:: Bicycle\ntype:: task\n");
         write("pages/Plain.md", "- not a task\n");
         write("pages/Reused.md", "- a page again\n");
-        write("done/Old___Task.md", "alias:: Ancient\ntype:: task\n");
+        write(
+            "done/Old___Task.md",
+            "alias:: Ancient, Plain, Just a page\ntype:: task\n",
+        );
         write("done/Reused.md", "type:: task\n");
         write("done/Just a page.md", "- x\n");
         write("done/notes.txt", "type:: task\n");
@@ -550,8 +607,48 @@ mod tests {
         let index = graph.build_index().unwrap();
         assert_eq!(
             graph.task_names(&index),
-            ["bicycle", "fix bike", "old/task"]
+            ["ancient", "bicycle", "fix bike", "old/task"]
         );
+    }
+
+    #[test]
+    fn done_tasks_open_by_alias_with_all_their_backlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        for d in ["pages", "done"] {
+            std::fs::create_dir(dir.path().join(d)).unwrap();
+        }
+        let write = |path: &str, content: &str| {
+            std::fs::write(dir.path().join(path), content).unwrap();
+        };
+        write(
+            "done/Buy gifts.md",
+            "alias:: Presents, Taken, Other\ntype:: task\n",
+        );
+        write("done/Other.md", "- a done page of that name\n");
+        write("pages/Taken.md", "- an indexed page of that name\n");
+        write(
+            "pages/Notes.md",
+            "- [[Presents]] and [[buy gifts]]\n- [[Taken]]\n- [[Other]]\n- [[Buy gifts]]\n",
+        );
+        let graph = Graph::open(dir.path()).unwrap();
+        let index = graph.build_index().unwrap();
+        let path = |name: &str| graph.view(&index, name, today()).unwrap().path.unwrap();
+        assert_eq!(path("presents"), "done/Buy gifts.md");
+        assert_eq!(path("Taken"), "pages/Taken.md");
+        assert_eq!(path("Other"), "done/Other.md");
+        // Saving through the alias goes to the same file.
+        assert_eq!(
+            graph.file_for(&index, "Presents").unwrap(),
+            "done/Buy gifts.md"
+        );
+
+        for name in ["Presents", "Buy gifts"] {
+            let view = graph.view(&index, name, today()).unwrap();
+            assert_eq!(view.title, "Buy gifts");
+            // Once per block, and not the links that open other pages.
+            let lines: Vec<_> = view.backlinks[0].blocks.iter().map(|b| b.line).collect();
+            assert_eq!((view.backlinks.len(), lines), (1, vec![1, 4]));
+        }
     }
 
     #[test]

@@ -16,7 +16,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -131,7 +131,18 @@ impl AppState {
                     .into());
             }
         };
-        let base = match self.repo.file_at(&req.base_version, &path) {
+        // A task marked done or reopened since then was in the other directory.
+        let elsewhere = match path.split_once('/') {
+            Some((graph::DONE_DIR, file)) => Some(format!("pages/{file}")),
+            Some(("pages", file)) => Some(format!("{}/{file}", graph::DONE_DIR)),
+            _ => None,
+        };
+        let base = self.repo.file_at(&req.base_version, &path);
+        let base = match (base, elsewhere) {
+            (Ok(None), Some(old)) => self.repo.file_at(&req.base_version, &old),
+            (base, _) => base,
+        };
+        let base = match base {
             Ok(base) => base,
             Err(vcs::Error::UnknownVersion(v)) => return Err(SaveError::UnknownVersion(v)),
             Err(e) => return Err(SaveError::Other(e.into())),
@@ -181,6 +192,98 @@ impl AppState {
         })
     }
 
+    /// Marks the task `name` done: moves its file, unchanged, from `pages/`
+    /// to `done/` and out of the index. Fine to repeat on a done task.
+    pub fn mark_done(&self, name: &str) -> Result<PageData, MoveError> {
+        let _guard = self.writes.lock().expect("write lock poisoned");
+        let refuse = |why: String| Err(MoveError::Refused(why));
+        let page = self
+            .graph
+            .view(&self.index(), name, self.today())
+            .map_err(anyhow::Error::from)?;
+        let title = page.title;
+        let (Some(path), Some(task)) = (page.path, page.task) else {
+            return refuse(format!("{title} isn't a task"));
+        };
+        if task.state != graph::task::TaskState::Done {
+            let Some(file) = path.strip_prefix("pages/") else {
+                return refuse(format!("{title} is a journal"));
+            };
+            let id = title.to_lowercase();
+            let taken = self
+                .graph
+                .find_done(&title)
+                .map_err(anyhow::Error::from)?
+                .map(|(other, _)| other)
+                // Out of the index, the title would open that page instead.
+                .or_else(|| {
+                    let index = self.index();
+                    let mut others = index.pages().filter(|p| p.summary.path != path);
+                    others
+                        .find(|p| p.aliases.iter().any(|a| a.trim().to_lowercase() == id))
+                        .map(|p| p.summary.title.clone())
+                });
+            if let Some(other) = taken {
+                return refuse(format!("the page {other} already goes by that name"));
+            }
+            self.move_file(&path, &format!("{}/{file}", graph::DONE_DIR))?;
+            self.index
+                .write()
+                .expect("index lock poisoned")
+                .remove(&path);
+            tracing::info!(path, "marked done");
+        }
+        Ok(self.page_data(&title)?)
+    }
+
+    /// Reopens the done task `name`: the reverse of [`Self::mark_done`].
+    /// Fine to repeat on an open task.
+    pub fn reopen(&self, name: &str) -> Result<PageData, MoveError> {
+        let _guard = self.writes.lock().expect("write lock poisoned");
+        let refuse = |why: String| Err(MoveError::Refused(why));
+        let page = self
+            .graph
+            .view(&self.index(), name, self.today())
+            .map_err(anyhow::Error::from)?;
+        let title = page.title;
+        let (Some(path), Some(task)) = (page.path, page.task) else {
+            return refuse(format!("{title} isn't a task"));
+        };
+        if task.state == graph::task::TaskState::Done {
+            let file = path.rsplit('/').next().expect("split gives a part");
+            let to = format!("pages/{file}");
+            // Reached by an alias, while its title opens another page.
+            let other = self
+                .index()
+                .resolve(&title)
+                .map(|p| p.summary.title.clone());
+            if let Some(other) = other {
+                return refuse(format!("the page {other} already goes by that name"));
+            }
+            // Added by hand, so not indexed yet: never overwrite it.
+            if self.graph.root().join(&to).exists() {
+                return refuse(format!("{to} already exists"));
+            }
+            self.move_file(&path, &to)?;
+            let summary = self.graph.summarize(&to).expect("a .md file in pages/");
+            self.index
+                .write()
+                .expect("index lock poisoned")
+                .upsert(summary, &page.content);
+            tracing::info!(path, "reopened");
+        }
+        Ok(self.page_data(&title)?)
+    }
+
+    /// Moves a file within the graph, creating the target's directory.
+    fn move_file(&self, from: &str, to: &str) -> anyhow::Result<()> {
+        let (source, target) = (self.graph.root().join(from), self.graph.root().join(to));
+        let dir = target.parent().expect("a file path has a parent");
+        std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::rename(source, &target))
+            .with_context(|| format!("moving {from} to {to}"))
+    }
+
     pub fn today(&self) -> chrono::NaiveDate {
         self.today_override
             .unwrap_or_else(|| chrono::Local::now().date_naive())
@@ -226,6 +329,8 @@ pub fn router(state: Arc<AppState>) -> Router {
     let api = Router::new()
         .route("/pages", get(list_pages))
         .route("/pages/{*name}", get(view_page).put(save_page))
+        .route("/done/{*name}", put(mark_done))
+        .route("/open/{*name}", put(reopen))
         .route("/journals/today", get(today_journal))
         .route("/today", get(today_date))
         .route("/tasks", get(list_tasks))
@@ -389,6 +494,20 @@ async fn save_page(
     Ok(Json(state.save(&name, &req)?))
 }
 
+async fn mark_done(
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+) -> Result<Json<PageData>, MoveError> {
+    Ok(Json(state.mark_done(&name)?))
+}
+
+async fn reopen(
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+) -> Result<Json<PageData>, MoveError> {
+    Ok(Json(state.reopen(&name)?))
+}
+
 /// Today's journal (server date, D-009), whether or not its file exists.
 async fn today_journal(State(state): State<Arc<AppState>>) -> Result<Json<PageData>, ApiError> {
     let title = state.graph.config().journal_title(state.today());
@@ -478,6 +597,26 @@ impl IntoResponse for SaveError {
                 Json(json!({ "error": self.to_string() })),
             )
                 .into_response(),
+            Self::Other(e) => ApiError(e).into_response(),
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MoveError {
+    /// Not something that can be marked done or reopened.
+    #[error("{0}")]
+    Refused(String),
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+impl IntoResponse for MoveError {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Refused(why) => {
+                (StatusCode::CONFLICT, Json(json!({ "error": why }))).into_response()
+            }
             Self::Other(e) => ApiError(e).into_response(),
         }
     }
