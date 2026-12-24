@@ -313,7 +313,11 @@ pub async fn run(
     let ai = config.ai.connect(|name| std::env::var(name).ok())?;
     state.assistant = ai.assistant;
     if let Some(embedder) = ai.embedder {
-        state.related = Some(Arc::new(related::Related::new(embedder)?));
+        let mut related = related::Related::new(embedder)?;
+        if let Some(config) = &config.ai.embeddings {
+            related.min_similarity = config.min_similarity;
+        }
+        state.related = Some(Arc::new(related));
     }
     if args.approve_devices {
         state.devices = Some(devices::Devices::open(state.repo.root())?);
