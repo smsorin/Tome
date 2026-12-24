@@ -188,6 +188,12 @@ export const api = {
   todayDate,
   save: (title: string, content: string, baseVersion: string, keepalive = false) =>
     putJson<SaveResult>(pagePath(title), { content, base_version: baseVersion }, keepalive),
+  /** Marks a task done, or reopens it (moves its file); returns it as it is then. */
+  moveTask: async (title: string, to: 'done' | 'open') => {
+    const p = await putJson<PageData>(`/api/${to}/${encodeURIComponent(title)}`, null)
+    await rememberPage(p)
+    return p
+  },
   tasks: () => getJson<TaskList>('/api/tasks'),
   /** Lowercase names (titles, aliases, done tasks) whose links open a task. */
   taskNames: () => getJson<string[]>('/api/task-names'),

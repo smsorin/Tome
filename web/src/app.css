@@ -303,6 +303,17 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
   border-radius: 999px;
   padding: 0 0.45rem;
 }
+.move-task {
+  margin-left: auto;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.move-task:hover { border-color: var(--muted); }
+.move-task:disabled { opacity: 0.5; cursor: default; }
 .task-fields { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin: 0; }
 .task-fields dt { color: var(--muted); font-size: 0.85rem; }
 .task-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
