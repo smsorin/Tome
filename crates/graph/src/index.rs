@@ -6,12 +6,15 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::parse::{ParsedPage, Property, parse_page, property_refs};
+use crate::task::{Task, TaskList, TaskSummary};
 use crate::{PageKind, PageSummary};
+use chrono::NaiveDate;
 
 #[derive(Debug)]
 pub struct IndexedPage {
     pub summary: PageSummary,
     pub aliases: Vec<String>,
+    pub task: Option<Task>,
     pub parsed: ParsedPage,
 }
 
@@ -66,6 +69,7 @@ impl Index {
             index.pages.push(IndexedPage {
                 summary,
                 aliases,
+                task: Task::from_properties(&parsed.page_properties),
                 parsed,
             });
         }
@@ -109,6 +113,16 @@ impl Index {
 
     pub fn pages(&self) -> impl Iterator<Item = &IndexedPage> {
         self.pages.iter()
+    }
+
+    /// All indexed (i.e. not done) tasks, as of `today`.
+    pub fn tasks(&self, today: NaiveDate) -> TaskList {
+        TaskList::new(self.pages.iter().filter_map(|p| {
+            Some(TaskSummary {
+                title: p.summary.title.clone(),
+                task: p.task.as_ref()?.info(today, false),
+            })
+        }))
     }
 
     /// Finds a page by name or alias (case-insensitive).
@@ -284,6 +298,22 @@ mod tests {
             Property("tags".into(), "topic".into())
         );
         assert_eq!(groups.len(), 2);
+    }
+
+    #[test]
+    fn lists_tasks() {
+        let idx = Index::build([
+            (
+                page("T1", PageKind::Page, None),
+                "type:: task\nnext:: go\ndeadline:: 2026-12-30\n".into(),
+            ),
+            (page("T2", PageKind::Page, None), "type:: task\n".into()),
+            (page("Plain", PageKind::Page, None), "- x\n".into()),
+        ]);
+        let list = idx.tasks(NaiveDate::from_ymd_opt(2026, 12, 24).unwrap());
+        assert_eq!(list.waiting[0].title, "T1");
+        assert_eq!(list.attention[0].title, "T2");
+        assert_eq!(list.attention.len() + list.waiting.len(), 2);
     }
 
     #[test]

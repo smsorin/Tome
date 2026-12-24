@@ -22,6 +22,10 @@ pub struct Args {
     /// Address to bind to (default: 127.0.0.1).
     #[arg(long)]
     pub bind: Option<IpAddr>,
+
+    /// Pretend today is this date (YYYY-MM-DD). For tests only.
+    #[arg(long, hide = true)]
+    pub today: Option<chrono::NaiveDate>,
 }
 
 impl Args {
@@ -44,6 +48,14 @@ mod tests {
         let args = Args::parse_from(["tracker"]);
         assert_eq!(args.addr(), "127.0.0.1:4747".parse().unwrap());
         assert_eq!(args.dir, PathBuf::from("."));
+        assert_eq!(args.today, None);
+    }
+
+    #[test]
+    fn today_override_is_parsed() {
+        let args = Args::parse_from(["tracker", "--today", "2026-12-24"]);
+        assert_eq!(args.today, chrono::NaiveDate::from_ymd_opt(2026, 12, 24));
+        assert!(Args::try_parse_from(["tracker", "--today", "tomorrow"]).is_err());
     }
 
     #[test]

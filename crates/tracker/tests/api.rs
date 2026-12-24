@@ -11,7 +11,9 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 fn app(dir: &Path) -> axum::Router {
-    tracker::router(Arc::new(tracker::AppState::open(dir).unwrap()))
+    let mut state = tracker::AppState::open(dir).unwrap();
+    state.today_override = chrono::NaiveDate::from_ymd_opt(2026, 12, 24);
+    tracker::router(Arc::new(state))
 }
 
 async fn get(app: axum::Router, uri: &str) -> (StatusCode, Vec<u8>) {
@@ -55,8 +57,13 @@ async fn lists_pages() {
         titles,
         [
             "Books/Fiction",
+            "Fix bike",
+            "Plan trip",
             "Project Alpha",
             "Q&A",
+            "Renew passport",
+            "Tax return",
+            "Write report",
             "2026/12/20",
             "2026/12/24"
         ]
@@ -129,4 +136,47 @@ async fn file_read_errors_become_500_json() {
             .unwrap()
             .starts_with("failed to read pages/Q%26A.md")
     );
+}
+
+#[tokio::test]
+async fn lists_open_tasks_split_by_attention() {
+    let dir = common::fixture_repo();
+    let (status, body) = get(app(dir.path()), "/api/tasks").await;
+    assert_eq!(status, StatusCode::OK);
+    let tasks: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let titles = |key: &str| -> Vec<String> {
+        tasks[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["title"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        titles("attention"),
+        ["Renew passport", "Fix bike", "Tax return"]
+    );
+    assert_eq!(titles("waiting"), ["Write report", "Plan trip"]);
+    assert_eq!(
+        tasks["attention"][0]["task"]["reasons"],
+        serde_json::json!(["deadline_passed"])
+    );
+    assert_eq!(tasks["waiting"][0]["task"]["days_left"], 0);
+}
+
+#[tokio::test]
+async fn done_task_page_opens_from_done_dir() {
+    let dir = common::fixture_repo();
+    let (status, body) = get(app(dir.path()), "/api/pages/Buy%20gifts").await;
+    assert_eq!(status, StatusCode::OK);
+    let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(page["path"], "done/Buy gifts.md");
+    assert_eq!(page["task"]["state"], "done");
+}
+
+#[test]
+fn real_clock_is_used_without_override() {
+    let dir = common::fixture_repo();
+    let state = tracker::AppState::open(dir.path()).unwrap();
+    assert_eq!(state.today(), chrono::Local::now().date_naive());
 }

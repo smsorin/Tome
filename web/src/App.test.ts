@@ -19,6 +19,7 @@ const alphaView: PageView = {
   path: 'pages/Alpha.md',
   journal_date: null,
   aliases: [],
+  task: null,
   content: '- hello [[World]]\n',
   backlinks: [],
 }
@@ -45,6 +46,7 @@ describe('App', () => {
     await within(nav).findByText('Alpha')
     const links = within(nav).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
     expect(links).toEqual([
+      ['Tasks', '/tasks'],
       ['2026/12/24', '/page/2026%2F12%2F24'],
       ['2026/12/20', '/page/2026%2F12%2F20'],
       ['Undated', '/page/Undated'],
@@ -79,6 +81,17 @@ describe('App', () => {
     mockFetch({ '/api/pages': pages, '/api/pages/Alpha': alphaView })
     render(App)
     expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeInTheDocument()
+  })
+
+  it('has a Tasks link that opens the tasks page', async () => {
+    mockFetch({ '/api/pages': pages, '/api/tasks': { attention: [], waiting: [] } })
+    render(App)
+    const link = screen.getByRole('link', { name: 'Tasks' })
+    expect(link).not.toHaveAttribute('aria-current')
+    await fireEvent.click(link)
+    expect(window.location.pathname).toBe('/tasks')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tasks' })).toBeInTheDocument()
+    expect(link).toHaveAttribute('aria-current', 'page')
   })
 
   it('shows an error when the page list cannot be loaded', async () => {

@@ -34,6 +34,21 @@ IDs are for cross-referencing in issues and commits.
 - **J6** No journal templates: new journal pages start empty.
 - **J4** Navigate to previous and next days, and jump to a date.
 
+## Tasks
+- **T1** A page is a **task** when its page properties include `type:: task`. Task pages show a **TASK banner** with the state, the next step and the deadline.
+- **T2** `next::` holds what needs to happen next (Markdown, links allowed). `deadline::` is a date (`YYYY-MM-DD`). Both are optional page properties.
+- **T3** States:
+  - **Done:** the file has been moved to `done/` in the graph root.
+  - **Waiting:** open, with a next step and a deadline of today or later.
+  - **Needs attention:** open, with no next step, or no deadline, or an unreadable deadline, or a deadline that has passed.
+
+  All dates are judged by the **server's date** (D-009).
+- **T4** A **Tasks** page (`/tasks`, linked from the sidebar) lists open tasks in two groups:
+  - **Needs attention:** most overdue first, then by deadline, then undated.
+  - **Waiting:** soonest deadline first.
+- **T5** `done/` is **not indexed**: done tasks aren't in the page list or the tasks page, and their own links don't create backlinks. Links *to* a done task still open it, with a Done banner.
+- **T6** For now tasks are **read-only** in the UI. You set the properties and move files to `done/` by hand. Banner actions (make task, set next step and deadline, mark done) come with the write path.
+
 ## Editing
 - **E1** Editing is **block-based and inline**. The block (bullet/paragraph) under the cursor is shown as **raw text**, and everything else on the page stays **rendered**. Moving the cursor or focus to another block switches which one is raw. This is LogSeq's model.
 - **E2** A per-page toggle shows the **whole file as raw text** (a full raw editor). The choice is remembered.

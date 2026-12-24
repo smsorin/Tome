@@ -2,6 +2,7 @@
   import { api, type PageSummary } from './lib/api'
   import { interceptLinkClick, location, pageHref, parseRoute } from './lib/router.svelte'
   import PageView from './components/PageView.svelte'
+  import TasksPage from './components/TasksPage.svelte'
 
   let pages = $state<PageSummary[]>([])
   let error = $state<string | null>(null)
@@ -33,6 +34,7 @@
   </header>
   <nav class={["sidebar", { open: menuOpen }]}>
     <button class="today" disabled title="Not implemented yet">Today</button>
+    <a class="nav-tasks" href="/tasks" aria-current={route.name === 'tasks' ? 'page' : undefined}>Tasks</a>
     <h2>Journals</h2>
     <ul>
       {#each journals as j (j.id)}<li><a href={pageHref(j.title)}>{j.title}</a></li>{/each}
@@ -45,6 +47,8 @@
   <main>
     {#if error}
       <p class="error">{error}</p>
+    {:else if route.name === 'tasks'}
+      <TasksPage />
     {:else if route.name === 'page'}
       {#key route.title}
         <PageView title={route.title} />

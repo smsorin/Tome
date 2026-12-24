@@ -11,7 +11,8 @@ const graph = mkdtempSync(join(tmpdir(), 'tracker-e2e-'))
 cpSync(join(root, 'tests/fixtures/graph'), graph, { recursive: true })
 execFileSync('jj', ['git', 'init', '--colocate', '--quiet'], { cwd: graph })
 
-const server = spawn(join(root, 'target/debug/tracker'), [graph, '--port', port], {
+// "Today" is pinned to the same date as the browser clock in e2e/fixtures.ts.
+const server = spawn(join(root, 'target/debug/tracker'), [graph, '--port', port, '--today', '2026-12-24'], {
   stdio: 'inherit',
 })
 const cleanup = () => rmSync(graph, { recursive: true, force: true })

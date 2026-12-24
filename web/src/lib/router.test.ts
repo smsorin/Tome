@@ -13,6 +13,7 @@ describe('routes', () => {
     expect(parseRoute('/page/Books%2FFiction')).toEqual({ name: 'page', title: 'Books/Fiction' })
     expect(parseRoute('/page/50%')).toEqual({ name: 'page', title: '50%' })
     expect(parseRoute('/')).toEqual({ name: 'home' })
+    expect(parseRoute('/tasks')).toEqual({ name: 'tasks' })
     expect(parseRoute('/page/')).toEqual({ name: 'home' })
   })
 

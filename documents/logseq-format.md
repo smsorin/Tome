@@ -37,6 +37,7 @@ The graph is small today. The design target is **at least 10–100× this size**
   pages/           Some Page.md, Namespace___Child.md
   assets/          images and attachments
   logseq/          config.edn, custom.css, bak/ (LogSeq internals: ignore)
+  done/            done task pages (Tracker-specific; not indexed, see requirements T1–T6)
 ```
 - Page title = filename (decoded), unless there's a `title::` property.
 - Ignore `logseq/bak/`, `logseq/.recycle/`, and hidden dirs (`.jj`, `.git`).
