@@ -31,3 +31,34 @@ test('the calendar moves between months and opens journals', async ({ page, isMo
   await calendar.getByRole('link', { name: '2026/12/11' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '2026/12/11' })).toBeVisible()
 })
+
+test('pages sort by recent edits and journal mentions, or by name', async ({ page, isMobile }) => {
+  await page.goto('/')
+  if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
+  const nav = page.getByRole('navigation')
+  const names = nav.getByRole('listitem')
+  // Mentioned in the 24th's journal, then the latest edits, then the rest by name.
+  await expect(names).toHaveText([
+    'Books/Fiction',
+    'Project Alpha',
+    'Fix bike',
+    'Write report',
+    'Plan trip',
+    'Q&A',
+    'Renew passport',
+    'Tax return',
+  ])
+  await expect(nav).toHaveScreenshot('pages-recent.png')
+  await nav.getByRole('button', { name: 'Recent' }).click()
+  await expect(names).toHaveText([
+    'Books/Fiction',
+    'Fix bike',
+    'Plan trip',
+    'Project Alpha',
+    'Q&A',
+    'Renew passport',
+    'Tax return',
+    'Write report',
+  ])
+  await expect(nav).toHaveScreenshot('pages-by-name.png')
+})

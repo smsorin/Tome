@@ -180,7 +180,7 @@ describe('PageView', () => {
   it("shows a journal's day color in its header, and follows edits of it", async () => {
     const day = view({ title: '2026/12/11', kind: 'journal', path: 'journals/2026_12_11.md', aliases: [], backlinks: [] })
     pageList.pages = [
-      { id: '2026/12/11', title: '2026/12/11', kind: 'journal', path: 'journals/2026_12_11.md', journal_date: '2026-12-11', color: '#d97706' },
+      { id: '2026/12/11', title: '2026/12/11', kind: 'journal', path: 'journals/2026_12_11.md', journal_date: '2026-12-11', color: '#d97706', edited: 0, mentioned: null },
     ]
     mockFetch({
       '/api/pages/2026%2F12%2F11': { ...day, content: 'color:: #d97706\n\n- party\n', color: '#d97706' },
@@ -199,6 +199,8 @@ describe('PageView', () => {
     await waitFor(() => expect(header).not.toHaveClass('day-colored'))
     expect(header.style.getPropertyValue('--day')).toBe('')
     expect(pageList.pages[0].color).toBeNull()
+    // Just edited, for the Recent order.
+    expect(pageList.pages[0].edited).toBeGreaterThan(Date.now() / 1000 - 60)
   })
 
   it('edits the task from its banner and updates the banner on save', async () => {

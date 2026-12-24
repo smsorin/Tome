@@ -54,6 +54,20 @@ button { font: inherit; color: inherit; }
   margin: 1rem 0 0.25rem;
 }
 .sidebar ul { list-style: none; margin: 0; padding: 0; }
+.pages-head { display: flex; align-items: baseline; justify-content: space-between; margin: 1rem 0 0.25rem; }
+.pages-head h2 { margin: 0; }
+.sort-toggle {
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.7rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.sort-toggle:hover { color: var(--fg); }
+.sort-toggle[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .sidebar li { padding: 0.125rem 0; }
 .sidebar a { color: var(--fg); }
 .today {

@@ -10,6 +10,8 @@ const journal = (date: string, color: string | null = null): PageSummary => ({
   path: `journals/${date.replaceAll('-', '_')}.md`,
   journal_date: date,
   color,
+  edited: null,
+  mentioned: null,
 })
 
 const days = () =>

@@ -79,7 +79,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 ## API sketch (v0)
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/pages` | Page list (id, title, kind, path, journal date, journal day `color`). Also feeds autocomplete and the sidebar calendar. **Implemented.** |
+| GET | `/api/pages` | Page list (id, title, kind, path, journal date, journal day `color`, `edited` file mtime in Unix seconds, `mentioned` date of the latest journal mentioning it). Also feeds autocomplete and the sidebar calendar. **Implemented.** |
 | GET | `/api/pages/{name}` | `PageData`: title, kind, path (null if the page has no file yet), aliases, raw content, **backlinks** grouped by source page (journals newest first, then pages), and `version` (jj commit id read at). Resolves aliases and journal titles case-insensitively. `{name}` may contain `/`. **Implemented.** |
 | PUT | `/api/pages/{name}` | `SaveRequest {content, base_version}` → `SaveResult {version, content, path, merged, conflict, task, color}`. Creates the file on first non-empty save (journal titles → `journals/`, others → `pages/`). Stale bases are merged (D-026). 409 for an unknown base version. **Implemented.** |
 | POST | `/api/pages/{name}/append` | Append a block (used by quick-add / offline outbox); idempotency key |

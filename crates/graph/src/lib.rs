@@ -59,6 +59,11 @@ pub struct PageSummary {
     pub journal_date: Option<String>,
     /// The journal's day color (`color::` page property), see [`day_color`].
     pub color: Option<String>,
+    /// When the file was last modified (Unix seconds), if known.
+    #[ts(type = "number | null")]
+    pub edited: Option<i64>,
+    /// The latest date (`YYYY-MM-DD`) of a journal that mentions the page.
+    pub mentioned: Option<String>,
 }
 
 /// A page with its raw content and linked references.
@@ -162,7 +167,19 @@ impl Graph {
             path: rel_path.to_owned(),
             journal_date: date.map(|d| d.format("%Y-%m-%d").to_string()),
             color: None,
+            edited: self.modified(rel_path),
+            mentioned: None,
         })
+    }
+
+    /// The file's modification time in Unix seconds (`None` if unreadable).
+    fn modified(&self, rel_path: &str) -> Option<i64> {
+        let time = std::fs::metadata(self.root.join(rel_path))
+            .ok()?
+            .modified()
+            .ok()?;
+        let secs = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+        i64::try_from(secs).ok()
     }
 
     /// The file that holds page `name`: its current file (indexed or in
@@ -342,6 +359,22 @@ mod tests {
             .unwrap();
         assert_eq!(journal.journal_date.as_deref(), Some("2026-12-24"));
         assert_eq!(journal.id, "2026/12/24");
+    }
+
+    #[test]
+    fn summaries_carry_the_file_modification_time() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("pages")).unwrap();
+        let file = std::fs::File::create(dir.path().join("pages/A.md")).unwrap();
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_798_200_000);
+        file.set_modified(time).unwrap();
+        let graph = Graph::open(dir.path()).unwrap();
+        assert_eq!(
+            graph.summarize("pages/A.md").unwrap().edited,
+            Some(1_798_200_000)
+        );
+        // No file (yet): no time.
+        assert_eq!(graph.summarize("pages/B.md").unwrap().edited, None);
     }
 
     #[test]
