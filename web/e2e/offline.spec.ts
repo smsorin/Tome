@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test'
+import { EDIT_PORT } from '../playwright.config.ts'
 import { expect, test } from './fixtures.ts'
 
 test.use({ serviceWorkers: 'allow' })
@@ -43,4 +45,62 @@ test('offline: opens, shows saved copies, and says what is missing', async ({ pa
   await expect(page.getByRole('status')).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Tax return' })).toBeVisible()
+})
+
+// Writing offline: against the edit server (see playwright.config.ts), each
+// project on a page (or journal day) of its own.
+test.describe('offline edits', () => {
+  test.use({ baseURL: `http://127.0.0.1:${EDIT_PORT}` })
+  const PROJECTS = ['desktop-light', 'desktop-dark', 'mobile-light', 'mobile-dark']
+  const api = (title: string) => `/api/pages/${encodeURIComponent(title)}`
+  const serverContent = async (page: Page, title: string) => (await (await page.request.get(api(title))).json()).content
+
+  test('are kept on the device and sync when back online', async ({ page, context }, info) => {
+    const title = `Offline edit (${info.project.name})`
+    const base = (await (await page.request.get(api(title))).json()).version
+    await page.request.put(api(title), { data: { content: '- Written online\n', base_version: base } })
+    await page.goto(`/page/${encodeURIComponent(title)}`)
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.waitForLoadState('networkidle')
+
+    await context.setOffline(true)
+    await page.locator('.block-body').filter({ hasText: 'Written online' }).click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Written offline')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.save-status')).toHaveText('Saved on this device')
+    await expect(page.locator('.offline-bar')).toContainText('1 page is waiting to sync.')
+    await expect(page.locator('main')).toHaveScreenshot('offline-queued.png')
+
+    // Still there after a reload, offline.
+    await page.reload()
+    await expect(page.locator('.block-body').filter({ hasText: 'Written offline' })).toBeVisible()
+    // Leave the page: the background sync sends it.
+    await page.goto('/')
+    await context.setOffline(false)
+    await expect.poll(() => serverContent(page, title)).toBe('- Written online\n- Written offline\n')
+    await expect(page.locator('.offline-bar')).toHaveCount(0)
+  })
+
+  test("today's journal can be started offline", async ({ page, context }, info) => {
+    // A day of its own per project, with no journal yet.
+    const day = 25 + PROJECTS.indexOf(info.project.name)
+    await page.clock.setFixedTime(new Date(`2026-12-${day}T10:00:00Z`))
+    await page.goto('/')
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.waitForLoadState('networkidle')
+
+    await context.setOffline(true)
+    await page.locator('.topbar .today, .sidebar .today').locator('visible=true').click()
+    await expect(page.getByRole('heading', { level: 1, name: `2026/12/${day}` })).toBeVisible()
+    await page.keyboard.type('Started offline')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.save-status')).toHaveText('Saved on this device')
+    await expect(page.locator('main')).toHaveScreenshot('offline-today.png')
+
+    await context.setOffline(false)
+    await expect.poll(() => serverContent(page, `2026/12/${day}`)).toBe('- Started offline\n')
+    await expect(page.locator('.save-status')).toHaveText('Saved')
+  })
 })

@@ -252,18 +252,61 @@ async fn today_journal(State(state): State<Arc<AppState>>) -> Result<Json<PageDa
     Ok(Json(state.page_data(&title)?))
 }
 
-/// Today's date (server date, D-009), for the calendar.
+/// Today's date (server date, D-009), for the calendar, plus what the client
+/// needs to open today's journal while offline (D-031).
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct Today {
     /// ISO date (`YYYY-MM-DD`).
     pub date: String,
+    /// The server's IANA time zone (e.g. `Europe/Zurich`), if known. Offline,
+    /// the client computes today's date in it.
+    pub timezone: Option<String>,
+    /// The repo version now: the base for a journal first written offline.
+    pub version: String,
+    /// Journal titles from yesterday to a month ahead, so the client knows
+    /// the title of an offline day's journal without the title format.
+    pub journals: Vec<JournalDay>,
 }
 
-async fn today_date(State(state): State<Arc<AppState>>) -> Json<Today> {
-    Json(Today {
-        date: state.today().format("%Y-%m-%d").to_string(),
-    })
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct JournalDay {
+    /// ISO date (`YYYY-MM-DD`).
+    pub date: String,
+    pub title: String,
+}
+
+/// Days after today covered by `Today::journals`.
+const JOURNAL_DAYS_AHEAD: i64 = 31;
+
+async fn today_date(State(state): State<Arc<AppState>>) -> Result<Json<Today>, ApiError> {
+    let today = state.today();
+    let config = state.graph.config();
+    let journals = (-1..=JOURNAL_DAYS_AHEAD)
+        .map(|d| today + chrono::Duration::days(d))
+        .map(|day| JournalDay {
+            date: day.format("%Y-%m-%d").to_string(),
+            title: config.journal_title(day),
+        })
+        .collect();
+    Ok(Json(Today {
+        date: today.format("%Y-%m-%d").to_string(),
+        timezone: timezone(std::env::var("TZ").ok(), || {
+            iana_time_zone::get_timezone().ok()
+        }),
+        version: state.repo.current_version()?,
+        journals,
+    }))
+}
+
+/// The time zone `chrono::Local` uses: `$TZ` if it names one, else the
+/// system's. `$TZ` values like `:/etc/localtime` defer to the system.
+fn timezone(tz_env: Option<String>, system: impl FnOnce() -> Option<String>) -> Option<String> {
+    match tz_env {
+        Some(tz) if !tz.is_empty() && !tz.starts_with(':') => Some(tz),
+        _ => system(),
+    }
 }
 
 async fn list_tasks(State(state): State<Arc<AppState>>) -> Json<graph::TaskList> {
@@ -308,5 +351,28 @@ impl IntoResponse for ApiError {
             Json(json!({ "error": self.0.to_string() })),
         )
             .into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::timezone;
+
+    #[test]
+    fn timezone_prefers_tz_naming_a_zone() {
+        let system = || Some("Europe/Zurich".to_owned());
+        assert_eq!(
+            timezone(Some("Asia/Tokyo".into()), system).as_deref(),
+            Some("Asia/Tokyo")
+        );
+        assert_eq!(
+            timezone(Some(":/etc/localtime".into()), system).as_deref(),
+            Some("Europe/Zurich")
+        );
+        assert_eq!(
+            timezone(Some(String::new()), system).as_deref(),
+            Some("Europe/Zurich")
+        );
+        assert_eq!(timezone(None, || None), None);
     }
 }

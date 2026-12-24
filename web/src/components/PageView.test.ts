@@ -3,7 +3,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageData as View, SaveResult } from '../lib/api'
 import type { TaskInfo } from '../lib/bindings/TaskInfo'
+import { connection } from '../lib/connection.svelte'
 import { recall } from '../lib/offline'
+import { pendingFor, queue } from '../lib/outbox.svelte'
 import { pageList } from '../lib/pages.svelte'
 import { mockFetch } from '../test/fetch'
 import PageView from './PageView.svelte'
@@ -531,13 +533,14 @@ describe('PageView editing', () => {
     cursorTo(ed, 3)
     type(ed, '\n- b')
     await press(ed, 'Escape')
-    await waitFor(() => expect(puts(fetch)).toBe(1))
+    // The raw editor saves on the autosave timer (1 s).
+    await waitFor(() => expect(puts(fetch)).toBe(1), { timeout: 2000 })
     expect(sent(fetch).content).toBe('- a\n- b\n')
 
     reply = { content: '- merged\n', merged: true }
     type(ed, 'x')
     await press(ed, 'Escape')
-    await waitFor(async () => expect((await editor('Edit page')).state.doc.toString()).toBe('- merged\n'))
+    await waitFor(async () => expect((await editor('Edit page')).state.doc.toString()).toBe('- merged\n'), { timeout: 2000 })
     ed = await editor('Edit page')
     await press(ed, 'Tab')
     expect(ed.state.doc.toString()).toContain('\t')
@@ -600,6 +603,37 @@ describe('PageView editing', () => {
     await press(ed, 'Escape')
     await waitFor(() => expect(puts(fetch)).toBe(1))
     expect(sent(fetch).content).toBe('- morning\n- evening\n')
+  })
+
+  it('offline, keeps edits on this device, and sends them once back online', async () => {
+    const offline = vi.fn(async () => {
+      connection.online = false
+      throw new TypeError('Failed to fetch')
+    })
+    mockFetch({ '/api/pages/A': simple('- a\n') })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('a')
+    vi.stubGlobal('fetch', offline)
+    await fireEvent.click(blockBody(container, 'a'))
+    type(await editor(), '!')
+    await press(await editor(), 'Escape')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved on this device'))
+    expect(await pendingFor('A')).toMatchObject({ content: '- a!\n', base: 'v1' })
+
+    const fetch = mockFetch({ 'PUT /api/pages/A': accept() })
+    connection.online = true
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^Saved$/))
+    expect(sent(fetch)).toEqual({ content: '- a!\n', base_version: 'v1' })
+    expect(await pendingFor('A')).toBeUndefined()
+  })
+
+  it('opens with an edit kept on this device, and sends it from its base', async () => {
+    await queue('A', '- kept\n', 'v0')
+    const fetch = mockFetch({ '/api/pages/A': simple('- a\n'), 'PUT /api/pages/A': accept() })
+    render(PageView, { title: 'A' })
+    expect(await screen.findByText('kept')).toBeInTheDocument()
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch)).toEqual({ content: '- kept\n', base_version: 'v0' })
   })
 
   it('saves pending edits when the page is hidden or closed', async () => {

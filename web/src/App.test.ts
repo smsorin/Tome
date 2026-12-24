@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.svelte'
 import type { PageData, PageSummary } from './lib/api'
 import { pageList } from './lib/pages.svelte'
 import { location } from './lib/router.svelte'
 import { update } from './lib/update.svelte'
+import { queue, sync } from './lib/outbox.svelte'
 import { mockFetch } from './test/fetch'
 
 const summary = (title: string, kind: 'page' | 'journal', date: string | null = null): PageSummary => ({
@@ -173,7 +174,7 @@ describe('App', () => {
       }),
     )
     render(App)
-    expect(await screen.findByRole('status')).toHaveTextContent("Offline: showing the copies saved on this device. Edits can't be saved")
+    expect(await screen.findByRole('status')).toHaveTextContent("Offline: showing the copies saved on this device. Edits are kept here and sync when you're back online.")
     expect(screen.getByText('Alpha')).toBeInTheDocument()
 
     // Back: the next retry finds the server, and the list is reloaded.
@@ -183,6 +184,54 @@ describe('App', () => {
     expect(screen.queryByRole('status')).toBeNull()
     expect(fetch.mock.calls.map(([url]) => url)).toContain('/api/health')
     vi.useRealTimers()
+  })
+
+  it('syncs edits kept on this device, counts them while offline, and reports problems', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    await queue('Alpha', '- offline edit\n', 'v1')
+    await queue('Beta', '- also\n', 'gone')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    render(App)
+    expect(await screen.findByRole('status')).toHaveTextContent('2 pages are waiting to sync.')
+
+    // Back online: Alpha merges with a conflict, Beta's base is unknown.
+    const fetch = mockFetch({
+      '/api/health': { status: 'ok' },
+      '/api/pages': pages,
+      'PUT /api/pages/Alpha': (body: { content: string }) => ({ version: 'v2', content: body.content, path: 'pages/Alpha.md', merged: true, conflict: true, task: null, color: null }),
+      'PUT /api/pages/Beta': 409,
+    })
+    vi.advanceTimersByTime(15_000)
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2))
+    const alerts = screen.getAllByRole('alert')
+    expect(alerts.map((a) => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Your offline edit of Alpha conflicted with a change made elsewhere. Both versions are in the page. Dismiss',
+      "Couldn't sync Beta: failed with 409. Your edit is kept on this device. Dismiss",
+    ])
+    expect(within(alerts[0]).getByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/page/Alpha')
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(2)
+    expect(sync.pending).toBe(1)
+
+    for (const alert of alerts) await fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryAllByRole('alert')).toHaveLength(0)
+    vi.useRealTimers()
+  })
+
+  it('syncs at start, and reloads the page list when something was sent', async () => {
+    await queue('New page', '- written offline\n', 'v1')
+    const fetch = mockFetch({
+      '/api/pages': pages,
+      'PUT /api/pages/New%20page': (body: { content: string }) => ({ version: 'v2', content: body.content, path: 'pages/New page.md', merged: false, conflict: false, task: null, color: null }),
+    })
+    render(App)
+    await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === '/api/pages')).toHaveLength(2))
+    expect(sync.pending).toBe(0)
+    expect(screen.queryByText(/waiting to sync/)).toBeNull()
   })
 
   it('offers to reload when a new version is ready', async () => {

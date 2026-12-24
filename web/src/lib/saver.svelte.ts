@@ -1,8 +1,14 @@
 // Autosave (E5): debounced saves of a page's full content, one request at a
-// time, each carrying the version the content is based on.
+// time, each carrying the version the content is based on. Each save goes
+// into the outbox first (O5, N2); offline it waits there ('queued') until
+// `retry` sends it.
 import { api, type SaveResult } from './api'
+import { connection } from './connection.svelte'
+import { track } from './inflight'
+import { done, openPages, queue } from './outbox.svelte'
 
-export type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
+/** `queued`: kept on this device, waiting to be sent. */
+export type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'queued' | 'error'
 
 export type SaverOptions = {
   title: string
@@ -12,6 +18,8 @@ export type SaverOptions = {
   /** A save finished. `adopt` is false if there were edits since it was sent. */
   saved: (result: SaveResult, sent: string, adopt: boolean) => void
   delay?: number
+  /** The content is a save restored from the outbox: `retry` sends it. */
+  queued?: boolean
 }
 
 export class Saver {
@@ -25,9 +33,19 @@ export class Saver {
   #inflight: Promise<void> | null = null
   #dirty = false
 
+  /** The outbox has a save of ours that the server hasn't acknowledged. */
+  #queued = false
+
   constructor(opts: SaverOptions) {
     this.#opts = opts
     this.#version = opts.version
+    this.#queued = opts.queued ?? false
+    openPages.add(opts.title.toLowerCase())
+  }
+
+  /** The page was closed: unsent saves are left to the outbox's background sync. */
+  dispose() {
+    openPages.delete(this.#opts.title.toLowerCase())
   }
 
   get version() {
@@ -42,35 +60,66 @@ export class Saver {
     this.#timer = setTimeout(() => void this.flush(), this.#opts.delay ?? 1000)
   }
 
-  /** Saves now if there are unsaved changes; resolves when everything is saved (or failed). */
+  /** Sends what's waiting in the outbox (e.g. back online), or a save restored from it. */
+  retry() {
+    if (!this.#queued) return
+    this.#dirty = true
+    void this.flush()
+  }
+
+  /** Saves now if there are unsaved changes; resolves when everything is saved, queued or failed. */
   async flush(keepalive = false): Promise<void> {
     if (this.#timer) clearTimeout(this.#timer)
     this.#timer = null
     while (this.#inflight) await this.#inflight
     if (!this.#dirty) return
     this.#dirty = false
-    const sent = this.#opts.content()
     this.status = 'saving'
-    this.#inflight = api.save(this.#opts.title, sent, this.#version, keepalive).then(
-      (result) => {
-        // With edits made meanwhile, keep the old base: the next save then
-        // merges them against it, together with whatever this one merged.
-        const adopt = !this.#dirty
-        if (adopt || result.content === sent) this.#version = result.version
-        this.merged = result.merged
-        this.conflict = result.conflict
-        this.error = null
-        this.#opts.saved(result, sent, adopt)
-        this.status = this.#dirty ? 'dirty' : 'saved'
-      },
-      (e: unknown) => {
-        this.#dirty = true
-        this.error = e instanceof Error ? e.message : String(e)
-        this.status = 'error'
-      },
-    )
+    this.#inflight = track(this.#deliver(this.#opts.content(), keepalive))
     await this.#inflight
     this.#inflight = null
     if (this.#dirty && (this.status as SaveStatus) === 'dirty') await this.flush(keepalive)
+  }
+
+  /** Edits were made meanwhile ('dirty'), or this status. */
+  #settle(status: SaveStatus) {
+    this.status = this.#dirty ? 'dirty' : status
+  }
+
+  #fail(e: unknown) {
+    this.#dirty = true
+    this.error = e instanceof Error ? e.message : String(e)
+    this.status = 'error'
+  }
+
+  async #deliver(sent: string, keepalive: boolean): Promise<void> {
+    const title = this.#opts.title
+    let at: number
+    try {
+      at = await queue(title, sent, this.#version)
+    } catch (e) {
+      this.#fail(new Error(`can't keep it on this device (${e instanceof Error ? e.message : String(e)})`))
+      return
+    }
+    this.#queued = true
+    if (!connection.online) return this.#settle('queued')
+    let result: SaveResult
+    try {
+      result = await api.save(title, sent, this.#version, keepalive)
+    } catch (e) {
+      if (!connection.online) return this.#settle('queued')
+      return this.#fail(e)
+    }
+    this.#queued = false
+    await done(title, at)
+    // With edits made meanwhile, keep the old base: the next save then
+    // merges them against it, together with whatever this one merged.
+    const adopt = !this.#dirty
+    if (adopt || result.content === sent) this.#version = result.version
+    this.merged = result.merged
+    this.conflict = result.conflict
+    this.error = null
+    this.#opts.saved(result, sent, adopt)
+    this.#settle('saved')
   }
 }

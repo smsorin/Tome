@@ -7,7 +7,7 @@
 │  SPA (Svelte + TS)                                                    │
 │   ├─ Markdown renderer (markdown-it + LogSeq plugins: [[ ]], #tag)    │
 │   ├─ Block editor: rendered blocks + CodeMirror 6 on the focused block│
-│   ├─ IndexedDB cache (pages, journals, page list) + outbox (planned)  │
+│   ├─ IndexedDB cache (pages, journals, page list) + outbox of saves   │
 │   └─ Service worker (app-shell precache; Workbox via vite-plugin-pwa) │
 └───────────────────────────────▲───────────────────────────────────────┘
                                 │ HTTP JSON API (+ SSE/WebSocket for change events)
@@ -87,7 +87,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |
 | GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |
 | GET | `/api/journals/today` | Today's journal per **server** date, as `PageData` (path null if it doesn't exist yet). **Implemented.** |
-| GET | `/api/today` | `Today {date}`: the **server** date, for the sidebar calendar. **Implemented.** |
+| GET | `/api/today` | `Today {date, timezone, version, journals}`: the **server** date for the calendar, plus its time zone, the repo version and journal titles from yesterday to a month ahead, so today's journal can be started offline (D-031). **Implemented.** |
 | GET | `/api/search?q=` | Name (and later full-text) search |
 | GET | `/api/events` | SSE stream: page changed/created/deleted, conflicts |
 | GET | `/assets/*` | Files from the graph's `assets/` dir |

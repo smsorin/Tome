@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, OfflineError, rememberPage, type PageData } from './api'
+import { api, OfflineError, rememberPage, updateCopy, type PageData } from './api'
 import { connection } from './connection.svelte'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -96,23 +96,71 @@ describe('offline', () => {
     await expect(api.page('project alpha')).resolves.toMatchObject({ content: '- b\n' })
   })
 
-  it("returns today's journal offline only if the copy is from today", async () => {
-    vi.useFakeTimers({ now: new Date(2026, 11, 24, 9), toFake: ['Date'] })
+  const info = {
+    date: '2026-12-24',
+    timezone: 'Pacific/Auckland',
+    version: 'v9',
+    journals: [
+      { date: '2026-12-24', title: '2026/12/24' },
+      { date: '2026-12-25', title: '2026/12/25' },
+    ],
+  }
+
+  it("offline, works out today's date in the server's time zone", async () => {
+    // 11:30 UTC on the 24th is already the 25th in Auckland.
+    vi.useFakeTimers({ now: Date.parse('2026-12-24T11:30:00Z'), toFake: ['Date'] })
+    down()
+    await expect(api.todayDate()).rejects.toBeInstanceOf(OfflineError) // never asked online
+    serve(info)
+    await expect(api.todayDate()).resolves.toEqual(info)
+    down()
+    await expect(api.todayDate()).resolves.toEqual({ ...info, date: '2026-12-25' })
+    vi.useRealTimers()
+  })
+
+  it("offline, opens today's journal: the copy if it's from today, else an empty page to write in", async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-24T09:00:00Z'), toFake: ['Date'] })
+    serve(info)
+    await api.todayDate()
     serve({ title: '2026/12/24', journal_date: '2026-12-24', content: '- a\n' })
     await api.today()
     down()
-    await expect(api.today()).resolves.toMatchObject({ title: '2026/12/24' })
+    await expect(api.today()).resolves.toMatchObject({ title: '2026/12/24', content: '- a\n' })
     await expect(api.page('2026/12/24')).resolves.toMatchObject({ content: '- a\n' })
-    vi.setSystemTime(new Date(2026, 11, 25, 9))
+
+    // The next day (in Auckland): no copy, so a new page, based on the last known version.
+    vi.setSystemTime(Date.parse('2026-12-24T12:00:00Z'))
+    await expect(api.today()).resolves.toEqual({
+      title: '2026/12/25',
+      kind: 'journal',
+      path: null,
+      journal_date: '2026-12-25',
+      color: null,
+      aliases: [],
+      task: null,
+      content: '',
+      backlinks: [],
+      version: 'v9',
+    })
+    // Past the days the server named titles for: nothing to offer.
+    vi.setSystemTime(Date.parse('2027-02-01T12:00:00Z'))
     await expect(api.today()).rejects.toBeInstanceOf(OfflineError)
     vi.useRealTimers()
   })
 
-  it("doesn't answer today's date from a copy", async () => {
-    serve({ date: '2026-12-24' })
-    await expect(api.todayDate()).resolves.toEqual({ date: '2026-12-24' })
+  it("can't open today's journal offline without having talked to the server", async () => {
     down()
-    await expect(api.todayDate()).rejects.toBeInstanceOf(OfflineError)
+    await expect(api.today()).rejects.toBeInstanceOf(OfflineError)
+  })
+
+  it('brings copies up to date with saves made elsewhere (the outbox)', async () => {
+    const r = { version: 'v2', content: '- b\n', path: 'pages/A.md', merged: false, conflict: false, task: null, color: null }
+    await updateCopy('A', r) // no copy: nothing to update
+    serve({ title: 'A', content: '- a\n', version: 'v1', path: null })
+    await api.page('A')
+    await updateCopy('a', r)
+    down()
+    await expect(api.page('A')).resolves.toMatchObject({ content: '- b\n', version: 'v2', path: 'pages/A.md' })
   })
 
   it('pings to learn whether the server is back', async () => {

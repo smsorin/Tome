@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localToday, monthDays, monthLabel, monthOf, shiftDay, shiftMonth } from './calendar'
+import { localToday, monthDays, monthLabel, monthOf, shiftDay, shiftMonth, todayIn } from './calendar'
 
 describe('calendar', () => {
   it('moves between months across years', () => {
@@ -33,5 +33,16 @@ describe('shiftDay', () => {
     expect(shiftDay('2026-12-24', -13)).toBe('2026-12-11')
     expect(shiftDay('2026-12-31', 1)).toBe('2027-01-01')
     expect(shiftDay('2026-03-01', -1)).toBe('2026-02-28')
+  })
+})
+
+describe('todayIn', () => {
+  it("gives the date in a time zone, or the browser's for unknown zones", () => {
+    const now = new Date('2026-12-24T23:30:00Z')
+    expect(todayIn('UTC', now)).toBe('2026-12-24')
+    expect(todayIn('Europe/Zurich', now)).toBe('2026-12-25')
+    expect(todayIn('America/Los_Angeles', now)).toBe('2026-12-24')
+    expect(todayIn('Not/AZone', now)).toBe(localToday(now))
+    expect(todayIn(null, now)).toBe(localToday(now))
   })
 })

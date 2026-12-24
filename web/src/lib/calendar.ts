@@ -45,3 +45,21 @@ export function shiftDay(date: string, delta: number): string {
   const [y, m, d] = date.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10)
 }
+
+/**
+ * Today in `timeZone` (the server's, D-009), so a device in another time
+ * zone or offline agrees with the server. The browser's own date if the
+ * zone is unknown or not one the browser knows.
+ */
+export function todayIn(timeZone: string | null, now = new Date()): string {
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
+      const part = (type: string) => parts.find((p) => p.type === type)!.value
+      return `${part('year')}-${part('month')}-${part('day')}`
+    } catch {
+      // An unknown zone: fall back to the browser's.
+    }
+  }
+  return localToday(now)
+}

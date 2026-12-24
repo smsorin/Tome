@@ -2,7 +2,9 @@
   import { api } from './lib/api'
   import { localToday } from './lib/calendar'
   import { connection, retryWhileOffline } from './lib/connection.svelte'
+  import { track } from './lib/inflight'
   import { prune } from './lib/offline'
+  import { count, sync, syncAll } from './lib/outbox.svelte'
   import { prefetchJournals } from './lib/prefetch'
   import { loadPages, pageList } from './lib/pages.svelte'
   import { byRecency } from './lib/recency'
@@ -23,18 +25,30 @@
     (t) => void (today = t.date),
     () => {},
   )
-  void Promise.all([loadPages(), dated]).then(() => {
-    void prune()
-    void prefetchJournals(pageList.pages, today)
-  })
+  void count()
+  // Tracked, so tests can wait for it (lib/inflight.ts).
+  void track(
+    Promise.all([loadPages(), dated]).then(() =>
+      Promise.all([prune(), prefetchJournals(pageList.pages, today), syncQueued()]),
+    ),
+  )
 
-  // Back online: refresh what may have changed meanwhile.
+  /** Sends edits kept on this device (O5); pages may have been created. */
+  async function syncQueued() {
+    if (await syncAll()) await loadPages()
+  }
+
+  // Back online: send what was kept here, and refresh what may have changed meanwhile.
   let wasOnline = true
   $effect(() => {
     const online = connection.online
-    if (online && !wasOnline) void loadPages().then(() => prefetchJournals(pageList.pages, today))
+    if (online && !wasOnline) {
+      void track(Promise.all([syncQueued(), loadPages().then(() => prefetchJournals(pageList.pages, today))]))
+    }
     wasOnline = online
   })
+
+  const waiting = $derived(sync.pending === 1 ? '1 page is waiting to sync.' : `${sync.pending} pages are waiting to sync.`)
   $effect(() => retryWhileOffline(api.ping))
 
   const pages = $derived(pageList.pages)
@@ -85,9 +99,23 @@
   <main>
     {#if !connection.online}
       <p class="offline-bar" role="status">
-        Offline: showing the copies saved on this device. Edits can't be saved until you're back online.
+        Offline: showing the copies saved on this device. Edits are kept here and sync when you're back online.
+        {#if sync.pending}<span class="pending">{waiting}</span>{/if}
       </p>
     {/if}
+    {#each sync.conflicts as title (title)}
+      <p class="sync-bar" role="alert">
+        Your offline edit of <a href={pageHref(title)}>{title}</a> conflicted with a change made elsewhere. Both
+        versions are in the page.
+        <button onclick={() => (sync.conflicts = sync.conflicts.filter((t) => t !== title))}>Dismiss</button>
+      </p>
+    {/each}
+    {#each sync.failed as f (f.title)}
+      <p class="sync-bar" role="alert">
+        Couldn't sync <a href={pageHref(f.title)}>{f.title}</a>: {f.error}. Your edit is kept on this device.
+        <button onclick={() => (sync.failed = sync.failed.filter((x) => x !== f))}>Dismiss</button>
+      </p>
+    {/each}
     {#if update.ready}
       <p class="update-bar" role="status">
         A new version of Tracker is ready. <button onclick={update.apply}>Reload</button>
