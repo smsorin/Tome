@@ -1,4 +1,6 @@
 import { defineConfig } from '@playwright/test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 // Visual regression tests. Run with `make visual` (builds the UI and the
 // binary first). Update baselines deliberately: `make visual-update`.
@@ -6,6 +8,10 @@ const port = 4748
 // Tests that write (e2e/edit.spec.ts) get their own server and graph copy, so
 // they can't change what the read-only screenshot tests see.
 export const EDIT_PORT = 4749
+// e2e/devices.spec.ts approves devices on a server started with
+// --approve-devices, so it needs to know where that server's graph is.
+export const DEVICES_PORT = 4750
+export const DEVICES_GRAPH = join(tmpdir(), `tracker-e2e-devices-${DEVICES_PORT}`)
 
 const desktop = { viewport: { width: 1280, height: 800 } }
 const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
@@ -39,10 +45,14 @@ export default defineConfig({
     { name: 'mobile-light', use: { ...mobile, colorScheme: 'light' } },
     { name: 'mobile-dark', use: { ...mobile, colorScheme: 'dark' } },
   ],
-  webServer: [port, EDIT_PORT].map((p) => ({
+  webServer: [
+    { port },
+    { port: EDIT_PORT },
+    { port: DEVICES_PORT, env: { TRACKER_E2E_GRAPH: DEVICES_GRAPH, TRACKER_E2E_ARGS: '--approve-devices' } },
+  ].map(({ port: p, env }) => ({
     command: 'node e2e/serve.mjs',
     url: `http://127.0.0.1:${p}/api/health`,
-    env: { TRACKER_E2E_PORT: String(p) },
+    env: { TRACKER_E2E_PORT: String(p), ...env },
     reuseExistingServer: false,
     timeout: 30_000,
   })),

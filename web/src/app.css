@@ -82,6 +82,12 @@ button { font: inherit; color: inherit; }
 .today:hover { text-decoration: none; filter: brightness(1.1); }
 main { flex: 1; min-width: 0; padding: 1rem 1.5rem 3rem; max-width: 50rem; }
 .error { color: #c0392b; }
+/* Shown instead of everything else to a device that isn't approved (D-034). */
+main.denied { margin: 4rem auto 0; }
+.denied h1 { font-size: 1.4rem; }
+.denied .device-code { font: 600 1rem var(--mono); letter-spacing: 0.08em; }
+.denied pre { padding: 0.6rem 0.75rem; border-radius: 6px; background: var(--soft); overflow-x: auto; }
+.denied code { font: 0.85rem var(--mono); font-variant-ligatures: none; }
 .error.missing { color: var(--muted); }
 /* Offline (O6) and update notices, above the page. */
 .offline-bar, .update-bar, .sync-bar {

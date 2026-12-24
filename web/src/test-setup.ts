@@ -21,6 +21,7 @@ afterEach(async () => {
   cleanup()
   await allSettled()
   connection.online = true
+  connection.denied = null
 })
 
 // jsdom doesn't implement scrolling.

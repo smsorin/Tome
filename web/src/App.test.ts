@@ -252,3 +252,17 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/')
   })
 })
+
+describe('App on a device that is not approved', () => {
+  it('shows only the access-denied screen, with the code and the command', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: 'device not allowed', code: 'K7QM3P' }), { status: 403 })),
+    )
+    render(App)
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+    expect(screen.getByText('K7QM3P')).toBeInTheDocument()
+    expect(screen.getByText('tracker devices allow K7QM3P --name NAME')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+})

@@ -27,10 +27,11 @@ refuses() {
   fi
 }
 
-# GET over bash's /dev/tcp: prints the response, fails if it can't connect.
+# GET PORT PATH [HEADER] over bash's /dev/tcp: prints the response, fails
+# if it can't connect.
 get() {
   exec 3<>"/dev/tcp/127.0.0.1/$1" || return 1
-  printf 'GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n' "$2" >&3
+  printf 'GET %s HTTP/1.0\r\nHost: localhost\r\n%s\r\n' "$2" "${3:+$3$'\r\n'}" >&3
   cat <&3
   exec 3<&-
 }
@@ -47,13 +48,22 @@ refuses "can't write to" "a read-only mount" -v "$tmp/notes:/notes:ro"
 docker run -d --name "$NAME" --user "$user" -e TZ=Europe/Zurich \
   -v "$tmp/notes:/notes" -p 127.0.0.1::4747 "$IMAGE" >/dev/null
 port=$(docker port "$NAME" 4747/tcp | head -1 | sed 's/.*://')
-today=
+denied=
 for _ in $(seq 50); do
-  today=$(get "$port" /api/today 2>/dev/null) && [[ $today == *" 200 "* ]] && break
+  denied=$(get "$port" /api/today 2>/dev/null) && break
   sleep 0.2
 done
+code=$(sed -n 's/.*"code":"\([A-Z0-9]*\)".*/\1/p' <<<"$denied")
+cookie=$(sed -n 's/^set-cookie: \(tracker_device=[0-9a-f]*\);.*/\1/p' <<<"$denied" | tr -d '\r')
+if [[ $denied == *" 403 "* && -n $code && -n $cookie ]]; then
+  echo "ok: refuses an unapproved device (code $code)"
+else
+  echo "FAIL: expected a refusal with a code: $denied"; docker logs "$NAME"; fail=1
+fi
+docker exec "$NAME" tracker devices allow "$code" --name test
+today=$(get "$port" /api/today "Cookie: $cookie")
 if [[ $today == *'"timezone":"Europe/Zurich"'* ]] && get "$port" / | grep -q '<html'; then
-  echo "ok: serves the UI and API from a mounted repo"
+  echo "ok: serves the UI, and the API to an approved device"
 else
   echo "FAIL: server didn't answer: $today"; docker logs "$NAME"; fail=1
 fi

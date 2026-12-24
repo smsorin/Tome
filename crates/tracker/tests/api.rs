@@ -623,3 +623,191 @@ async fn done_dir_errors_fail_saves() {
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     }
 }
+
+/// The app with device approval on (`--approve-devices`).
+fn guarded_app(dir: &Path) -> axum::Router {
+    let mut state = tracker::AppState::open(dir).unwrap();
+    state.devices = Some(tracker::devices::Devices::open(dir).unwrap());
+    tracker::router(Arc::new(state))
+}
+
+/// GETs `uri` with optional cookie and extra headers; returns status, the
+/// device cookie set, and the JSON body (`Null` if not JSON).
+async fn device_get(
+    app: &axum::Router,
+    uri: &str,
+    cookie: Option<&str>,
+    headers: &[(&str, &str)],
+    peer: Option<std::net::SocketAddr>,
+) -> (StatusCode, Option<String>, serde_json::Value) {
+    let mut req = Request::get(uri);
+    if let Some(c) = cookie {
+        req = req.header("cookie", c);
+    }
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut req = req.body(Body::empty()).unwrap();
+    if let Some(peer) = peer {
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(peer));
+    }
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let set_cookie = resp
+        .headers()
+        .get("set-cookie")
+        .map(|v| v.to_str().unwrap().to_owned());
+    let body = resp.into_body().collect().await.unwrap().to_bytes();
+    let json = serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
+    (status, set_cookie, json)
+}
+
+/// `tracker_device=<token>` from a Set-Cookie value.
+fn cookie_pair(set_cookie: &str) -> String {
+    set_cookie.split(';').next().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn unapproved_devices_get_a_code_and_no_data() {
+    let dir = common::fixture_repo();
+    let app = guarded_app(dir.path());
+
+    let (status, set_cookie, body) = device_get(&app, "/api/pages", None, &[], None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "device not allowed");
+    let code = body["code"].as_str().unwrap().to_owned();
+    assert_eq!(code.len(), 6);
+    let set_cookie = set_cookie.unwrap();
+    assert!(
+        set_cookie.ends_with("; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict"),
+        "{set_cookie}"
+    );
+    let cookie = cookie_pair(&set_cookie);
+    assert_eq!(cookie.len(), "tracker_device=".len() + 64, "{cookie}");
+
+    // The same device keeps its code; every protected route is closed.
+    for uri in [
+        "/api/pages",
+        "/api/pages/Project%20Alpha",
+        "/api/today",
+        "/api/tasks",
+        "/api/journals/today",
+    ] {
+        let (status, again, body) = device_get(&app, uri, Some(&cookie), &[], None).await;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (StatusCode::FORBIDDEN, Some(code.as_str())),
+            "{uri}"
+        );
+        assert_eq!(cookie_pair(&again.unwrap()), cookie);
+    }
+    // Health stays open, so the app can tell the server is up.
+    let (status, set_cookie, _) = device_get(&app, "/api/health", None, &[], None).await;
+    assert_eq!((status, set_cookie), (StatusCode::OK, None));
+}
+
+#[tokio::test]
+async fn approved_devices_get_through_until_revoked() {
+    let dir = common::fixture_repo();
+    let app = guarded_app(dir.path());
+    let (_, set_cookie, body) = device_get(&app, "/api/pages", None, &[], None).await;
+    let cookie = cookie_pair(&set_cookie.unwrap());
+    let code = body["code"].as_str().unwrap();
+
+    let root = dir.path().canonicalize().unwrap();
+    tracker::devices::allow(&root, code, "Phone", chrono::Utc::now().timestamp()).unwrap();
+    let (status, renewed, body) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.as_array().is_some_and(|p| !p.is_empty()));
+    assert_eq!(cookie_pair(&renewed.unwrap()), cookie);
+
+    // Other cookies alongside, or a second Cookie header, are fine.
+    let both = format!("theme=dark; {cookie}; x=1");
+    let (status, ..) = device_get(&app, "/api/tasks", Some(&both), &[], None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    tracker::devices::revoke(&root, "Phone").unwrap();
+    let (status, ..) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn forged_or_malformed_cookies_get_a_new_token() {
+    let dir = common::fixture_repo();
+    let app = guarded_app(dir.path());
+    for bad in [
+        "tracker_device=",
+        "tracker_device=abc",
+        "tracker_device",
+        "other=1",
+    ] {
+        let (status, set_cookie, _) = device_get(&app, "/api/pages", Some(bad), &[], None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{bad}");
+        let fresh = cookie_pair(&set_cookie.unwrap());
+        assert_ne!(fresh, bad);
+        assert_eq!(fresh.len(), "tracker_device=".len() + 64);
+    }
+}
+
+#[tokio::test]
+async fn records_where_a_waiting_device_is_and_marks_https_cookies_secure() {
+    let dir = common::fixture_repo();
+    let app = guarded_app(dir.path());
+    let root = dir.path().canonicalize().unwrap();
+    let peer = "192.168.1.37:5555".parse().unwrap();
+
+    let (_, set_cookie, _) = device_get(
+        &app,
+        "/api/pages",
+        None,
+        &[("user-agent", "Phone browser")],
+        Some(peer),
+    )
+    .await;
+    assert!(!set_cookie.unwrap().contains("Secure"));
+    let proxied = [
+        ("x-forwarded-for", "10.8.0.5, 127.0.0.1"),
+        ("x-forwarded-proto", "https"),
+    ];
+    let (_, set_cookie, _) = device_get(&app, "/api/pages", None, &proxied, Some(peer)).await;
+    assert!(set_cookie.unwrap().ends_with("; Secure"));
+
+    let mut out = Vec::new();
+    tracker::devices::list(&root, chrono::Utc::now().timestamp(), &mut out).unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("  192.168.1.37  Phone browser"), "{out}");
+    assert!(out.contains("  10.8.0.5  "), "{out}");
+}
+
+#[tokio::test]
+async fn device_state_errors_are_500s() {
+    let dir = common::fixture_repo();
+    let app = guarded_app(dir.path());
+    let state = dir.path().join(".jj/tracker");
+    std::fs::write(state.join("devices.json"), "not json").unwrap();
+    let (status, _, body) = device_get(&app, "/api/pages", None, &[], None).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        body["error"].as_str().unwrap().contains("devices.json"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn the_page_itself_hands_out_the_device_cookie() {
+    let dir = common::fixture_repo();
+    let app = guarded_app(dir.path());
+    let (_, set_cookie, _) = device_get(&app, "/", None, &[], None).await;
+    let cookie = cookie_pair(&set_cookie.unwrap());
+    // API requests made with it all share one code.
+    let (_, again, a) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
+    let (_, _, b) = device_get(&app, "/api/today", Some(&cookie), &[], None).await;
+    assert_eq!(a["code"], b["code"]);
+    assert_eq!(cookie_pair(&again.unwrap()), cookie);
+    // A device that has one keeps it; without approval on, none is handed out.
+    let (_, kept, _) = device_get(&app, "/today", Some(&cookie), &[], None).await;
+    assert_eq!(kept, None);
+    let (_, none, _) = device_get(&app_on(dir.path(), 24), "/", None, &[], None).await;
+    assert_eq!(none, None);
+}
