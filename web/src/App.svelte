@@ -2,12 +2,16 @@
   import { api } from './lib/api'
   import { localToday } from './lib/calendar'
   import { loadPages, pageList } from './lib/pages.svelte'
+  import { byRecency } from './lib/recency'
   import { interceptLinkClick, location, pageHref, parseRoute } from './lib/router.svelte'
   import Calendar from './components/Calendar.svelte'
   import PageView from './components/PageView.svelte'
   import TasksPage from './components/TasksPage.svelte'
 
   let menuOpen = $state(false)
+  const SORT_KEY = 'tracker:pages-sort'
+  // Most recent first unless the user chose names.
+  let recent = $state(localStorage.getItem(SORT_KEY) !== 'name')
   // The server's date (D-009); the browser's until it arrives.
   let today = $state(localToday())
 
@@ -22,7 +26,15 @@
   const route = $derived(parseRoute(location.path))
   // Journals are in the calendar; ones without a date (odd file names) are listed with the pages.
   const journals = $derived(pages.filter((p) => p.journal_date !== null))
-  const others = $derived(pages.filter((p) => p.journal_date === null))
+  const others = $derived.by(() => {
+    const list = pages.filter((p) => p.journal_date === null)
+    return recent ? list.sort(byRecency) : list
+  })
+
+  function toggleSort() {
+    recent = !recent
+    localStorage.setItem(SORT_KEY, recent ? 'recent' : 'name')
+  }
 
   function onclick(event: MouseEvent) {
     if (interceptLinkClick(event)) menuOpen = false
@@ -41,7 +53,15 @@
     <a class="nav-tasks" href="/tasks" aria-current={route.name === 'tasks' ? 'page' : undefined}>Tasks</a>
     <h2>Journals</h2>
     <Calendar {journals} {today} />
-    <h2>Pages</h2>
+    <div class="pages-head">
+      <h2>Pages</h2>
+      <button
+        class="sort-toggle"
+        aria-pressed={recent}
+        title={recent ? 'Most recently edited or mentioned first. Click to sort by name.' : 'Sorted by name. Click to show the most recently edited or mentioned first.'}
+        onclick={toggleSort}>Recent</button
+      >
+    </div>
     <ul>
       {#each others as p (p.id)}<li><a href={pageHref(p.title)}>{p.title}</a></li>{/each}
     </ul>

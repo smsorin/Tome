@@ -10,7 +10,7 @@ IDs are for cross-referencing in issues and commits.
 - **S5** DIR must be a jj repo (colocated with git is fine). If it isn't, the server refuses to start and prints a hint (`jj git init --colocate`). It never initialises a repo on its own.
 
 ## Browsing
-- **B1** List all pages (sortable and filterable by name, with recently modified first as an option).
+- **B1** List all pages (sortable and filterable by name, with recently modified first as an option). The sidebar lists the most recent pages first by default; a small **Recent** toggle (remembered per browser) switches to listing them by name. Recent is the later of the day the page was last edited and the date of the latest journal that mentions it. Filtering is not done yet.
 - **B2** List journals in reverse chronological order, with infinite scroll through previous days like LogSeq's journal view.
 - **B3** Open any page or journal by name.
 - **B4** Namespaced pages (`a/b/c`) are shown with their hierarchy.

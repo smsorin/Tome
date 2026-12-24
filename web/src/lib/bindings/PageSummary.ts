@@ -24,4 +24,12 @@ journal_date: string | null,
 /**
  * The journal's day color (`color::` page property), see [`day_color`].
  */
-color: string | null, };
+color: string | null, 
+/**
+ * When the file was last modified (Unix seconds), if known.
+ */
+edited: number | null, 
+/**
+ * The latest date (`YYYY-MM-DD`) of a journal that mentions the page.
+ */
+mentioned: string | null, };

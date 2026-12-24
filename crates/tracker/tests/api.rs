@@ -465,6 +465,39 @@ async fn journal_day_colors_and_today() {
 }
 
 #[tokio::test]
+async fn pages_list_their_last_edit_and_latest_journal_mention() {
+    let dir = common::fixture_repo();
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(dir.path().join("pages/Q%26A.md"))
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let app = app(dir.path());
+    let pages = get_json(&app, "/api/pages").await;
+    let find = |pages: &serde_json::Value, title: &str| {
+        pages
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["title"] == title)
+            .unwrap()
+            .clone()
+    };
+    // Mentioned (via its alias Alpha) in the 24th's journal.
+    assert_eq!(find(&pages, "Project Alpha")["mentioned"], "2026-12-24");
+    assert_eq!(find(&pages, "Q&A")["mentioned"], serde_json::Value::Null);
+    assert_eq!(find(&pages, "Q&A")["edited"], 1_000_000_000);
+
+    // A save makes it the latest edit.
+    let page = get_json(&app, "/api/pages/Q%26A").await;
+    save(&app, "Q%26A", "- changed\n", &page["version"]).await;
+    let pages = get_json(&app, "/api/pages").await;
+    assert!(find(&pages, "Q&A")["edited"].as_i64().unwrap() > 1_000_000_000);
+}
+
+#[tokio::test]
 async fn done_pages_are_edited_in_place_and_stay_unindexed() {
     let dir = common::fixture_repo();
     let app = app(dir.path());

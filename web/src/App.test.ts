@@ -13,6 +13,8 @@ const summary = (title: string, kind: 'page' | 'journal', date: string | null = 
   path: `${kind}s/${title}.md`,
   journal_date: date,
   color: null,
+  edited: null,
+  mentioned: null,
 })
 
 const alphaView: PageData = {
@@ -115,6 +117,38 @@ describe('App', () => {
     expect(sidebar).toHaveAttribute('aria-current', 'page')
     // The cursor waits in a new empty block at the end.
     expect(await screen.findByRole('textbox', { name: 'Edit block' })).toHaveTextContent('')
+  })
+
+  it('sorts pages by most recent edit or journal mention, or, toggled, by name', async () => {
+    const at = (date: string) => Date.parse(`${date}T12:00:00Z`) / 1000
+    mockFetch({
+      '/api/pages': [
+        { ...summary('Alpha', 'page'), edited: at('2026-12-01') },
+        { ...summary('Beta', 'page'), edited: at('2026-12-02'), mentioned: '2026-12-20' },
+        { ...summary('Gamma', 'page'), edited: at('2026-12-10') },
+      ],
+    })
+    localStorage.removeItem('tracker:pages-sort')
+    const { unmount } = render(App)
+    const names = () => within(screen.getByRole('navigation')).getAllByRole('listitem').map((li) => li.textContent)
+    await screen.findByText('Gamma')
+    expect(names()).toEqual(['Beta', 'Gamma', 'Alpha'])
+
+    const toggle = screen.getByRole('button', { name: 'Recent' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(names()).toEqual(['Alpha', 'Beta', 'Gamma'])
+    expect(localStorage.getItem('tracker:pages-sort')).toBe('name')
+
+    // Remembered.
+    unmount()
+    render(App)
+    await screen.findByText('Gamma')
+    expect(names()).toEqual(['Alpha', 'Beta', 'Gamma'])
+    await fireEvent.click(screen.getByRole('button', { name: 'Recent' }))
+    expect(names()).toEqual(['Beta', 'Gamma', 'Alpha'])
+    expect(localStorage.getItem('tracker:pages-sort')).toBe('recent')
   })
 
   it('shows an error when the page list cannot be loaded', async () => {

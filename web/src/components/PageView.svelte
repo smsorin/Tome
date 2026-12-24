@@ -107,7 +107,11 @@
       page.color = result.color
       // Keep the sidebar calendar's color in step.
       const listed = pageList.pages.find((p) => p.path === result.path)
-      if (listed) listed.color = result.color
+      if (listed) {
+        listed.color = result.color
+        // For the "Recent" order: just edited. (New mentions show on the next load.)
+        listed.edited = Math.floor(Date.now() / 1000)
+      }
     }
     if (page && page.path === null && result.path !== null) {
       page.path = result.path

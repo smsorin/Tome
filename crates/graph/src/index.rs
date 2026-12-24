@@ -136,6 +136,19 @@ impl Index {
                 }
             }
         }
+        // The latest journal that mentions each page (for sorting by recency).
+        for page in &mut self.pages {
+            page.summary.mentioned = None;
+        }
+        for (id, occurrences) in &backlinks {
+            let latest = occurrences
+                .iter()
+                .filter_map(|&(i, _)| self.pages[i].summary.journal_date.clone())
+                .max();
+            if let Some(&i) = self.by_name.get(id) {
+                self.pages[i].summary.mentioned = latest;
+            }
+        }
         self.backlinks = backlinks;
     }
 
@@ -245,6 +258,8 @@ mod tests {
             path: format!("{title}.md"),
             journal_date: date.map(Into::into),
             color: None,
+            edited: None,
+            mentioned: None,
         }
     }
 
@@ -343,6 +358,29 @@ mod tests {
         assert_eq!(list.waiting[0].title, "T1");
         assert_eq!(list.attention[0].title, "T2");
         assert_eq!(list.attention.len() + list.waiting.len(), 2);
+    }
+
+    #[test]
+    fn pages_know_the_latest_journal_that_mentions_them() {
+        let mut idx = index();
+        let mentioned =
+            |idx: &Index, name: &str| idx.resolve(name).unwrap().summary.mentioned.clone();
+        // Beta: in the 20th's and the 24th's journals, and in Alpha (not a journal).
+        assert_eq!(mentioned(&idx, "Beta").as_deref(), Some("2026-12-24"));
+        // Alpha is only mentioned (by alias) from Beta, a page.
+        assert_eq!(mentioned(&idx, "Alpha"), None);
+
+        // A later journal mentioning Alpha by an alias; the 24th's no longer mentions Beta.
+        idx.upsert(
+            page("2026/12/30", PageKind::Journal, Some("2026-12-30")),
+            "- [[A2]]\n",
+        );
+        idx.upsert(
+            page("2026/12/24", PageKind::Journal, Some("2026-12-24")),
+            "- nothing\n",
+        );
+        assert_eq!(mentioned(&idx, "Alpha").as_deref(), Some("2026-12-30"));
+        assert_eq!(mentioned(&idx, "Beta").as_deref(), Some("2026-12-20"));
     }
 
     #[test]
