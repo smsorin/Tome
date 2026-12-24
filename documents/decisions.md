@@ -187,7 +187,7 @@ Implements D-018. Only the interfaces and the two providers so far: no API route
 ## D-040 — Settings in `.tracker` (2026-12-24, accepted; details proposed)
 - The user's choice: settings belong to the notes directory, in a file named `.tracker` in its root. It's optional, and Tracker never writes it.
 - **TOML**, because it's meant to be edited by hand and allows comments. Unknown settings are errors, so a typo doesn't go unnoticed, and stop the server from starting.
-- **`[ai.assistant]` and `[ai.embeddings]`** each have a `provider` and an optional `model` (left out: the provider's default). Without its section, that part is off, so AI stays opt-in (D-014).
+- **`[ai.assistant]` and `[ai.embeddings]`** each have a `provider` and an optional `model` (left out: the provider's default). Embeddings also have `min_similarity` (D-041). Without its section, that part is off, so AI stays opt-in (D-014).
 - **No API keys in the file:** it's versioned with the notes, and would put them in the history and in every backup. They come from `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`. A missing key turns that part off with a warning in the log; the notes stay available. Error messages never quote the file's lines, in case a key was put there by mistake.
 - Changes take effect at the next start.
 - What the server stores for itself, such as approved devices, stays in `.jj/tracker/` (D-034), which isn't versioned.
@@ -203,4 +203,4 @@ Typing `#gifts` suggests [[Christmas]], even if nothing is called "gifts".
 - **Search:** `usearch`, an in-memory index and not a database, filled from the file at startup. Measured with 10,000 generated vectors: 1 s to load, under 0.5 ms to search, 1.7 KB of memory each. It's C++, so building needs a C++ compiler.
 - **Not enough memory:** if the vectors need more than half of what's free (in the container, if there is one), suggestions are off, with a warning in the log. `TODO` in `related.rs`: search the file on disk instead.
 - **UI:** matches by name show at once, as before. Related pages follow 300 ms after the last key, below them, on a purple background and labelled "related" (at most 5). Enter never picks one that wasn't chosen: if no name matches, the first option is what was typed, labelled "new page". Offline, or if the provider fails or takes longer than 3 s, there are just none.
-- **Still a guess:** `MIN_SIMILARITY`, below which nothing is suggested. To be tuned with `cargo run -p ai --example similarity` on made-up notes.
+- **Cutoff:** pages less similar than `min_similarity` in `[ai.embeddings]` aren't suggested. `TODO`: the default, 0.5, is a guess, left for later by the user. To be tuned with `cargo run -p ai --example similarity` on made-up notes.

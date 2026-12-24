@@ -22,9 +22,10 @@ use crate::store::{Key, Store};
 const MAX_PAGES: usize = 5;
 /// How many passages to look at to find them: many can be about one page.
 const MAX_PASSAGES: usize = 100;
-/// Pages less similar than this aren't suggested (cosine similarity).
+/// Pages less similar than this aren't suggested (cosine similarity), unless
+/// `.tracker` says otherwise.
 /// TODO: a guess, to be tuned with `cargo run -p ai --example similarity`.
-const MIN_SIMILARITY: f32 = 0.5;
+pub const MIN_SIMILARITY: f32 = 0.5;
 /// Nobody waits longer than this for suggestions.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(3);
 /// Texts per request, so that progress is stored regularly.
@@ -44,6 +45,8 @@ pub struct Related {
     pub quiet: Duration,
     /// Wait after a failure; doubled each time it fails again.
     pub retry: Duration,
+    /// Pages less similar than this aren't suggested.
+    pub min_similarity: f32,
     /// Bytes of memory that can still be used.
     pub free_memory: fn() -> u64,
 }
@@ -122,7 +125,7 @@ impl Live {
 
     /// The most similar pages, best first. A page is as similar as its most
     /// similar passage.
-    fn search(&self, query: &str, vector: &[i8]) -> anyhow::Result<Vec<(String, f32)>> {
+    fn search(&self, query: &str, vector: &[i8], min: f32) -> anyhow::Result<Vec<(String, f32)>> {
         let mut found: Vec<(String, f32)> = Vec::new();
         if self.pages.is_empty() {
             return Ok(found);
@@ -130,7 +133,7 @@ impl Live {
         let matches = self.vectors.search(vector, MAX_PASSAGES)?;
         for (id, distance) in matches.keys.iter().zip(&matches.distances) {
             let similarity = 1.0 - distance;
-            if similarity < MIN_SIMILARITY {
+            if similarity < min {
                 break;
             }
             for page in &self.pages[id] {
@@ -156,6 +159,7 @@ impl Related {
             changed: Notify::new(),
             quiet: Duration::from_secs(60),
             retry: Duration::from_secs(60),
+            min_similarity: MIN_SIMILARITY,
             free_memory,
         })
     }
@@ -180,7 +184,7 @@ impl Related {
             .context("the AI provider is too slow")??;
         let vector = quantize(vectors.first().context("no vector")?);
         let live = self.live.read().expect("lock poisoned");
-        let found = live.search(query, &vector)?;
+        let found = live.search(query, &vector, self.min_similarity)?;
         tracing::debug!(query, ?found, "related pages");
         Ok(found.into_iter().map(|(page, _)| page).collect())
     }
@@ -361,19 +365,21 @@ mod tests {
     #[test]
     fn finds_pages_by_their_best_passage() {
         let mut live = Live::new(2).unwrap();
-        assert_eq!(live.search("q", &[127, 0]).unwrap(), []);
+        assert_eq!(live.search("q", &[127, 0], 0.5).unwrap(), []);
         let pages = |titles: &[&str]| titles.iter().map(|t| t.to_string()).collect();
         live.add([1; 32], &[127, 0], pages(&["Best", "Query"]))
             .unwrap();
         live.add([2; 32], &[127, 60], pages(&["Best", "Good"]))
             .unwrap();
         live.add([3; 32], &[0, 127], pages(&["Unrelated"])).unwrap();
-        let titles = |live: &Live| -> Vec<String> {
-            let found = live.search("query", &[127, 0]).unwrap();
+        let titles = |live: &Live, min: f32| -> Vec<String> {
+            let found = live.search("query", &[127, 0], min).unwrap();
             found.into_iter().map(|(title, _)| title).collect()
         };
         // Not the page that's being typed itself.
-        assert_eq!(titles(&live), ["Best", "Good"]);
+        assert_eq!(titles(&live, 0.5), ["Best", "Good"]);
+        assert_eq!(titles(&live, 0.95), ["Best"]);
+        assert_eq!(titles(&live, 0.0), ["Best", "Good", "Unrelated"]);
 
         let text = String::new();
         let renamed = Wanted {
@@ -381,7 +387,7 @@ mod tests {
             pages: pages(&["Renamed"]),
         };
         live.sync(&HashMap::from([([2; 32], renamed)])).unwrap();
-        assert_eq!(titles(&live), ["Renamed"]);
+        assert_eq!(titles(&live, 0.5), ["Renamed"]);
         assert_eq!(live.vectors.size(), 1);
     }
 
@@ -394,6 +400,6 @@ mod tests {
             let page = BTreeSet::from([format!("Page {}", i % 50)]);
             live.add(key, &[127, (i % 100) as i8], page).unwrap();
         }
-        assert_eq!(live.search("q", &[127, 0]).unwrap().len(), MAX_PAGES);
+        assert_eq!(live.search("q", &[127, 0], 0.5).unwrap().len(), MAX_PAGES);
     }
 }

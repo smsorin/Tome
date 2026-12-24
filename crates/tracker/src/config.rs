@@ -7,7 +7,8 @@ use std::path::Path;
 
 use ai::{Assistant, Embedder, Provider};
 use anyhow::Context;
-use serde::Deserialize;
+use serde::de::Error;
+use serde::{Deserialize, Deserializer};
 
 pub const FILE: &str = ".tracker";
 
@@ -23,7 +24,7 @@ pub struct Config {
 #[serde(default, deny_unknown_fields)]
 pub struct AiConfig {
     pub assistant: Option<ModelConfig>,
-    pub embeddings: Option<ModelConfig>,
+    pub embeddings: Option<EmbeddingsConfig>,
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
@@ -32,6 +33,31 @@ pub struct ModelConfig {
     pub provider: Provider,
     /// The provider's default if left out.
     pub model: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmbeddingsConfig {
+    pub provider: Provider,
+    /// The provider's default if left out.
+    pub model: Option<String>,
+    /// Pages less similar than this (0 to 1) aren't suggested. Which value is
+    /// right depends on the model.
+    #[serde(default = "default_min_similarity", deserialize_with = "similarity")]
+    pub min_similarity: f32,
+}
+
+fn default_min_similarity() -> f32 {
+    crate::related::MIN_SIMILARITY
+}
+
+fn similarity<'de, D: Deserializer<'de>>(value: D) -> Result<f32, D::Error> {
+    let value = f32::deserialize(value)?;
+    if (0.0..=1.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(D::Error::custom("min_similarity must be from 0 to 1"))
+    }
 }
 
 /// The AI providers to use, if any.
@@ -65,8 +91,8 @@ impl AiConfig {
     /// environment variables. A missing API key only turns that part off, so
     /// that the notes stay available.
     pub fn connect(&self, env: impl Fn(&str) -> Option<String>) -> anyhow::Result<Ai> {
-        let key = |config: &ModelConfig, part: &str| {
-            let variable = config.provider.key_variable();
+        let key = |provider: Provider, part: &str| {
+            let variable = provider.key_variable();
             let key = env(variable).filter(|key| !key.is_empty());
             if key.is_none() {
                 tracing::warn!("AI {part} is off: {FILE} asks for it, but {variable} isn't set");
@@ -75,13 +101,13 @@ impl AiConfig {
         };
         let mut ai = Ai::default();
         if let Some(config) = &self.assistant
-            && let Some(key) = key(config, "assistant")
+            && let Some(key) = key(config.provider, "assistant")
         {
             let assistant = config.provider.assistant(&key, config.model.as_deref());
             ai.assistant = Some(assistant.with_context(|| format!("[ai.assistant] in {FILE}"))?);
         }
         if let Some(config) = &self.embeddings
-            && let Some(key) = key(config, "embeddings")
+            && let Some(key) = key(config.provider, "embeddings")
         {
             let embedder = config.provider.embedder(&key, config.model.as_deref());
             ai.embedder = Some(embedder.with_context(|| format!("[ai.embeddings] in {FILE}"))?);
@@ -129,11 +155,17 @@ mod tests {
         );
         assert_eq!(
             ai.embeddings,
-            Some(ModelConfig {
+            Some(EmbeddingsConfig {
                 provider: Provider::Gemini,
-                model: None
+                model: None,
+                min_similarity: crate::related::MIN_SIMILARITY,
             })
         );
+        for (text, expected) in [("0.72", 0.72), ("1", 1.0)] {
+            let text = format!("[ai.embeddings]\nprovider = \"gemini\"\nmin_similarity = {text}");
+            let embeddings = load(&text).unwrap().ai.embeddings.unwrap();
+            assert_eq!(embeddings.min_similarity, expected);
+        }
     }
 
     #[test]
@@ -146,6 +178,10 @@ mod tests {
             (
                 "[ai.assistant]\nprovider = \"eliza\"",
                 "line 2: unknown variant `eliza`",
+            ),
+            (
+                "[ai.embeddings]\nprovider = \"gemini\"\nmin_similarity = 50",
+                "line 3: min_similarity must be from 0 to 1",
             ),
             ("[ia]", "line 1: unknown field `ia`"),
         ] {
