@@ -173,6 +173,20 @@ describe('offline', () => {
     expect(connection.online).toBe(true)
   })
 
+  it('finds no related pages while offline or on errors, without complaining', async () => {
+    serve(['Christmas'])
+    await expect(api.related('gifts & co')).resolves.toEqual(['Christmas'])
+    expect(fetch).toHaveBeenCalledWith('/api/related?q=gifts%20%26%20co', expect.anything())
+    serve({ error: 'oops' }, 500)
+    await expect(api.related('gifts')).resolves.toEqual([])
+    down()
+    await expect(api.related('gifts')).resolves.toEqual([])
+    // Known to be offline: doesn't even ask.
+    await expect(api.related('gifts')).resolves.toEqual([])
+    expect(fetch).toHaveBeenCalledOnce()
+    connection.online = true
+  })
+
   it('marks saves that cannot reach the server as offline', async () => {
     down()
     await expect(api.save('A', 'x', 'v1')).rejects.toThrow('Failed to fetch')

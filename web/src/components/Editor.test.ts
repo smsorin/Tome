@@ -1,7 +1,15 @@
-import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from '@codemirror/autocomplete'
+import {
+  acceptCompletion,
+  completionStatus,
+  currentCompletions,
+  moveCompletionSelection,
+  selectedCompletion,
+  startCompletion,
+} from '@codemirror/autocomplete'
 import { EditorView } from '@codemirror/view'
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../lib/api'
 import Editor from './Editor.svelte'
 
 function view(): EditorView {
@@ -11,6 +19,14 @@ function view(): EditorView {
 
 const typeText = (ed: EditorView, text: string) =>
   ed.dispatch(ed.state.update({ ...ed.state.replaceSelection(text), userEvent: 'input.type' }))
+
+const labels = (ed: EditorView) => currentCompletions(ed.state).map((c) => c.label)
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+beforeEach(() => {
+  vi.spyOn(api, 'related').mockResolvedValue([])
+})
+afterEach(() => vi.restoreAllMocks())
 
 describe('Editor', () => {
   it('autocompletes page references from the titles', async () => {
@@ -50,5 +66,66 @@ describe('Editor', () => {
     expect(completionStatus(ed.state)).toBe('pending')
     await fireEvent.keyDown(ed.contentDOM, { key: 'Escape' })
     expect(onkey).toHaveBeenCalledWith('escape', '[[proj', 6)
+  })
+})
+
+describe('related pages', () => {
+  const start = (props = {}) => {
+    render(Editor, { text: '', label: 'Edit', titles: () => ['Gifted', 'A gift'], onchange: () => {}, ...props })
+    return view()
+  }
+
+  it('are added below the matches by name, keeping the selected one', async () => {
+    vi.mocked(api.related).mockResolvedValue(['Christmas', 'Gifted'])
+    const ed = start()
+    typeText(ed, '#gi')
+    await waitFor(() => expect(labels(ed)).toEqual(['Gifted', 'A gift']))
+    await pause(100)
+    expect(moveCompletionSelection(true)(ed)).toBe(true)
+    expect(selectedCompletion(ed.state)?.label).toBe('A gift')
+
+    await waitFor(() => expect(labels(ed)).toEqual(['Gifted', 'A gift', 'Christmas']))
+    expect(selectedCompletion(ed.state)?.label).toBe('A gift')
+    const options = [...document.querySelectorAll('.cm-tooltip-autocomplete li')]
+    expect(options.map((li) => li.classList.contains('related'))).toEqual([false, false, true])
+    expect(options[2]).toHaveTextContent('related')
+    expect(api.related).toHaveBeenCalledExactlyOnceWith('gi')
+  })
+
+  it('are never what Enter picks, unless chosen', async () => {
+    vi.mocked(api.related).mockResolvedValue(['Christmas'])
+    const ed = start()
+    typeText(ed, '[[presents')
+    await waitFor(() => expect(labels(ed)).toEqual(['presents', 'Christmas']))
+    expect(selectedCompletion(ed.state)?.label).toBe('presents')
+    await pause(100)
+    moveCompletionSelection(true)(ed)
+    expect(acceptCompletion(ed)).toBe(true)
+    expect(ed.state.doc.toString()).toBe('[[Christmas]]')
+  })
+
+  it('are looked up once typing pauses, and dropped if it goes on', async () => {
+    let answer = (_: string[]) => {}
+    vi.mocked(api.related).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const ed = start()
+    typeText(ed, '#pre')
+    await pause(100)
+    typeText(ed, 's')
+    await waitFor(() => expect(api.related).toHaveBeenCalledExactlyOnceWith('pres'))
+    typeText(ed, ' ')
+    answer(['Christmas'])
+    await pause(100)
+    expect(labels(ed)).toEqual([])
+  })
+
+  it("don't reopen a popup closed with Escape", async () => {
+    vi.mocked(api.related).mockResolvedValue(['Christmas'])
+    const ed = start()
+    typeText(ed, '#gi')
+    await waitFor(() => expect(completionStatus(ed.state)).toBe('active'))
+    await fireEvent.keyDown(ed.contentDOM, { key: 'Escape' })
+    await pause(450)
+    expect(completionStatus(ed.state)).toBeNull()
+    expect(api.related).not.toHaveBeenCalled()
   })
 })

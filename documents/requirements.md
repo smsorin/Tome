@@ -27,6 +27,7 @@ IDs are for cross-referencing in issues and commits.
 - **R5** (Nice to have) **Unlinked references**: plain-text mentions of the page name.
 - **R6** Name matching is case-insensitive, and aliases (`alias::` property) resolve to the same page.
 - **R7** When editing, typing `[[` or `#` gives autocomplete over existing page names.
+- **R9** The same autocomplete also suggests pages close in meaning to what's typed (`#gifts` → `Christmas`), below the matches by name and on a different background. Needs embeddings to be set up and the server to be reachable. *(Done, D-041.)*
 - **R8** Renaming a page optionally rewrites references to it. Post-MVP, but the index must support it.
 
 ## Journal

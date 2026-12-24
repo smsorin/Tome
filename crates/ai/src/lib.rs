@@ -11,7 +11,7 @@
 //! add a variant to [`Provider`]. The compiler points at the places to fill in.
 //!
 //! **Everything passed to these traits leaves the server.** Pass only what the
-//! request needs (D-014). Nothing here reads notes, or environment variables.
+//! request needs (D-014, D-041). Nothing here reads notes, or environment variables.
 
 mod claude;
 mod error;
