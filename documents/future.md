@@ -5,6 +5,7 @@
 - The provider-agnostic interfaces and the **Anthropic Claude** and **Google Gemini** providers exist in `crates/ai` (D-039). Providers and models are chosen in `.tracker` (D-040). Embeddings suggest related pages in the autocomplete (D-041); the same index can serve search and "ask my notes". Nothing uses the assistant yet.
 - Notes, or parts of them, **will be sent to the chosen provider**. This is the accepted exception to the privacy rule (D-014, D-018). Only the server sends them. The assistant gets only the content needed for an explicit request; embeddings, if turned on, need all of it (D-041).
 - Possible features: summarise a page or week of journals, "ask my notes" (retrieval over the index), suggest links/tags, turn a quick note into structured blocks.
+- Chatting about the notes in the providers' own apps, over MCP, is **on hold** (D-042).
 - Implications for today's design: keep the index queryable (backlinks, full text) so it can be fed into retrieval, keep the API layer extensible, and requests must work only online. Queue them offline or disable them.
 
 ## Other likely features
