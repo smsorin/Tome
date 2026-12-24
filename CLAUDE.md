@@ -5,7 +5,7 @@ Tracker is a Rust + Svelte web UI for a directory of LogSeq-style Markdown notes
 ## Hard rules
 - **Never touch `../Journals`** (the user's real notes). Don't read note contents, modify it, run jj in it, or point the server at it. Use `tests/fixtures/graph/` or temp repos made by tests.
 - **Privacy:** no runtime network calls to third parties. Bundle all assets, with no CDNs, analytics or remote fonts (D-014). The future AI integration is the only, server-side exception.
-- **Version control is jj, not git.** Record finished work with `jj commit -m "<message>"`, and only when the user asks.
+- **Version control is jj, not git.** Record work with `jj commit -m "<message>"` when a request or an intermediate stage is finished, without asking. New code must have tests, and all tests must pass (`make check`) before committing.
 - Files we don't edit are never rewritten. Unsupported syntax is shown raw and preserved byte-for-byte (D-013).
 
 ## Testing policy
