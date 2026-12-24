@@ -166,6 +166,14 @@ impl Index {
         }))
     }
 
+    /// Normalized names (titles and aliases) that lead to an indexed task.
+    pub fn task_names(&self) -> impl Iterator<Item = &str> {
+        self.by_name
+            .iter()
+            .filter(|&(_, &i)| self.pages[i].task.is_some())
+            .map(|(name, _)| name.as_str())
+    }
+
     /// Finds a page by name or alias (case-insensitive).
     pub fn resolve(&self, name: &str) -> Option<&IndexedPage> {
         self.by_name.get(&normalize(name)).map(|&i| &self.pages[i])

@@ -2,6 +2,7 @@
   import type { BacklinkGroup } from '../lib/bindings/BacklinkGroup'
   import { md } from '../lib/markdown'
   import { splitMarker } from '../lib/outline'
+  import { isTask } from '../lib/pages.svelte'
   import { pageHref } from '../lib/router.svelte'
   import BlockContent from './BlockContent.svelte'
 
@@ -15,7 +16,7 @@
   <h2>{count} Linked reference{count === 1 ? '' : 's'}</h2>
   {#each groups as group (group.title)}
     <div class="backlink-group">
-      <h3><a href={pageHref(group.title)}>{group.title}</a></h3>
+      <h3><a class={{ 'to-task': isTask(group.title) }} href={pageHref(group.title)}>{group.title}</a></h3>
       <ul>
         {#each group.blocks as block (block.line)}
           <li class="backlink">

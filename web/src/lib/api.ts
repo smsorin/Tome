@@ -189,6 +189,8 @@ export const api = {
   save: (title: string, content: string, baseVersion: string, keepalive = false) =>
     putJson<SaveResult>(pagePath(title), { content, base_version: baseVersion }, keepalive),
   tasks: () => getJson<TaskList>('/api/tasks'),
+  /** Lowercase names (titles, aliases, done tasks) whose links open a task. */
+  taskNames: () => getJson<string[]>('/api/task-names'),
   /** Resolves whether or not the server answers; updates `connection`. */
   ping: () => fetchJson('/api/health').then(() => {}),
 }

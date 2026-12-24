@@ -1,6 +1,7 @@
 // Markdown rendering: markdown-it plus an inline rule for LogSeq page
 // references. Raw HTML is disabled, so the output is safe for {@html}.
 import markdownit, { type MarkdownIt, type StateInline, type Token } from 'markdown-it'
+import { isTask } from './pages.svelte'
 import { bracket, isTagStart, tagEnd } from './refs'
 import { pageHref } from './router.svelte'
 
@@ -41,7 +42,7 @@ function refsPlugin(md: MarkdownIt) {
     const { target, tag } = tokens[idx].meta as RefMeta
     const esc = md.utils.escapeHtml
     const label = tag ? `#${target}` : target
-    return `<a class="ref${tag ? ' tag' : ''}" href="${esc(pageHref(target))}">${esc(label)}</a>`
+    return `<a class="ref${tag ? ' tag' : ''}${isTask(target) ? ' to-task' : ''}" href="${esc(pageHref(target))}">${esc(label)}</a>`
   }
 }
 

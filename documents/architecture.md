@@ -84,6 +84,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | PUT | `/api/pages/{name}` | `SaveRequest {content, base_version}` → `SaveResult {version, content, path, merged, conflict, task, color}`. Creates the file on first non-empty save (journal titles → `journals/`, others → `pages/`). Stale bases are merged (D-026). 409 for an unknown base version. **Implemented.** |
 | POST | `/api/pages/{name}/append` | Append a block (used by quick-add / offline outbox); idempotency key |
 | GET | `/api/tasks` | `TaskList`: open tasks split into `attention` and `waiting`, each with next step, deadline, `days_left` and reasons, as of the server's date. `PageView` also carries `task` for task pages. **Implemented.** |
+| GET | `/api/task-names` | Lowercase names whose links open a task: titles and aliases of open tasks, titles of done ones. For the TASK badge on links (D-036). **Implemented.** |
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |
 | GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |
 | GET | `/api/journals/today` | Today's journal per **server** date, as `PageData` (path null if it doesn't exist yet). **Implemented.** |

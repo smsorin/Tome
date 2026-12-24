@@ -147,3 +147,9 @@ Not strong security: the aim is that a guest on the same Wi-Fi can't open the jo
 - **No time tracking** (the user's choice): LogSeq's `:LOGBOOK:` entries are never written. Only the marker word changes in the file (E6).
 - It's an ordinary edit: autosave, the outbox and merging apply, and quick clicks are saved together.
 - Labels in linked references aren't clickable: those blocks belong to other pages, and a page only saves itself.
+
+## D-036 — TASK badge on links to tasks (2026-12-24, proposed)
+- Every link that opens a task gets a TASK badge (T7): `[[links]]`, tags, `tags::`/`alias::` values and the page titles in linked references. Done tasks count, since their links still open a task. The sidebar's page list and the Tasks page have none: one is plain navigation, and on the other everything is a task.
+- **Known names, not per-page data:** `GET /api/task-names` lists the names, loaded together with the page list and kept for offline use. So a link typed a moment ago is badged too. `done/` isn't indexed (T5), so it's read on each request, which happens only when the page list loads.
+- The list is reloaded when a save makes a page a task or stops it being one. A new alias of an existing task is picked up at the next load.
+- The badge is CSS generated content, not text in the page: click-to-cursor matching (D-027) and copied text don't see it.

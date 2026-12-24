@@ -196,6 +196,25 @@ async fn file_read_errors_become_500_json() {
 }
 
 #[tokio::test]
+async fn lists_names_that_open_a_task() {
+    let dir = common::fixture_repo();
+    let (status, body) = get(app(dir.path()), "/api/task-names").await;
+    assert_eq!(status, StatusCode::OK);
+    let names: Vec<String> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        names,
+        [
+            "buy gifts",
+            "fix bike",
+            "plan trip",
+            "renew passport",
+            "tax return",
+            "write report"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn lists_open_tasks_split_by_attention() {
     let dir = common::fixture_repo();
     let (status, body) = get(app(dir.path()), "/api/tasks").await;
