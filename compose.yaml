@@ -1,0 +1,18 @@
+# Example: run Tracker with Docker Compose (D-032).
+#   NOTES=/path/to/notes UID_GID="$(id -u):$(id -g)" TZ=Europe/Zurich docker compose up -d
+# The notes directory must already be a jj repo (`jj git init --colocate`).
+services:
+  tracker:
+    build: .
+    image: tracker
+    restart: unless-stopped
+    user: "${UID_GID:-1000:1000}"
+    environment:
+      TZ: "${TZ:-UTC}" # "today" is the server's date (D-009)
+    ports:
+      - "127.0.0.1:4747:4747"
+    volumes:
+      # Required: compose refuses to start without NOTES set.
+      - type: bind
+        source: "${NOTES:?set NOTES to your notes directory}"
+        target: /notes

@@ -91,3 +91,29 @@ fn reports_port_already_in_use() {
         "{stderr}"
     );
 }
+
+#[test]
+fn require_mount_refuses_a_directory_on_the_root_filesystem() {
+    // Temp dirs may be on their own tmpfs, so check `/` itself: the deepest
+    // mount containing it is always the root filesystem.
+    let out = tracker().args(["/", "--require-mount"]).output().unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("/ is not a mounted volume"), "{stderr}");
+    assert!(stderr.contains("-v /path/to/notes:/notes"), "{stderr}");
+}
+
+#[test]
+fn refuses_a_repo_it_cannot_write_to() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = common::fixture_repo();
+    let jj = dir.path().join(".jj");
+    let mode = |m| std::fs::set_permissions(&jj, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    let out = tracker().arg(dir.path()).output().unwrap();
+    mode(0o755);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("can't write to"), "{stderr}");
+    assert!(stderr.contains("--user $(id -u):$(id -g)"), "{stderr}");
+}

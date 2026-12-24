@@ -8,6 +8,7 @@ IDs are for cross-referencing in issues and commits.
 - **S3** Listens on **`127.0.0.1:4747`** by default. `--port <N>` changes the port. `--listen-all` binds to all interfaces (`0.0.0.0` / `::`), and `--bind <ADDR>` gives full control. No authentication: the network is trusted (LAN/VPN). HTTPS comes from a reverse proxy in front, which serves the app at the root of its own domain (no base-path support needed).
 - **S4** On startup, index all `.md` files (pages, journals, references). Keep the index updated when files change on disk, whether through external edits, `jj` operations or LogSeq itself (file watcher).
 - **S5** DIR must be a jj repo (colocated with git is fine). If it isn't, the server refuses to start and prints a hint (`jj git init --colocate`). It never initialises a repo on its own.
+- **S6** A Docker image runs the server. The notes directory must be mounted from outside (`-v /path/to/notes:/notes`): without a mounted volume, with a directory that isn't a jj repo, or with one the server can't write to, it refuses to start with a hint (D-032).
 
 ## Browsing
 - **B1** List all pages (sortable and filterable by name, with recently modified first as an option). The sidebar lists the most recent pages first by default; a small **Recent** toggle (remembered per browser) switches to listing them by name. Recent is the later of the day the page was last edited and the date of the latest journal that mentions it. Filtering is not done yet.

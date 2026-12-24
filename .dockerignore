@@ -1,0 +1,12 @@
+# Only sources go into the build context: no build output, no VCS state,
+# and never any notes.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!web/
+web/node_modules/
+web/dist/
+web/coverage/
+web/test-results/
+web/playwright-report/
