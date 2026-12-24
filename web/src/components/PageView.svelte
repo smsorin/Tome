@@ -15,6 +15,7 @@
     splitBlock,
     type Edit,
   } from '../lib/edit'
+  import { sourceOffset } from '../lib/click'
   import { loadPages, pageList } from '../lib/pages.svelte'
   import { Saver } from '../lib/saver.svelte'
   import Backlinks from './Backlinks.svelte'
@@ -113,6 +114,13 @@
   function startEdit(index: number, cursor?: number) {
     commit()
     editing = { index, cursor: cursor ?? segmentText(content, index).length, key: ++keys }
+  }
+
+  /** Edits a clicked block with the cursor where the click was (`before`: see lib/click.ts). */
+  function clickEdit(index: number, before: string | null) {
+    commit()
+    const text = segmentText(content, index)
+    editing = { index, cursor: before === null ? text.length : sourceOffset(text, before), key: ++keys }
   }
 
   function apply(edit: Edit) {
@@ -268,7 +276,7 @@
         hideProps={page.task ? TASK_KEYS : []}
         editing={editing?.index ?? null}
         editor={blockEditor}
-        onedit={(i) => startEdit(i)}
+        onedit={clickEdit}
       />
     {/if}
     {#if editing && !rawView}
