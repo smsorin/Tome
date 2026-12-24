@@ -1,0 +1,2 @@
+- First block with a [[Page Link]] and a #tag
+- Second block #[[Multi Word]] and [[page link]] again, [[Page Link]] dup

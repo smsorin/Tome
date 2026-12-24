@@ -1,0 +1,45 @@
+{
+  "page_properties": [],
+  "page_refs": [],
+  "blocks": [
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 1,
+      "text": "Parent",
+      "properties": [],
+      "refs": []
+    },
+    {
+      "depth": 1,
+      "parent": 0,
+      "preamble": false,
+      "line": 2,
+      "text": "Child with [[A]]\nsecond line of child #b",
+      "properties": [],
+      "refs": [
+        "A",
+        "b"
+      ]
+    },
+    {
+      "depth": 2,
+      "parent": 1,
+      "preamble": false,
+      "line": 4,
+      "text": "Grandchild",
+      "properties": [],
+      "refs": []
+    },
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 5,
+      "text": "Sibling",
+      "properties": [],
+      "refs": []
+    }
+  ]
+}

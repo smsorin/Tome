@@ -11,9 +11,7 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 fn app(dir: &Path) -> axum::Router {
-    let repo = vcs::Repo::open(dir).unwrap();
-    let graph = graph::Graph::open(repo.root()).unwrap();
-    tracker::router(Arc::new(tracker::AppState { graph, repo }))
+    tracker::router(Arc::new(tracker::AppState::open(dir).unwrap()))
 }
 
 async fn get(app: axum::Router, uri: &str) -> (StatusCode, Vec<u8>) {
@@ -59,8 +57,8 @@ async fn lists_pages() {
             "Books/Fiction",
             "Project Alpha",
             "Q&A",
-            "2026-12-20",
-            "2026-12-24"
+            "2026/12/20",
+            "2026/12/24"
         ]
     );
 }
@@ -72,22 +70,63 @@ async fn unknown_api_route_is_404() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-#[cfg(unix)]
 #[tokio::test]
-async fn graph_read_errors_become_500_json() {
-    use std::os::unix::fs::PermissionsExt;
+async fn views_a_page_with_backlinks() {
+    let dir = common::fixture_repo();
+    let (status, body) = get(app(dir.path()), "/api/pages/project%20alpha").await;
+    assert_eq!(status, StatusCode::OK);
+    let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(page["title"], "Project Alpha");
+    assert_eq!(page["path"], "pages/Project Alpha.md");
+    assert_eq!(page["aliases"], serde_json::json!(["Alpha"]));
+    assert!(page["content"].as_str().unwrap().contains("- Goals"));
+    let sources: Vec<&str> = page["backlinks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(sources, ["2026/12/24", "2026/12/20"]);
+}
+
+#[tokio::test]
+async fn namespaced_and_journal_names_in_the_path() {
+    let dir = common::fixture_repo();
+    let (status, body) = get(app(dir.path()), "/api/pages/Books%2FFiction").await;
+    assert_eq!(status, StatusCode::OK);
+    let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(page["title"], "Books/Fiction");
+
+    // A raw slash works too (wildcard route).
+    let (_, body) = get(app(dir.path()), "/api/pages/2026/12/20").await;
+    let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(page["kind"], "journal");
+    assert_eq!(page["backlinks"][0]["title"], "Books/Fiction");
+}
+
+#[tokio::test]
+async fn missing_page_has_backlinks_but_no_file() {
+    let dir = common::fixture_repo();
+    let (status, body) = get(app(dir.path()), "/api/pages/Deep%20Work").await;
+    assert_eq!(status, StatusCode::OK);
+    let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(page["path"], serde_json::Value::Null);
+    assert_eq!(page["content"], "");
+    assert_eq!(page["backlinks"][0]["title"], "2026/12/24");
+}
+
+#[tokio::test]
+async fn file_read_errors_become_500_json() {
     let dir = common::fixture_repo();
     let app = app(dir.path());
-    let pages = dir.path().join("pages");
-    std::fs::set_permissions(&pages, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let (status, body) = get(app, "/api/pages").await;
-    std::fs::set_permissions(&pages, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::remove_file(dir.path().join("pages/Q%26A.md")).unwrap();
+    let (status, body) = get(app, "/api/pages/Q%26A").await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(
         body["error"]
             .as_str()
             .unwrap()
-            .contains("failed to scan graph")
+            .starts_with("failed to read pages/Q%26A.md")
     );
 }

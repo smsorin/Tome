@@ -1,40 +1,96 @@
-import { render, screen } from '@testing-library/svelte'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/svelte'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.svelte'
-import type { PageSummary } from './lib/api'
+import type { PageSummary, PageView } from './lib/api'
+import { location } from './lib/router.svelte'
+import { mockFetch } from './test/fetch'
 
-const page = (title: string, kind: 'page' | 'journal'): PageSummary => ({
+const summary = (title: string, kind: 'page' | 'journal', date: string | null = null): PageSummary => ({
   id: title.toLowerCase(),
   title,
   kind,
   path: `${kind}s/${title}.md`,
-  journal_date: kind === 'journal' ? title : null,
+  journal_date: date,
 })
 
-function mockPages(pages: PageSummary[]) {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(pages))))
+const alphaView: PageView = {
+  title: 'Alpha',
+  kind: 'page',
+  path: 'pages/Alpha.md',
+  journal_date: null,
+  aliases: [],
+  content: '- hello [[World]]\n',
+  backlinks: [],
 }
 
+const pages = [
+  summary('Alpha', 'page'),
+  summary('2026/12/20', 'journal', '2026-12-20'),
+  summary('2026/12/24', 'journal', '2026-12-24'),
+  summary('Undated', 'journal'),
+]
+
+beforeEach(() => {
+  history.replaceState({}, '', '/')
+  location.path = '/'
+})
 afterEach(() => vi.unstubAllGlobals())
 
 describe('App', () => {
   it('lists journals newest first and pages in the sidebar', async () => {
-    mockPages([
-      page('Alpha', 'page'),
-      page('2026-12-20', 'journal'),
-      page('2026-12-24', 'journal'),
-    ])
+    mockFetch({ '/api/pages': pages })
     render(App)
 
-    expect(await screen.findByText('3 pages loaded.')).toBeInTheDocument()
-    const items = screen.getAllByRole('listitem').map((li) => li.textContent)
-    expect(items).toEqual(['2026-12-24', '2026-12-20', 'Alpha'])
+    const nav = screen.getByRole('navigation')
+    await within(nav).findByText('Alpha')
+    const links = within(nav).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
+    expect(links).toEqual([
+      ['2026/12/24', '/page/2026%2F12%2F24'],
+      ['2026/12/20', '/page/2026%2F12%2F20'],
+      ['Undated', '/page/Undated'],
+      ['Alpha', '/page/Alpha'],
+    ])
     expect(screen.getByRole('button', { name: 'Today' })).toBeDisabled()
+    expect(screen.getByText(/Pick a page/)).toBeInTheDocument()
+  })
+
+  it('navigates to a page when a sidebar link is clicked, and closes the menu', async () => {
+    mockFetch({ '/api/pages': pages, '/api/pages/Alpha': alphaView })
+    render(App)
+
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    await fireEvent.click(menu)
+    expect(menu).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('navigation')).toHaveClass('open')
+
+    await fireEvent.click(await screen.findByRole('link', { name: 'Alpha' }))
+    expect(window.location.pathname).toBe('/page/Alpha')
+    expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeInTheDocument()
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+
+    // Links inside the rendered page navigate too.
+    await fireEvent.click(screen.getByRole('link', { name: 'World' }))
+    expect(window.location.pathname).toBe('/page/World')
+  })
+
+  it('opens the page in the URL on load', async () => {
+    history.replaceState({}, '', '/page/Alpha')
+    location.path = '/page/Alpha'
+    mockFetch({ '/api/pages': pages, '/api/pages/Alpha': alphaView })
+    render(App)
+    expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeInTheDocument()
   })
 
   it('shows an error when the page list cannot be loaded', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 503 })))
+    mockFetch({ '/api/pages': 503 })
     render(App)
     expect(await screen.findByText(/HTTP 503/)).toBeInTheDocument()
+  })
+
+  it('leaves clicks that are not links alone', async () => {
+    mockFetch({ '/api/pages': pages })
+    render(App)
+    await fireEvent.click(screen.getByText(/Pick a page/))
+    expect(window.location.pathname).toBe('/')
   })
 })

@@ -3,14 +3,21 @@
 //! The format is documented in `documents/logseq-format.md`. This crate is pure
 //! (no HTTP, no VCS) so it can be tested in isolation.
 
+pub mod config;
+pub mod index;
 mod names;
+pub mod parse;
 
 use std::path::{Path, PathBuf};
 
+use chrono::NaiveDate;
 use serde::Serialize;
 use ts_rs::TS;
 
+pub use config::Config;
+pub use index::{BacklinkBlock, BacklinkGroup, Index};
 pub use names::{journal_date_from_file_stem, page_title_from_file_stem};
+pub use parse::Property;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -18,6 +25,11 @@ pub enum Error {
     NotADirectory(PathBuf),
     #[error("failed to scan graph: {0}")]
     Walk(#[from] walkdir::Error),
+    #[error("failed to read {path}: {source}")]
+    Read {
+        path: String,
+        source: std::io::Error,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -36,7 +48,7 @@ pub enum PageKind {
 pub struct PageSummary {
     /// Normalized (lowercase) name, used for matching references.
     pub id: String,
-    /// Display title, original casing.
+    /// Display title, original casing. Journals use the graph's title format.
     pub title: String,
     pub kind: PageKind,
     /// Path relative to the graph root, with `/` separators.
@@ -45,10 +57,26 @@ pub struct PageSummary {
     pub journal_date: Option<String>,
 }
 
+/// A page with its raw content and linked references.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct PageView {
+    pub title: String,
+    pub kind: PageKind,
+    /// `None` if the page has no file yet (it's only referenced).
+    pub path: Option<String>,
+    pub journal_date: Option<String>,
+    pub aliases: Vec<String>,
+    /// Raw file content, exactly as on disk.
+    pub content: String,
+    pub backlinks: Vec<BacklinkGroup>,
+}
+
 /// An opened graph directory.
 #[derive(Debug)]
 pub struct Graph {
     root: PathBuf,
+    config: Config,
 }
 
 impl Graph {
@@ -57,14 +85,21 @@ impl Graph {
         if !root.is_dir() {
             return Err(Error::NotADirectory(root));
         }
-        Ok(Self { root })
+        let config = std::fs::read_to_string(root.join("logseq/config.edn"))
+            .map(|text| Config::from_edn(&text))
+            .unwrap_or_default();
+        Ok(Self { root, config })
     }
 
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// Lists all pages and journals, sorted by kind then title.
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// Lists all pages and journals, sorted by kind then id.
     pub fn list_pages(&self) -> Result<Vec<PageSummary>> {
         let mut out = Vec::new();
         for (dir, kind) in [("pages", PageKind::Page), ("journals", PageKind::Journal)] {
@@ -81,24 +116,71 @@ impl Graph {
                 let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
                     continue;
                 };
-                let (title, journal_date) = match kind {
-                    PageKind::Journal => match journal_date_from_file_stem(stem) {
-                        Some(date) => (date.clone(), Some(date)),
-                        None => (page_title_from_file_stem(stem), None),
-                    },
-                    PageKind::Page => (page_title_from_file_stem(stem), None),
+                let date = match kind {
+                    PageKind::Journal => journal_date_from_file_stem(stem)
+                        .and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()),
+                    PageKind::Page => None,
+                };
+                let title = match date {
+                    Some(date) => self.config.journal_title(date),
+                    None => page_title_from_file_stem(stem),
                 };
                 out.push(PageSummary {
-                    id: title.to_lowercase(),
+                    id: index::normalize(&title),
                     title,
                     kind,
                     path: format!("{dir}/{}", entry.file_name().to_string_lossy()),
-                    journal_date,
+                    journal_date: date.map(|d| d.format("%Y-%m-%d").to_string()),
                 });
             }
         }
         out.sort_by(|a, b| (a.kind as u8, &a.id).cmp(&(b.kind as u8, &b.id)));
         Ok(out)
+    }
+
+    /// Reads a file given its path relative to the graph root.
+    pub fn read(&self, rel_path: &str) -> Result<String> {
+        std::fs::read_to_string(self.root.join(rel_path)).map_err(|source| Error::Read {
+            path: rel_path.to_owned(),
+            source,
+        })
+    }
+
+    /// Scans and parses every page into a fresh index.
+    pub fn build_index(&self) -> Result<Index> {
+        let pages = self
+            .list_pages()?
+            .into_iter()
+            .map(|summary| Ok((summary.clone(), self.read(&summary.path)?)))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Index::build(pages))
+    }
+
+    /// The page view for `name`: content is read fresh from disk, backlinks
+    /// come from `index`. Unknown names give an empty, file-less page.
+    pub fn view(&self, index: &Index, name: &str) -> Result<PageView> {
+        let backlinks = index.backlinks(name);
+        let Some(page) = index.resolve(name) else {
+            return Ok(PageView {
+                title: name.trim().to_owned(),
+                kind: PageKind::Page,
+                path: None,
+                journal_date: None,
+                aliases: Vec::new(),
+                content: String::new(),
+                backlinks,
+            });
+        };
+        let s = &page.summary;
+        Ok(PageView {
+            title: s.title.clone(),
+            kind: s.kind,
+            path: Some(s.path.clone()),
+            journal_date: s.journal_date.clone(),
+            aliases: page.aliases.clone(),
+            content: self.read(&s.path)?,
+            backlinks,
+        })
     }
 }
 
@@ -118,13 +200,74 @@ mod tests {
         let titles: Vec<_> = pages.iter().map(|p| (p.kind, p.title.as_str())).collect();
         assert!(titles.contains(&(PageKind::Page, "Books/Fiction")));
         assert!(titles.contains(&(PageKind::Page, "Q&A")));
-        assert!(titles.contains(&(PageKind::Journal, "2026-12-24")));
+        // The fixture config sets :journal/page-title-format "yyyy/MM/dd".
+        assert!(titles.contains(&(PageKind::Journal, "2026/12/24")));
 
         let journal = pages
             .iter()
             .find(|p| p.path == "journals/2026_12_24.md")
             .unwrap();
         assert_eq!(journal.journal_date.as_deref(), Some("2026-12-24"));
+        assert_eq!(journal.id, "2026/12/24");
+    }
+
+    #[test]
+    fn default_config_without_config_edn() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("journals")).unwrap();
+        std::fs::write(dir.path().join("journals/2026_01_02.md"), "- x").unwrap();
+        let graph = Graph::open(dir.path()).unwrap();
+        assert_eq!(graph.config(), &Config::default());
+        assert_eq!(graph.list_pages().unwrap()[0].title, "Jan 2nd, 2026");
+    }
+
+    #[test]
+    fn invalid_journal_date_falls_back_to_file_name() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("journals")).unwrap();
+        std::fs::write(dir.path().join("journals/2026_02_30.md"), "- x").unwrap();
+        let page = &Graph::open(dir.path()).unwrap().list_pages().unwrap()[0];
+        assert_eq!(page.title, "2026_02_30");
+        assert_eq!(page.journal_date, None);
+    }
+
+    #[test]
+    fn views_existing_alias_and_missing_pages() {
+        let graph = Graph::open(fixture_graph()).unwrap();
+        let index = graph.build_index().unwrap();
+
+        let alpha = graph.view(&index, "alpha").unwrap();
+        assert_eq!(alpha.title, "Project Alpha");
+        assert_eq!(alpha.aliases, ["Alpha"]);
+        assert!(alpha.content.starts_with("alias:: Alpha"));
+        assert!(!alpha.backlinks.is_empty());
+
+        let missing = graph.view(&index, " Deep Work ").unwrap();
+        assert_eq!(missing.title, "Deep Work");
+        assert_eq!(missing.path, None);
+        assert_eq!(missing.content, "");
+        assert_eq!(missing.backlinks[0].title, "2026/12/24");
+    }
+
+    #[test]
+    fn view_reports_unreadable_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("pages")).unwrap();
+        std::fs::write(dir.path().join("pages/Gone.md"), "- x").unwrap();
+        let graph = Graph::open(dir.path()).unwrap();
+        let index = graph.build_index().unwrap();
+        std::fs::remove_file(dir.path().join("pages/Gone.md")).unwrap();
+        let err = graph.view(&index, "Gone").unwrap_err();
+        assert!(err.to_string().starts_with("failed to read pages/Gone.md"));
+    }
+
+    #[test]
+    fn build_index_reports_unreadable_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("pages")).unwrap();
+        std::fs::write(dir.path().join("pages/Bad.md"), [0xff, 0xfe]).unwrap();
+        let err = Graph::open(dir.path()).unwrap().build_index().unwrap_err();
+        assert!(matches!(err, Error::Read { .. }));
     }
 
     #[test]

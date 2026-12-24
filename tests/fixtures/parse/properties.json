@@ -1,0 +1,49 @@
+{
+  "page_properties": [
+    [
+      "alias",
+      "Alpha, [[The Alpha]]"
+    ],
+    [
+      "tags",
+      "project, #idea"
+    ]
+  ],
+  "page_refs": [
+    "Alpha",
+    "The Alpha",
+    "project",
+    "idea"
+  ],
+  "blocks": [
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 4,
+      "text": "Block",
+      "properties": [
+        [
+          "status",
+          "active [[Status Page]]"
+        ],
+        [
+          "id",
+          "6766a1b2-0000-4000-8000-000000000001"
+        ]
+      ],
+      "refs": [
+        "Status Page"
+      ]
+    },
+    {
+      "depth": 1,
+      "parent": 0,
+      "preamble": false,
+      "line": 7,
+      "text": "Child",
+      "properties": [],
+      "refs": []
+    }
+  ]
+}

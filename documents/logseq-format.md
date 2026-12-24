@@ -56,6 +56,8 @@ tags:: project, idea
 - **Page properties:** `key:: value` lines before the first bullet.
 - **Block properties:** `key:: value` lines right under the block's first line.
 - Files not in outline form (2 in the reference graph) must still render sensibly.
+- Text before the first bullet (other than page properties) is a **preamble** block. It isn't part of the outline and is rendered without a bullet. A non-outline file is a single preamble block.
+- A first block made only of properties, with no children, holds page properties (LogSeq's alternative page-properties form).
 
 ## References (supported)
 | Syntax | Meaning |
@@ -68,8 +70,11 @@ tags:: project, idea
 
 Rules:
 - Matching is **case-insensitive**. Display uses the stored title.
-- `#tag` ends at whitespace. **Trailing `.` `,` `;` `:` `!` `?` `)` `'` are not part of the tag** (the reference graph has ~106 tags followed by `.` or `,`). Check this against LogSeq's exact behavior with fixture tests.
-- Not a reference inside inline code, code blocks, or URLs (5 URLs with `#` fragments exist).
+- `#tag` starts only at the start of a line or after a space, tab, `(` or `|`. So `foo#bar`, `url/#frag` and `**#bold**` are not tags. The name runs until whitespace or one of `, ; ! ? " ' ( ) [ ] { } * ~ ` < >`. Trailing `.` and `:` are dropped, so `#reading.` → `reading`, `#v1.2` → `v1.2`, `#a/b` → `a/b`. `#` followed by `#` or a space is never a tag (headings).
+- Not a reference inside inline code, fenced code (``` or ~~~), or after a backslash escape (`\#nope`).
+- `[[...]]` may nest (`[[outer [[inner]] ]]` refers to `outer [[inner]]`). Empty `[[]]` and unclosed `[[x` are not references.
+- References are deduplicated per block, case-insensitively.
+- **The exact behaviour is specified by `tests/fixtures/parse/`** (Markdown + expected JSON). The Rust parser (`crates/graph/src/parse.rs`), the TypeScript parser (`web/src/lib/outline.ts`, `refs.ts`) and the markdown-it renderer (`web/src/lib/markdown.ts`) are all tested against it.
 - Journal pages are referenced by their title format (`[[2026/12/24]]`).
 
 ## Not supported (rendered as raw text, preserved)

@@ -69,6 +69,8 @@ Both the server (Rust, for indexing) and the client (TS, for rendering) parse re
 - Optionally, the server returns a pre-computed reference list with each page, so the client only does presentation.
 
 ## Data model (server index)
+Current state: the index (`crates/graph/src/index.rs`) is built once at startup. Page content is always read fresh from disk, but **backlinks don't yet reflect external file changes until a restart**. The file watcher (S4) will fix that.
+
 - **Page:** `id` (normalized lowercase name), `title` (original casing), `kind` (page | journal), `path`, `aliases`, `properties`, `version` (content hash plus mtime), `journal_date?`.
 - **Block:** `page_id`, `position/path in outline`, `text range`, `properties`, `markers` (TODO…).
 - **Reference:** `from_page`, `from_block`, `to_page_id`, `kind` (link | tag | property).
@@ -77,11 +79,10 @@ Both the server (Rust, for indexing) and the client (TS, for rendering) parse re
 ## API sketch (v0)
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/pages` | Page list (name, title, kind, mtime) — also feeds autocomplete |
-| GET | `/api/pages/{name}` | Raw content + version + parsed metadata (+ references) |
+| GET | `/api/pages` | Page list (id, title, kind, path, journal date). Also feeds autocomplete. **Implemented.** |
+| GET | `/api/pages/{name}` | `PageView`: title, kind, path (null if the page has no file yet), aliases, raw content, and **backlinks** grouped by source page (journals newest first, then pages). Resolves aliases and journal titles case-insensitively. `{name}` may contain `/`. **Implemented.** (Version comes with editing.) |
 | PUT | `/api/pages/{name}` | Save full content; body includes `base_version`; returns new version or conflict |
 | POST | `/api/pages/{name}/append` | Append a block (used by quick-add / offline outbox); idempotency key |
-| GET | `/api/pages/{name}/backlinks` | Linked references grouped by source page |
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |
 | GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |
 | GET | `/api/journals/today` | Today's journal per **server** date |
