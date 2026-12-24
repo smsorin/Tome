@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page, TestInfo } from '@playwright/test'
+import type { APIRequestContext, Locator, Page, TestInfo } from '@playwright/test'
 import { EDIT_PORT } from '../playwright.config.ts'
 import { FROZEN_NOW, expect, test } from './fixtures.ts'
 
@@ -50,6 +50,88 @@ test('edit blocks inline with outline keys', async ({ page }, info) => {
   expect(saved.content).toBe(
     '- First block with a [[link]] and more\n\t- New block, indented\n- Second block\n\t- A child\n',
   )
+})
+
+test('the cursor goes where the block was clicked', async ({ page }, info) => {
+  const title = pageName(info, 'Edit click')
+  await put(page.request, title, '- A [[link]] then **bold** and a longwordinthemiddle here\n')
+  await page.goto(url(title))
+
+  // Click (or tap) in the middle of a word, past a link and some bold text.
+  const word = block(page, 'longword').getByText(/longword/)
+  const box = (await word.boundingBox())!
+  const range = await word.evaluate((el) => {
+    const r = document.createRange()
+    const text = el.lastChild!
+    const at = text.textContent!.indexOf('longword')
+    r.setStart(text, at)
+    r.setEnd(text, at + 'longwordinthemiddle'.length)
+    const rect = r.getBoundingClientRect()
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  })
+  expect(range.x).toBeGreaterThan(box.x)
+  if (info.project.use.hasTouch) await page.touchscreen.tap(range.x, range.y)
+  else await page.mouse.click(range.x, range.y)
+
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.type('|')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  const saved = (await (await page.request.get(api(title))).json()).content as string
+  // The cursor was inside the word, a few letters either side of its middle.
+  expect(saved).toMatch(/^- A \[\[link\]\] then \*\*bold\*\* and a longword\w*\|\w+ here\n$/)
+  const [left] = saved.split('|')
+  const inWord = left.length - left.lastIndexOf(' ') - 1
+  expect(inWord).toBeGreaterThanOrEqual(7)
+  expect(inWord).toBeLessThanOrEqual(12)
+})
+
+/**
+ * Clicks (or taps, on touch devices) the right half of character `index` of
+ * the first text node under `locator` that contains `word`, so the caret
+ * lands just after that character.
+ */
+async function clickAfterChar(page: Page, info: TestInfo, locator: Locator, word: string, index: number) {
+  const point = await locator.evaluate(
+    (el, [word, index]) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      let node: Node | null
+      while ((node = walker.nextNode()) && !node.textContent!.includes(word as string));
+      const at = node!.textContent!.indexOf(word as string) + (index as number)
+      const r = document.createRange()
+      r.setStart(node!, at)
+      r.setEnd(node!, at + 1)
+      const rect = r.getBoundingClientRect()
+      return { x: rect.x + rect.width * 0.75, y: rect.y + rect.height / 2 }
+    },
+    [word, index],
+  )
+  if (info.project.use.hasTouch) await page.touchscreen.tap(point.x, point.y)
+  else await page.mouse.click(point.x, point.y)
+}
+
+test('backspace after a click deletes the clicked character', async ({ page }, info) => {
+  const title = pageName(info, 'Edit click delete')
+  await put(page.request, title, '- A [[link]] then **bold** and a longwordinthemiddle here\n')
+  await page.goto(url(title))
+  const body = block(page, 'longword')
+  const content = async () => (await (await page.request.get(api(title))).json()).content as string
+
+  // Inside bold text, past a link: the "l" of "bold".
+  await clickAfterChar(page, info, body, 'bold', 2)
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  expect(await content()).toBe('- A [[link]] then **bod** and a longwordinthemiddle here\n')
+
+  // Mid-word in plain text after the bold: the "i" of "inthemiddle".
+  await clickAfterChar(page, info, body, 'longwordinthemiddle', 8)
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  expect(await content()).toBe('- A [[link]] then **bod** and a longwordnthemiddle here\n')
 })
 
 test('autocomplete page names', async ({ page }, info) => {

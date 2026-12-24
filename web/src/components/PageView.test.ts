@@ -239,6 +239,25 @@ describe('PageView editing', () => {
     expect(blockBody(container, 'TODO next soon')).toBeDefined()
   })
 
+  it('puts the cursor where the block was clicked', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- see [[Big Ideas]] and **more**\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('more')
+    const more = container.querySelector('strong')!.firstChild!
+    document.caretPositionFromPoint = vi.fn(() => ({ offsetNode: more, offset: 2 }) as unknown as CaretPosition)
+    try {
+      await fireEvent.click(container.querySelector('strong')!)
+    } finally {
+      delete (document as Partial<Document>).caretPositionFromPoint
+    }
+    const ed = await editor()
+    expect(ed.state.selection.main.head).toBe('see [[Big Ideas]] and **mo'.length)
+    type(ed, 'X')
+    await press(ed, 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('- see [[Big Ideas]] and **moXre**\n')
+  })
+
   it('autosaves a second after typing stops', async () => {
     const fetch = mockFetch({ '/api/pages/A': simple('- a\n'), 'PUT /api/pages/A': accept() })
     const { container } = render(PageView, { title: 'A' })

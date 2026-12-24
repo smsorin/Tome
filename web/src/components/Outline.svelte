@@ -1,6 +1,7 @@
 <script lang="ts">
   // A page's content rendered as page properties + an outline of blocks.
-  // With `onedit`, clicking a block edits it; the block being edited
+  // With `onedit`, clicking a block edits it (`before` is the rendered text
+  // before the click, see lib/click.ts); the block being edited
   // (segment index `editing`, see lib/edit.ts) shows the `editor` snippet.
   import type { Snippet } from 'svelte'
   import { blockTree, parsePage } from '../lib/outline'
@@ -19,7 +20,7 @@
     hideProps?: string[]
     editing?: number | null
     editor?: Snippet
-    onedit?: (segment: number) => void
+    onedit?: (segment: number, before: string | null) => void
   } = $props()
 
   const parsed = $derived(parsePage(content))
@@ -34,7 +35,7 @@
   <div class="page-props editing">{@render editor()}</div>
 {:else if pageProps.length}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="page-props" onclick={(e) => onedit && clickToEdit(e, () => onedit(0))}>
+  <div class="page-props" onclick={(e) => onedit && clickToEdit(e, (before) => onedit(0, before))}>
     <BlockContent text="" properties={pageProps} />
   </div>
 {/if}

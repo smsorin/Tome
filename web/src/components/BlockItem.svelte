@@ -16,7 +16,7 @@
     offset?: number
     editing?: number | null
     editor?: Snippet
-    onedit?: (segment: number) => void
+    onedit?: (segment: number, before: string | null) => void
   } = $props()
 
   const segment = $derived(node.index + offset)
@@ -27,7 +27,7 @@
     {@render editor()}
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="block-body" onclick={(e) => onedit && clickToEdit(e, () => onedit(segment))}>
+    <div class="block-body" onclick={(e) => onedit && clickToEdit(e, (before) => onedit(segment, before))}>
       <BlockContent text={node.block.text} properties={node.block.properties} />
     </div>
   {/if}
