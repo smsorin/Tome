@@ -229,6 +229,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/journals/today", get(today_journal))
         .route("/today", get(today_date))
         .route("/tasks", get(list_tasks))
+        .route("/task-names", get(list_task_names))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             approved_devices,
@@ -453,6 +454,11 @@ fn timezone(tz_env: Option<String>, system: impl FnOnce() -> Option<String>) -> 
 
 async fn list_tasks(State(state): State<Arc<AppState>>) -> Json<graph::TaskList> {
     Json(state.index().tasks(state.today()))
+}
+
+/// Lowercase names whose links open a task, for the TASK badge on links.
+async fn list_task_names(State(state): State<Arc<AppState>>) -> Json<Vec<String>> {
+    Json(state.graph.task_names(&state.index()))
 }
 
 #[derive(Debug, thiserror::Error)]

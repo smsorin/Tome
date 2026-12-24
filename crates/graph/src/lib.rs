@@ -272,6 +272,33 @@ impl Graph {
         })
     }
 
+    /// Normalized names whose links open a task, sorted: titles and aliases
+    /// of open tasks, and titles of tasks in `done/` (which aren't found by
+    /// alias). Files in `done/` that can't be read are left out.
+    pub fn task_names(&self, index: &Index) -> Vec<String> {
+        let mut names: Vec<String> = index.task_names().map(str::to_owned).collect();
+        let done = walkdir::WalkDir::new(self.root.join(DONE_DIR))
+            .min_depth(1)
+            .max_depth(1);
+        for entry in done.into_iter().flatten() {
+            let file_name = entry.file_name().to_string_lossy();
+            let Some(stem) = file_name.strip_suffix(".md") else {
+                continue;
+            };
+            let name = index::normalize(&page_title_from_file_stem(stem));
+            // An indexed page of the same name is what the link opens.
+            if index.resolve(&name).is_none()
+                && let Ok(content) = self.read(&format!("{DONE_DIR}/{file_name}"))
+                && task::Task::from_properties(&parse::parse_page(&content).page_properties)
+                    .is_some()
+            {
+                names.push(name);
+            }
+        }
+        names.sort();
+        names
+    }
+
     /// Finds a page in `done/` by title (case-insensitive): (title, path).
     fn find_done(&self, name: &str) -> Result<Option<(String, String)>> {
         let dir = self.root.join(DONE_DIR);
@@ -498,6 +525,33 @@ mod tests {
             task::TaskState::Attention
         );
         assert!(task_info("pages/T.md", "- not a task\n", today()).is_none());
+    }
+
+    #[test]
+    fn task_names_cover_aliases_and_done_tasks() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |path: &str, content: &str| {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        };
+        let graph = Graph::open(dir.path()).unwrap();
+        // No done/ (or anything else) yet.
+        assert!(graph.task_names(&graph.build_index().unwrap()).is_empty());
+
+        write("pages/Fix Bike.md", "alias:: Bicycle\ntype:: task\n");
+        write("pages/Plain.md", "- not a task\n");
+        write("pages/Reused.md", "- a page again\n");
+        write("done/Old___Task.md", "alias:: Ancient\ntype:: task\n");
+        write("done/Reused.md", "type:: task\n");
+        write("done/Just a page.md", "- x\n");
+        write("done/notes.txt", "type:: task\n");
+        write("done/Dir.md/x", "type:: task\n");
+        let index = graph.build_index().unwrap();
+        assert_eq!(
+            graph.task_names(&index),
+            ["bicycle", "fix bike", "old/task"]
+        );
     }
 
     #[test]

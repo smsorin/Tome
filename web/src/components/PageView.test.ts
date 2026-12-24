@@ -6,7 +6,7 @@ import type { TaskInfo } from '../lib/bindings/TaskInfo'
 import { connection } from '../lib/connection.svelte'
 import { recall } from '../lib/offline'
 import { pendingFor, queue } from '../lib/outbox.svelte'
-import { pageList } from '../lib/pages.svelte'
+import { loadPages, pageList } from '../lib/pages.svelte'
 import { mockFetch } from '../test/fetch'
 import PageView from './PageView.svelte'
 
@@ -204,6 +204,37 @@ describe('PageView', () => {
     expect(pageList.pages[0].color).toBeNull()
     // Just edited, for the Recent order.
     expect(pageList.pages[0].edited).toBeGreaterThan(Date.now() / 1000 - 60)
+  })
+
+  it('badges links to tasks as soon as the task names are known', async () => {
+    mockFetch({ '/api/pages/Project%20Alpha': view(), '/api/pages': [], '/api/task-names': ['other', 'project', '2026/12/24'] })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await screen.findByRole('heading', { level: 1 })
+    const badged = () => [...container.querySelectorAll('.to-task')].map((a) => a.textContent)
+    expect(badged()).toEqual([])
+    await loadPages()
+    // A page property, a link in a block, and a linked reference's page.
+    await waitFor(() => expect(badged()).toEqual(['project', 'Other', '2026/12/24']))
+    pageList.tasks = new Set()
+  })
+
+  it('reloads the task names when a page becomes a task', async () => {
+    const task: TaskInfo = { state: 'attention', next: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] }
+    const fetch = mockFetch({
+      '/api/pages/A': view({ title: 'A', aliases: [], content: 'type:: x\n\n- see [[A]]\n', backlinks: [] }),
+      'PUT /api/pages/A': (body: unknown) => ({ ...accept('pages/A.md')(body), task }),
+      '/api/pages': [],
+      '/api/task-names': ['a'],
+    })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByRole('heading', { level: 1 })
+    await fireEvent.click(document.querySelector('.page-props')!)
+    const ed = await editor()
+    ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: 'type:: task' } })
+    await press(ed, 'Escape')
+    await waitFor(() => expect(container.querySelector('.to-task')).toHaveTextContent('A'))
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/task-names')).toHaveLength(1)
+    pageList.tasks = new Set()
   })
 
   it('edits the task from its banner and updates the banner on save', async () => {

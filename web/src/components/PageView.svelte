@@ -120,6 +120,7 @@
   }
 
   function saved(result: SaveResult, sent: string, adopt: boolean) {
+    const becameTask = !!page && !page.task !== !result.task
     if (page) {
       page.task = result.task
       page.color = result.color
@@ -133,6 +134,9 @@
     }
     if (page && page.path === null && result.path !== null) {
       page.path = result.path
+      void loadPages()
+    } else if (becameTask) {
+      // Or stopped being one: links to it gain or lose their TASK badge.
       void loadPages()
     }
     // The offline copy: what the server now has, at the version it has it.

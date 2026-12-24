@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { md, renderedRefs } from './markdown'
+import { pageList } from './pages.svelte'
 
 describe('markdown rendering', () => {
   it('renders page links and tags as escaped links', () => {
@@ -8,6 +9,16 @@ describe('markdown rendering', () => {
         '<a class="ref tag" href="/page/tag">#tag</a> and ' +
         '<a class="ref tag" href="/page/Multi%20Word">#Multi Word</a>',
     )
+  })
+
+  it('marks links to tasks, by any casing, without adding text', () => {
+    pageList.tasks = new Set(['fix bike', 'chore'])
+    expect(md.renderInline('[[Fix Bike]] #chore [[Other]]')).toBe(
+      '<a class="ref to-task" href="/page/Fix%20Bike">Fix Bike</a> ' +
+        '<a class="ref tag to-task" href="/page/chore">#chore</a> ' +
+        '<a class="ref" href="/page/Other">Other</a>',
+    )
+    pageList.tasks = new Set()
   })
 
   it('leaves non-references as text', () => {

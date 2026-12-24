@@ -326,6 +326,24 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .task-next { font-size: 0.9rem; }
 .task-reasons { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
 
+/* Links to tasks. Generated content, so it isn't part of the text that
+   clicks are matched against (lib/click.ts) or that gets copied. */
+.to-task::after {
+  content: 'TASK';
+  display: inline-block; /* not struck through or underlined with the link */
+  margin-left: 0.3rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  vertical-align: 0.1em;
+}
+
 /* Backlinks */
 .backlinks { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
 .backlinks h2 { font-size: 0.9rem; color: var(--muted); margin: 0 0 0.5rem; }

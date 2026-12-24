@@ -180,6 +180,24 @@ test('edit a task from its banner', async ({ page }, info) => {
   expect(saved).toBe('type:: task\nnext:: Book the [[Hotel]]\ndeadline:: 2026-12-01\n\n- Notes\n')
 })
 
+test('links to tasks have a badge', async ({ page }, info) => {
+  const title = pageName(info, 'Task links')
+  await put(
+    page.request,
+    title,
+    'tags:: Tax return, errands\n\n- Blocked by [[Plan trip]] and [[Project Alpha]]\n\t- DONE wrap up [[Buy gifts]] for the party\n- Ask about #[[Renew passport]], then **call**\n',
+  )
+  await page.goto(url(title))
+  await expect(page.locator('main .to-task')).toHaveText(['Tax return', 'Plan trip', 'Buy gifts', '#Renew passport'])
+  await shot(page, 'task-links.png')
+
+  // The badge isn't text: a click after it still lands where it should.
+  await clickAfterChar(page, info, block(page, 'Ask about'), 'call', 1)
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.type('|')
+  await expect(editor(page)).toHaveText('Ask about #[[Renew passport]], then **ca|ll**')
+})
+
 test('autocomplete page names', async ({ page }, info) => {
   const title = pageName(info, 'Edit autocomplete')
   await put(page.request, title, '- Links: \n')
