@@ -21,6 +21,8 @@ pub struct AppState {
     /// Built at startup. TODO(file watcher): refresh on external changes.
     pub index: graph::Index,
     pub repo: vcs::Repo,
+    /// Fixed "today" for tests; otherwise the server's local date (D-009).
+    pub today_override: Option<chrono::NaiveDate>,
 }
 
 impl AppState {
@@ -29,7 +31,17 @@ impl AppState {
         let repo = vcs::Repo::open(dir)?;
         let graph = graph::Graph::open(repo.root())?;
         let index = graph.build_index()?;
-        Ok(Self { graph, index, repo })
+        Ok(Self {
+            graph,
+            index,
+            repo,
+            today_override: None,
+        })
+    }
+
+    pub fn today(&self) -> chrono::NaiveDate {
+        self.today_override
+            .unwrap_or_else(|| chrono::Local::now().date_naive())
     }
 }
 
@@ -38,7 +50,8 @@ pub async fn run(
     args: cli::Args,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
-    let state = AppState::open(&args.dir)?;
+    let mut state = AppState::open(&args.dir)?;
+    state.today_override = args.today;
     tracing::info!(
         root = %state.repo.root().display(),
         pages = state.index.pages().count(),
@@ -63,6 +76,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/health", get(health))
         .route("/pages", get(list_pages))
         .route("/pages/{*name}", get(view_page))
+        .route("/tasks", get(list_tasks))
         .fallback(|| async { StatusCode::NOT_FOUND });
 
     Router::new()
@@ -83,7 +97,15 @@ async fn view_page(
     State(state): State<Arc<AppState>>,
     Path(name): Path<String>,
 ) -> Result<Json<graph::PageView>, ApiError> {
-    Ok(Json(state.graph.view(&state.index, &name)?))
+    Ok(Json(state.graph.view(
+        &state.index,
+        &name,
+        state.today(),
+    )?))
+}
+
+async fn list_tasks(State(state): State<Arc<AppState>>) -> Json<graph::TaskList> {
+    Json(state.index.tasks(state.today()))
 }
 
 struct ApiError(anyhow::Error);

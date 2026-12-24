@@ -83,6 +83,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built once at startup.
 | GET | `/api/pages/{name}` | `PageView`: title, kind, path (null if the page has no file yet), aliases, raw content, and **backlinks** grouped by source page (journals newest first, then pages). Resolves aliases and journal titles case-insensitively. `{name}` may contain `/`. **Implemented.** (Version comes with editing.) |
 | PUT | `/api/pages/{name}` | Save full content; body includes `base_version`; returns new version or conflict |
 | POST | `/api/pages/{name}/append` | Append a block (used by quick-add / offline outbox); idempotency key |
+| GET | `/api/tasks` | `TaskList`: open tasks split into `attention` and `waiting`, each with next step, deadline, `days_left` and reasons, as of the server's date. `PageView` also carries `task` for task pages. **Implemented.** |
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |
 | GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |
 | GET | `/api/journals/today` | Today's journal per **server** date |

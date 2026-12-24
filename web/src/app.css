@@ -135,6 +135,56 @@ main { flex: 1; min-width: 0; padding: 1rem 1.5rem 3rem; max-width: 50rem; }
 .prop-key::after { content: ':'; }
 .prop-value { display: flex; flex-wrap: wrap; gap: 0 0.4rem; min-width: 0; overflow-wrap: anywhere; }
 
+/* Tasks */
+.nav-tasks { display: block; margin-top: 0.6rem; font-weight: 600; }
+.nav-tasks[aria-current='page'] { color: var(--accent); }
+.task-banner {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--state);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+.state-attention { --state: #c2410c; }
+.state-waiting { --state: var(--accent); }
+.state-done { --state: #15803d; }
+@media (prefers-color-scheme: dark) {
+  .state-attention { --state: #fb923c; }
+  .state-done { --state: #4ade80; }
+}
+.task-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem; }
+.task-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
+.task-state { font-weight: 600; color: var(--state); }
+.task-reason {
+  font-size: 0.75rem;
+  border: 1px solid var(--state);
+  color: var(--state);
+  border-radius: 999px;
+  padding: 0 0.45rem;
+}
+.task-fields { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin: 0; }
+.task-fields dt { color: var(--muted); font-size: 0.85rem; }
+.task-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.task-fields .missing { color: var(--muted); }
+.relative { margin-left: 0.5rem; color: var(--state); font-size: 0.85rem; }
+.task-section { margin-bottom: 1.5rem; }
+.task-section h2 { font-size: 1rem; margin: 0.5rem 0; }
+.task-section .count { color: var(--muted); font-weight: 400; margin-left: 0.25rem; }
+.task-list { list-style: none; margin: 0; padding: 0; }
+.task-item {
+  border-left: 3px solid var(--state);
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 0.4rem 0.6rem;
+  margin-bottom: 0.4rem;
+}
+.task-line { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
+.task-title { font-weight: 600; }
+.task-deadline { font-size: 0.8rem; color: var(--muted); }
+.state-attention .task-deadline { color: var(--state); }
+.task-next { font-size: 0.9rem; }
+.task-reasons { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
+
 /* Backlinks */
 .backlinks { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
 .backlinks h2 { font-size: 0.9rem; color: var(--muted); margin: 0 0 0.5rem; }

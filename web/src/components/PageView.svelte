@@ -2,6 +2,10 @@
   import { api, type PageView } from '../lib/api'
   import Backlinks from './Backlinks.svelte'
   import Outline from './Outline.svelte'
+  import TaskBanner from './TaskBanner.svelte'
+
+  // Shown in the task banner instead of as page properties.
+  const TASK_KEYS = ['type', 'next', 'deadline']
 
   let { title }: { title: string } = $props()
 
@@ -42,12 +46,15 @@
     {#if page.aliases.length}
       <p class="aliases">Also known as {page.aliases.join(', ')}</p>
     {/if}
+    {#if page.task}
+      <TaskBanner task={page.task} />
+    {/if}
     {#if page.path === null}
       <p class="empty">This page doesn't exist yet.</p>
     {:else if raw}
       <pre class="raw">{page.content}</pre>
     {:else}
-      <Outline content={page.content} />
+      <Outline content={page.content} hideProps={page.task ? TASK_KEYS : []} />
     {/if}
     {#if page.backlinks.length}
       <Backlinks groups={page.backlinks} />

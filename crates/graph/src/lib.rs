@@ -7,6 +7,7 @@ pub mod config;
 pub mod index;
 mod names;
 pub mod parse;
+pub mod task;
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +19,7 @@ pub use config::Config;
 pub use index::{BacklinkBlock, BacklinkGroup, Index};
 pub use names::{journal_date_from_file_stem, page_title_from_file_stem};
 pub use parse::Property;
+pub use task::{TaskInfo, TaskList};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -67,10 +69,15 @@ pub struct PageView {
     pub path: Option<String>,
     pub journal_date: Option<String>,
     pub aliases: Vec<String>,
+    /// Set for task pages (`type:: task`).
+    pub task: Option<TaskInfo>,
     /// Raw file content, exactly as on disk.
     pub content: String,
     pub backlinks: Vec<BacklinkGroup>,
 }
+
+/// Done tasks are moved here; it's not indexed.
+pub const DONE_DIR: &str = "done";
 
 /// An opened graph directory.
 #[derive(Debug)]
@@ -156,37 +163,83 @@ impl Graph {
         Ok(Index::build(pages))
     }
 
-    /// The page view for `name`: content is read fresh from disk, backlinks
-    /// come from `index`. Unknown names give an empty, file-less page.
-    pub fn view(&self, index: &Index, name: &str) -> Result<PageView> {
+    /// The page view for `name` as of `today`: content is read fresh from
+    /// disk, backlinks come from `index`. Names not in the index are looked
+    /// up in `done/`; unknown names give an empty, file-less page.
+    pub fn view(&self, index: &Index, name: &str, today: NaiveDate) -> Result<PageView> {
         let backlinks = index.backlinks(name);
-        let Some(page) = index.resolve(name) else {
+        if let Some(page) = index.resolve(name) {
+            let s = &page.summary;
             return Ok(PageView {
-                title: name.trim().to_owned(),
-                kind: PageKind::Page,
-                path: None,
-                journal_date: None,
-                aliases: Vec::new(),
-                content: String::new(),
+                title: s.title.clone(),
+                kind: s.kind,
+                path: Some(s.path.clone()),
+                journal_date: s.journal_date.clone(),
+                aliases: page.aliases.clone(),
+                task: page.task.as_ref().map(|t| t.info(today, false)),
+                content: self.read(&s.path)?,
                 backlinks,
             });
-        };
-        let s = &page.summary;
+        }
+        if let Some((title, path)) = self.find_done(name)? {
+            let content = self.read(&path)?;
+            let props = parse::parse_page(&content).page_properties;
+            return Ok(PageView {
+                title,
+                kind: PageKind::Page,
+                path: Some(path),
+                journal_date: None,
+                aliases: props
+                    .iter()
+                    .filter(|p| p.0.eq_ignore_ascii_case("alias"))
+                    .flat_map(parse::property_refs)
+                    .collect(),
+                task: task::Task::from_properties(&props).map(|t| t.info(today, true)),
+                content,
+                backlinks,
+            });
+        }
         Ok(PageView {
-            title: s.title.clone(),
-            kind: s.kind,
-            path: Some(s.path.clone()),
-            journal_date: s.journal_date.clone(),
-            aliases: page.aliases.clone(),
-            content: self.read(&s.path)?,
+            title: name.trim().to_owned(),
+            kind: PageKind::Page,
+            path: None,
+            journal_date: None,
+            aliases: Vec::new(),
+            task: None,
+            content: String::new(),
             backlinks,
         })
+    }
+
+    /// Finds a page in `done/` by title (case-insensitive): (title, path).
+    fn find_done(&self, name: &str) -> Result<Option<(String, String)>> {
+        let dir = self.root.join(DONE_DIR);
+        if !dir.is_dir() {
+            return Ok(None);
+        }
+        let wanted = index::normalize(name);
+        for entry in walkdir::WalkDir::new(&dir).min_depth(1).max_depth(1) {
+            let entry = entry?;
+            let file_name = entry.file_name().to_string_lossy();
+            let Some(stem) = file_name.strip_suffix(".md") else {
+                continue;
+            };
+            let title = page_title_from_file_stem(stem);
+            if entry.file_type().is_file() && index::normalize(&title) == wanted {
+                return Ok(Some((title, format!("{DONE_DIR}/{file_name}"))));
+            }
+        }
+        Ok(None)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn today() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, 24).unwrap()
+    }
 
     fn fixture_graph() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/graph")
@@ -236,17 +289,68 @@ mod tests {
         let graph = Graph::open(fixture_graph()).unwrap();
         let index = graph.build_index().unwrap();
 
-        let alpha = graph.view(&index, "alpha").unwrap();
+        let alpha = graph.view(&index, "alpha", today()).unwrap();
         assert_eq!(alpha.title, "Project Alpha");
         assert_eq!(alpha.aliases, ["Alpha"]);
         assert!(alpha.content.starts_with("alias:: Alpha"));
         assert!(!alpha.backlinks.is_empty());
 
-        let missing = graph.view(&index, " Deep Work ").unwrap();
+        let missing = graph.view(&index, " Deep Work ", today()).unwrap();
         assert_eq!(missing.title, "Deep Work");
         assert_eq!(missing.path, None);
         assert_eq!(missing.content, "");
         assert_eq!(missing.backlinks[0].title, "2026/12/24");
+    }
+
+    #[test]
+    fn task_pages_and_done_tasks() {
+        let graph = Graph::open(fixture_graph()).unwrap();
+        let index = graph.build_index().unwrap();
+
+        let open = graph.view(&index, "Plan trip", today()).unwrap();
+        let task = open.task.unwrap();
+        assert_eq!(task.state, task::TaskState::Waiting);
+        assert_eq!(task.days_left, Some(17));
+
+        // Done tasks aren't indexed but still open from links.
+        assert!(index.resolve("Buy gifts").is_none());
+        let done = graph.view(&index, "buy GIFTS", today()).unwrap();
+        assert_eq!(done.title, "Buy gifts");
+        assert_eq!(done.path.as_deref(), Some("done/Buy gifts.md"));
+        assert_eq!(done.aliases, ["Presents"]);
+        assert_eq!(done.task.unwrap().state, task::TaskState::Done);
+        assert_eq!(done.backlinks[0].title, "2026/12/20");
+
+        // Plain pages are not tasks; done/ only holds .md files we look at.
+        assert!(graph.view(&index, "Q&A", today()).unwrap().task.is_none());
+        assert!(graph.view(&index, "notes", today()).unwrap().path.is_none());
+
+        let tasks = index.tasks(today());
+        assert!(tasks.attention.iter().all(|t| t.title != "Buy gifts"));
+    }
+
+    #[test]
+    fn done_dir_errors_and_non_task_done_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("done")).unwrap();
+        std::fs::create_dir(dir.path().join("done/Sub.md")).unwrap();
+        std::fs::write(dir.path().join("done/Old Page.md"), "- just a page").unwrap();
+        let graph = Graph::open(dir.path()).unwrap();
+        let index = graph.build_index().unwrap();
+        let view = graph.view(&index, "old page", today()).unwrap();
+        assert_eq!(view.path.as_deref(), Some("done/Old Page.md"));
+        assert!(view.task.is_none());
+        assert!(graph.view(&index, "Sub", today()).unwrap().path.is_none());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let done = dir.path().join("done");
+            std::fs::set_permissions(&done, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let result = graph.view(&index, "anything", today());
+            std::fs::set_permissions(&done, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(matches!(result, Err(Error::Walk(_))));
+        }
     }
 
     #[test]
@@ -257,7 +361,7 @@ mod tests {
         let graph = Graph::open(dir.path()).unwrap();
         let index = graph.build_index().unwrap();
         std::fs::remove_file(dir.path().join("pages/Gone.md")).unwrap();
-        let err = graph.view(&index, "Gone").unwrap_err();
+        let err = graph.view(&index, "Gone", today()).unwrap_err();
         assert!(err.to_string().starts_with("failed to read pages/Gone.md"));
     }
 

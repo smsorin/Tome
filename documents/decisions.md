@@ -73,3 +73,9 @@ Print a hint and never initialise a repo automatically.
 
 ## D-024 — Testing policy: >95% coverage, visual regression tests (2026-12-24, accepted)
 Coverage is measured for Rust (cargo-llvm-cov) and the frontend (Vitest + v8) and must stay above 95% line coverage. The UI has Playwright screenshot-based visual regression tests (desktop + mobile) against the fixture graph. The user reviews UI changes through screenshots rather than code. Details for agents are in `CLAUDE.md`.
+
+## D-025 — Task pages (2026-12-24, accepted)
+- A task is marked by page properties: `type:: task`, `next::`, `deadline:: YYYY-MM-DD`.
+- Waiting = a next step plus a deadline that hasn't passed (today counts). Everything else needs attention, including a next step without a deadline.
+- Done = the file is moved to `done/`, which isn't indexed, but links still open done tasks.
+- Read-only in this first version. The server has a hidden `--today` flag so tests can pin the date.

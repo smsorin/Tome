@@ -10,6 +10,7 @@ const view = (over: Partial<View> = {}): View => ({
   path: 'pages/Project Alpha.md',
   journal_date: null,
   aliases: ['Alpha'],
+  task: null,
   content:
     'alias:: Alpha\ntags:: project, [[Big Ideas]]\n\n- DONE ship #v1\n\t- child with **bold** and [[Other]]\n\t  owner:: [[Bob]]\n- TODO next\n- CANCELED dropped\n',
   backlinks: [
@@ -115,6 +116,61 @@ describe('PageView', () => {
     unmount()
     render(PageView, { title: 'B' })
     expect(await screen.findByRole('heading', { name: '1 Linked reference' })).toBeInTheDocument()
+  })
+
+  it('shows a task banner and hides task properties from the property box', async () => {
+    mockFetch({
+      '/api/pages/T': view({
+        title: 'T',
+        aliases: [],
+        content: 'type:: task\nnext:: call [[Bob]]\ndeadline:: 2026-12-31\ncolor:: red\n\n- notes\n',
+        task: { state: 'waiting', next: 'call [[Bob]]', deadline: '2026-12-31', days_left: 7, reasons: [] },
+        backlinks: [],
+      }),
+    })
+    const { container } = render(PageView, { title: 'T' })
+    const banner = await screen.findByRole('region', { name: 'Task' })
+    expect(banner).toHaveClass('state-waiting')
+    expect(banner).toHaveTextContent('TASK')
+    expect(banner).toHaveTextContent('Waiting')
+    expect(banner).toHaveTextContent('in 7 days')
+    expect(screen.getByRole('link', { name: 'Bob' })).toBeInTheDocument()
+    const props = container.querySelector('.page-props')!
+    expect(props).toHaveTextContent('color')
+    expect(props).not.toHaveTextContent('deadline')
+  })
+
+  it('shows missing task fields and reasons; done tasks keep their properties box clean', async () => {
+    mockFetch({
+      '/api/pages/T': view({
+        title: 'T',
+        aliases: [],
+        content: 'type:: task\ndeadline:: soon\n\n- x\n',
+        task: { state: 'attention', next: null, deadline: 'soon', days_left: null, reasons: ['no_next_step', 'invalid_deadline'] },
+        backlinks: [],
+      }),
+      '/api/pages/D': view({
+        title: 'D',
+        aliases: [],
+        content: 'type:: task\n\n- x\n',
+        task: { state: 'done', next: null, deadline: null, days_left: null, reasons: [] },
+        backlinks: [],
+      }),
+    })
+    const { container, unmount } = render(PageView, { title: 'T' })
+    const banner = await screen.findByRole('region', { name: 'Task' })
+    expect(banner).toHaveTextContent('Needs attention')
+    expect(banner).toHaveTextContent('No next step')
+    expect(banner).toHaveTextContent('Deadline is not a date')
+    expect(banner).toHaveTextContent('soon')
+    expect(container.querySelector('.relative')).toBeNull()
+    unmount()
+
+    const done = render(PageView, { title: 'D' })
+    const doneBanner = await screen.findByRole('region', { name: 'Task' })
+    expect(doneBanner).toHaveClass('state-done')
+    expect(doneBanner.querySelectorAll('.missing')).toHaveLength(2)
+    expect(done.container.querySelector('.page-props')).toBeNull()
   })
 
   it('shows loading, then errors', async () => {
