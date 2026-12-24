@@ -14,7 +14,11 @@ version: string, title: string, kind: PageKind,
 /**
  * `None` if the page has no file yet (it's only referenced).
  */
-path: string | null, journal_date: string | null, aliases: Array<string>, 
+path: string | null, journal_date: string | null, 
+/**
+ * The journal's day color, see [`day_color`].
+ */
+color: string | null, aliases: Array<string>, 
 /**
  * Set for task pages (`type:: task`).
  */

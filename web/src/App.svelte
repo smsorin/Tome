@@ -1,22 +1,28 @@
 <script lang="ts">
+  import { api } from './lib/api'
+  import { localToday } from './lib/calendar'
   import { loadPages, pageList } from './lib/pages.svelte'
   import { interceptLinkClick, location, pageHref, parseRoute } from './lib/router.svelte'
+  import Calendar from './components/Calendar.svelte'
   import PageView from './components/PageView.svelte'
   import TasksPage from './components/TasksPage.svelte'
 
   let menuOpen = $state(false)
+  // The server's date (D-009); the browser's until it arrives.
+  let today = $state(localToday())
 
   void loadPages()
+  api.todayDate().then(
+    (t) => (today = t.date),
+    () => {},
+  )
 
   const pages = $derived(pageList.pages)
   const error = $derived(pageList.error)
   const route = $derived(parseRoute(location.path))
-  const journals = $derived(
-    pages
-      .filter((p) => p.kind === 'journal')
-      .sort((a, b) => (b.journal_date ?? '').localeCompare(a.journal_date ?? '')),
-  )
-  const others = $derived(pages.filter((p) => p.kind === 'page'))
+  // Journals are in the calendar; ones without a date (odd file names) are listed with the pages.
+  const journals = $derived(pages.filter((p) => p.journal_date !== null))
+  const others = $derived(pages.filter((p) => p.journal_date === null))
 
   function onclick(event: MouseEvent) {
     if (interceptLinkClick(event)) menuOpen = false
@@ -34,9 +40,7 @@
     <a class="today" href="/today" aria-current={route.name === 'today' ? 'page' : undefined}>Today</a>
     <a class="nav-tasks" href="/tasks" aria-current={route.name === 'tasks' ? 'page' : undefined}>Tasks</a>
     <h2>Journals</h2>
-    <ul>
-      {#each journals as j (j.id)}<li><a href={pageHref(j.title)}>{j.title}</a></li>{/each}
-    </ul>
+    <Calendar {journals} {today} />
     <h2>Pages</h2>
     <ul>
       {#each others as p (p.id)}<li><a href={pageHref(p.title)}>{p.title}</a></li>{/each}

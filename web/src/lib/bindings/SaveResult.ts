@@ -27,4 +27,8 @@ conflict: boolean,
 /**
  * The task banner for `content` (`None` if the page isn't a task).
  */
-task: TaskInfo | null, };
+task: TaskInfo | null, 
+/**
+ * The journal's day color for `content` (`None` for other pages).
+ */
+color: string | null, };

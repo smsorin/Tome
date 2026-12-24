@@ -57,6 +57,8 @@ pub struct PageSummary {
     pub path: String,
     /// ISO date (`YYYY-MM-DD`) for journals.
     pub journal_date: Option<String>,
+    /// The journal's day color (`color::` page property), see [`day_color`].
+    pub color: Option<String>,
 }
 
 /// A page with its raw content and linked references.
@@ -68,6 +70,8 @@ pub struct PageView {
     /// `None` if the page has no file yet (it's only referenced).
     pub path: Option<String>,
     pub journal_date: Option<String>,
+    /// The journal's day color, see [`day_color`].
+    pub color: Option<String>,
     pub aliases: Vec<String>,
     /// Set for task pages (`type:: task`).
     pub task: Option<TaskInfo>,
@@ -157,6 +161,7 @@ impl Graph {
             kind,
             path: rel_path.to_owned(),
             journal_date: date.map(|d| d.format("%Y-%m-%d").to_string()),
+            color: None,
         })
     }
 
@@ -206,6 +211,7 @@ impl Graph {
                 kind: s.kind,
                 path: Some(s.path.clone()),
                 journal_date: s.journal_date.clone(),
+                color: s.color.clone(),
                 aliases: page.aliases.clone(),
                 task: page.task.as_ref().map(|t| t.info(today, false)),
                 content: self.read(&s.path)?,
@@ -220,6 +226,7 @@ impl Graph {
                 kind: PageKind::Page,
                 path: Some(path),
                 journal_date: None,
+                color: None,
                 aliases: props
                     .iter()
                     .filter(|p| p.0.eq_ignore_ascii_case("alias"))
@@ -240,6 +247,7 @@ impl Graph {
             },
             path: None,
             journal_date: date.map(|d| d.format("%Y-%m-%d").to_string()),
+            color: None,
             aliases: Vec::new(),
             task: None,
             content: String::new(),
@@ -277,6 +285,32 @@ pub fn task_info(path: &str, content: &str, today: NaiveDate) -> Option<TaskInfo
         .strip_prefix(DONE_DIR)
         .is_some_and(|rest| rest.starts_with('/'));
     task::Task::from_properties(&props).map(|t| t.info(today, done))
+}
+
+/// A journal's day color: its `color::` page property, when that is a CSS
+/// hex color (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) or a color name
+/// (letters only, e.g. `teal`). Lowercased. Other values are ignored.
+pub fn day_color(props: &[Property]) -> Option<String> {
+    let value = props
+        .iter()
+        .find(|p| p.0.eq_ignore_ascii_case("color"))?
+        .1
+        .trim()
+        .to_ascii_lowercase();
+    let valid = match value.strip_prefix('#') {
+        Some(hex) => {
+            [3, 4, 6, 8].contains(&hex.len()) && hex.chars().all(|c| c.is_ascii_hexdigit())
+        }
+        None => (1..=30).contains(&value.len()) && value.chars().all(|c| c.is_ascii_lowercase()),
+    };
+    valid.then_some(value)
+}
+
+/// The day color of the file at `path` holding `content`: only journals
+/// (`journals/`) have one.
+pub fn journal_color(path: &str, content: &str) -> Option<String> {
+    path.strip_prefix("journals/")?;
+    day_color(&parse::parse_page(content).page_properties)
 }
 
 #[cfg(test)]
@@ -431,6 +465,60 @@ mod tests {
             task::TaskState::Attention
         );
         assert!(task_info("pages/T.md", "- not a task\n", today()).is_none());
+    }
+
+    #[test]
+    fn journals_have_a_day_color() {
+        let prop = |v: &str| vec![Property("Color".into(), v.into())];
+        for ok in [
+            "#abc",
+            "#ABCD",
+            " #a1b2c3 ",
+            "#a1b2c3d4",
+            "teal",
+            "RebeccaPurple",
+        ] {
+            assert!(day_color(&prop(ok)).is_some(), "{ok}");
+        }
+        assert_eq!(day_color(&prop(" #A1B2C3 ")).as_deref(), Some("#a1b2c3"));
+        for bad in [
+            "",
+            "#",
+            "#ab",
+            "#abcde",
+            "#ggg",
+            "red;x",
+            "url(x)",
+            "light blue",
+            "rgb(1,2,3)",
+            "abcdefghijklmnopqrstuvwxyzabcde",
+        ] {
+            assert_eq!(day_color(&prop(bad)), None, "{bad}");
+        }
+        assert_eq!(day_color(&[Property("colour".into(), "red".into())]), None);
+
+        let graph = Graph::open(fixture_graph()).unwrap();
+        let index = graph.build_index().unwrap();
+        let day = index.resolve("2026/12/11").unwrap();
+        assert_eq!(day.summary.color.as_deref(), Some("#d97706"));
+        let view = graph.view(&index, "2026/12/11", today()).unwrap();
+        assert_eq!(view.color.as_deref(), Some("#d97706"));
+        assert_eq!(
+            graph.view(&index, "2026/12/24", today()).unwrap().color,
+            None
+        );
+
+        // Only journals: a page with color:: has none.
+        let page = Index::build([(
+            graph.summarize("pages/P.md").unwrap(),
+            "color:: red\n".to_owned(),
+        )]);
+        assert_eq!(page.resolve("P").unwrap().summary.color, None);
+        assert_eq!(journal_color("pages/P.md", "color:: red\n"), None);
+        assert_eq!(
+            journal_color("journals/2026_12_01.md", "color:: Red\n\n- x\n").as_deref(),
+            Some("red")
+        );
     }
 
     #[test]

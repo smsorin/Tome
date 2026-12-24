@@ -17,3 +17,17 @@ test('mobile menu opens and navigates', async ({ page, isMobile }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Project Alpha' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Books/Fiction' }).first()).not.toBeInViewport()
 })
+
+test('the calendar moves between months and opens journals', async ({ page, isMobile }) => {
+  await page.goto('/')
+  if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
+  const calendar = page.getByRole('region', { name: 'Journals' })
+  await expect(calendar).toContainText('December 2026')
+  await calendar.getByRole('button', { name: 'Previous month' }).click()
+  await expect(calendar).toContainText('November 2026')
+  await expect(calendar.getByRole('link')).toHaveCount(0)
+  await expect(calendar).toHaveScreenshot('calendar-november.png')
+  await calendar.getByRole('button', { name: 'Next month' }).click()
+  await calendar.getByRole('link', { name: '2026/12/11' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '2026/12/11' })).toBeVisible()
+})

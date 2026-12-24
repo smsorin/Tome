@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageData as View, SaveResult } from '../lib/api'
 import type { TaskInfo } from '../lib/bindings/TaskInfo'
+import { pageList } from '../lib/pages.svelte'
 import { mockFetch } from '../test/fetch'
 import PageView from './PageView.svelte'
 
@@ -12,6 +13,7 @@ const view = (over: Partial<View> = {}): View => ({
   kind: 'page',
   path: 'pages/Project Alpha.md',
   journal_date: null,
+  color: null,
   aliases: ['Alpha'],
   task: null,
   content:
@@ -51,7 +53,7 @@ const press = (ed: EditorView, key: string, shiftKey = false) => fireEvent.keyDo
 
 /** A PUT handler that saves whatever was sent. */
 const accept = (path = 'pages/Project Alpha.md') => (body: unknown) =>
-  ({ version: 'v2', content: (body as { content: string }).content, path, merged: false, conflict: false, task: null }) satisfies SaveResult
+  ({ version: 'v2', content: (body as { content: string }).content, path, merged: false, conflict: false, task: null, color: null }) satisfies SaveResult
 
 /** The content of the n-th PUT. */
 function sent(fetch: ReturnType<typeof mockFetch>, n = 0): { content: string; base_version: string } {
@@ -173,6 +175,30 @@ describe('PageView', () => {
     const props = container.querySelector('.page-props')!
     expect(props).toHaveTextContent('color')
     expect(props).not.toHaveTextContent('deadline')
+  })
+
+  it("shows a journal's day color in its header, and follows edits of it", async () => {
+    const day = view({ title: '2026/12/11', kind: 'journal', path: 'journals/2026_12_11.md', aliases: [], backlinks: [] })
+    pageList.pages = [
+      { id: '2026/12/11', title: '2026/12/11', kind: 'journal', path: 'journals/2026_12_11.md', journal_date: '2026-12-11', color: '#d97706' },
+    ]
+    mockFetch({
+      '/api/pages/2026%2F12%2F11': { ...day, content: 'color:: #d97706\n\n- party\n', color: '#d97706' },
+      'PUT /api/pages/2026%2F12%2F11': (body: unknown) => ({ ...accept('journals/2026_12_11.md')(body), color: null }),
+    })
+    render(PageView, { title: '2026/12/11' })
+    const header = (await screen.findByRole('heading', { name: '2026/12/11' })).closest('header')!
+    expect(header).toHaveClass('day-colored')
+    expect(header.style.getPropertyValue('--day')).toBe('#d97706')
+
+    // Removing the color: the header and the sidebar's calendar lose it.
+    await fireEvent.click(document.querySelector('.page-props')!)
+    const ed = await editor()
+    ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: 'tags:: party' } })
+    await press(ed, 'Escape')
+    await waitFor(() => expect(header).not.toHaveClass('day-colored'))
+    expect(header.style.getPropertyValue('--day')).toBe('')
+    expect(pageList.pages[0].color).toBeNull()
   })
 
   it('edits the task from its banner and updates the banner on save', async () => {

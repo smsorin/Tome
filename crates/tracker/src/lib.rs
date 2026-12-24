@@ -68,6 +68,8 @@ pub struct SaveResult {
     pub conflict: bool,
     /// The task banner for `content` (`None` if the page isn't a task).
     pub task: Option<graph::TaskInfo>,
+    /// The journal's day color for `content` (`None` for other pages).
+    pub color: Option<String>,
 }
 
 impl AppState {
@@ -147,6 +149,7 @@ impl AppState {
                 merged,
                 conflict,
                 task: None,
+                color: None,
             });
         }
         if current.as_deref() != Some(content.as_str()) {
@@ -164,6 +167,7 @@ impl AppState {
         Ok(SaveResult {
             version,
             task: graph::task_info(&path, &content, self.today()),
+            color: graph::journal_color(&path, &content),
             content,
             path: Some(path),
             merged,
@@ -209,6 +213,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/pages", get(list_pages))
         .route("/pages/{*name}", get(view_page).put(save_page))
         .route("/journals/today", get(today_journal))
+        .route("/today", get(today_date))
         .route("/tasks", get(list_tasks))
         .fallback(|| async { StatusCode::NOT_FOUND });
 
@@ -245,6 +250,20 @@ async fn save_page(
 async fn today_journal(State(state): State<Arc<AppState>>) -> Result<Json<PageData>, ApiError> {
     let title = state.graph.config().journal_title(state.today());
     Ok(Json(state.page_data(&title)?))
+}
+
+/// Today's date (server date, D-009), for the calendar.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct Today {
+    /// ISO date (`YYYY-MM-DD`).
+    pub date: String,
+}
+
+async fn today_date(State(state): State<Arc<AppState>>) -> Json<Today> {
+    Json(Today {
+        date: state.today().format("%Y-%m-%d").to_string(),
+    })
 }
 
 async fn list_tasks(State(state): State<Arc<AppState>>) -> Json<graph::TaskList> {
