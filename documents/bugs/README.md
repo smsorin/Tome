@@ -1,0 +1,9 @@
+# Bugs
+
+One file per bug: symptoms, how to reproduce, root cause, fix and status.
+Name files `NNN-short-slug.md`. Keep a bug's file after it's fixed, so a
+regression can be recognized and traced.
+
+| Bug | Status |
+|---|---|
+| [001-jj-snapshot-sees-temp-file.md](001-jj-snapshot-sees-temp-file.md) | Fixed (2026-12-24) |
