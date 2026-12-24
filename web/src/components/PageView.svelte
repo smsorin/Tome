@@ -1,37 +1,228 @@
 <script lang="ts">
-  import { api, type PageView } from '../lib/api'
+  // One page: rendered outline with inline block editing (E1, E3), or the
+  // whole file in a raw editor (E2). Edits autosave (E5).
+  import { onDestroy } from 'svelte'
+  import { api, type PageData, type SaveResult } from '../lib/api'
+  import {
+    appendBlock,
+    hasConflict,
+    indentBlock,
+    mergeUp,
+    outdentBlock,
+    segments,
+    segmentText,
+    setSegmentText,
+    splitBlock,
+    type Edit,
+  } from '../lib/edit'
+  import { loadPages, pageList } from '../lib/pages.svelte'
+  import { Saver } from '../lib/saver.svelte'
   import Backlinks from './Backlinks.svelte'
+  import Editor, { type EditorKey } from './Editor.svelte'
   import Outline from './Outline.svelte'
   import TaskBanner from './TaskBanner.svelte'
 
   // Shown in the task banner instead of as page properties.
   const TASK_KEYS = ['type', 'next', 'deadline']
 
-  let { title }: { title: string } = $props()
+  /** `today`: open today's journal (server date) with the cursor in a new block at the end (J1). */
+  let { title = '', today = false }: { title?: string; today?: boolean } = $props()
 
-  let page = $state<PageView | null>(null)
+  let page = $state<PageData | null>(null)
   let error = $state<string | null>(null)
+  let content = $state('')
   let raw = $state(false)
+  let saver = $state<Saver | null>(null)
+  /** The segment being edited; `key` changes whenever the editor must be re-created. */
+  let editing = $state<{ index: number; cursor: number; key: number } | null>(null)
+  let rawKey = $state(0)
+  /** Content before an empty block was added for typing into; restored if nothing was typed. */
+  let beforeAppend: string | null = null
+  /** The editor's text, when it has changes not yet in `content`. */
+  let draft: string | null = null
+  let keys = 0
 
-  const rawKey = (t: string) => `tracker:raw:${t.toLowerCase()}`
+  const segs = $derived(segments(content))
+  const conflict = $derived(hasConflict(content))
+  const rawView = $derived(raw || conflict)
+  const titles = () => pageList.pages.map((p) => p.title)
+  const rawStorageKey = (t: string) => `tracker:raw:${t.toLowerCase()}`
 
   // App re-creates this component per title ({#key}), so one load suffices.
   $effect(() => {
-    raw = localStorage.getItem(rawKey(title)) === '1'
-    api.page(title).then(
+    ;(today ? api.today() : api.page(title)).then(
       (p) => {
         page = p
+        content = p.content
         document.title = `${p.title} · Tracker`
+        raw = localStorage.getItem(rawStorageKey(p.title)) === '1'
+        saver = new Saver({ title: p.title, version: p.version, content: currentContent, saved })
+        if (today && !hasConflict(p.content)) {
+          raw = false
+          startAppend()
+        }
       },
       (e: unknown) => (error = String(e)),
     )
   })
 
-  function toggleRaw() {
-    raw = !raw
-    localStorage.setItem(rawKey(title), raw ? '1' : '0')
+  const flushOnHide = () => {
+    commit()
+    void saver?.flush(true)
   }
+  window.addEventListener('pagehide', flushOnHide)
+  onDestroy(() => {
+    window.removeEventListener('pagehide', flushOnHide)
+    flushOnHide()
+  })
+
+  /** Puts the editor's pending text into `content`. */
+  function commit() {
+    if (!editing || draft === null) return
+    const text = draft
+    draft = null
+    content = setSegmentText(content, editing.index, text)
+    // Typing can change the outline (e.g. a line starting with "- " is a new
+    // block): then re-create the editor over what its block now holds.
+    if (segs.length === 0) {
+      editing = null
+      return
+    }
+    const index = Math.min(editing.index, segs.length - 1)
+    const now = segmentText(content, index)
+    if (index !== editing.index || now !== text) editing = { index, cursor: now.length, key: ++keys }
+  }
+
+  function currentContent() {
+    commit()
+    return content
+  }
+
+  function saved(result: SaveResult, sent: string, adopt: boolean) {
+    if (page && page.path === null && result.path !== null) {
+      page.path = result.path
+      void loadPages()
+    }
+    if (!adopt || result.content === sent) return
+    // Merged with changes made elsewhere: show the merged file.
+    content = result.content
+    if (rawView) rawKey++
+    else if (editing) editing = editing.index < segs.length ? { ...editing, key: ++keys } : null
+  }
+
+  function startEdit(index: number, cursor?: number) {
+    commit()
+    editing = { index, cursor: cursor ?? segmentText(content, index).length, key: ++keys }
+  }
+
+  function apply(edit: Edit) {
+    draft = null
+    beforeAppend = null
+    content = edit.content
+    editing = { index: edit.focus, cursor: edit.cursor, key: ++keys }
+    saver?.change()
+  }
+
+  /** Edits a new empty block at the end of the page, without saving it yet. */
+  function startAppend() {
+    const edit = appendBlock(content)
+    if (edit.content !== content) beforeAppend = content
+    content = edit.content
+    editing = { index: edit.focus, cursor: 0, key: ++keys }
+  }
+
+  function onchange(text: string) {
+    draft = text
+    beforeAppend = null
+    saver?.change()
+  }
+
+  function onkey(key: EditorKey, text: string, cursor: number): boolean {
+    const i = editing!.index
+    const block = segs[i].kind === 'block'
+    switch (key) {
+      case 'enter':
+        apply(splitBlock(content, i, text, cursor))
+        return true
+      case 'indent':
+      case 'outdent': {
+        const edit = (key === 'indent' ? indentBlock : outdentBlock)(content, i, text, cursor)
+        if (edit) apply(edit)
+        return true
+      }
+      case 'mergeUp': {
+        const edit = block ? mergeUp(content, i, text) : null
+        if (edit) apply(edit)
+        return edit !== null
+      }
+      case 'up':
+      case 'down': {
+        const next = key === 'up' ? i - 1 : i + 1
+        if (next < 0 || next >= segs.length) return false
+        startEdit(next, key === 'up' ? undefined : 0)
+        return true
+      }
+      case 'escape':
+        stopEdit()
+        return true
+    }
+  }
+
+  function stopEdit() {
+    commit()
+    editing = null
+    if (beforeAppend !== null) content = beforeAppend
+    beforeAppend = null
+    void saver?.flush()
+  }
+
+  /** Blur handler for the editor with `key`: only the current editor's blur ends editing. */
+  const blurFor = (key: number) => () => {
+    if (editing?.key === key) stopEdit()
+  }
+
+  function onRawChange(text: string) {
+    content = text
+    saver?.change()
+  }
+
+  function toggleRaw() {
+    stopEdit()
+    raw = !raw
+    localStorage.setItem(rawStorageKey(page!.title), raw ? '1' : '0')
+  }
+
+  const statusText = $derived.by(() => {
+    switch (saver?.status) {
+      case 'dirty':
+        return 'Unsaved'
+      case 'saving':
+        return 'Saving…'
+      case 'saved':
+        if (saver.conflict) return 'Saved with a conflict'
+        return saver.merged ? 'Saved (merged with changes made elsewhere)' : 'Saved'
+      case 'error':
+        return `Not saved: ${saver.error}`
+      default:
+        return null
+    }
+  })
 </script>
+
+{#snippet blockEditor()}
+  {#key editing!.key}
+    <Editor
+      text={segmentText(content, editing!.index)}
+      cursor={editing!.cursor}
+      outline={segs[editing!.index].kind === 'block'}
+      label="Edit block"
+      {titles}
+      {onchange}
+      {onkey}
+      onblur={blurFor(editing!.key)}
+    />
+  {/key}
+{/snippet}
 
 {#if error}
   <p class="error">{error}</p>
@@ -39,9 +230,14 @@
   <article class="page">
     <header class="page-header">
       <h1>{page.title}</h1>
-      <button class="view-toggle" onclick={toggleRaw} aria-pressed={raw}>
-        {raw ? 'Rendered' : 'Raw'}
-      </button>
+      {#if statusText}
+        <span class={['save-status', saver!.status]} role="status">{statusText}</span>
+      {/if}
+      {#if !conflict}
+        <button class="view-toggle" onclick={toggleRaw} aria-pressed={raw}>
+          {raw ? 'Rendered' : 'Raw'}
+        </button>
+      {/if}
     </header>
     {#if page.aliases.length}
       <p class="aliases">Also known as {page.aliases.join(', ')}</p>
@@ -49,12 +245,38 @@
     {#if page.task}
       <TaskBanner task={page.task} />
     {/if}
-    {#if page.path === null}
-      <p class="empty">This page doesn't exist yet.</p>
-    {:else if raw}
-      <pre class="raw">{page.content}</pre>
+    {#if conflict}
+      <section class="conflict-banner" aria-label="Conflict">
+        <strong>Conflict.</strong> This page was changed in two places at once. Both versions are kept between
+        <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> and <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code> markers: edit the text
+        to keep what you want and remove the markers.
+      </section>
+    {/if}
+    {#if rawView}
+      {#key rawKey}
+        <div class="raw">
+          <Editor text={content} cursor={0} label="Edit page" {titles} onchange={onRawChange} />
+        </div>
+      {/key}
+    {:else if segs.length === 0 && !editing}
+      <button class="empty" onclick={startAppend}>
+        {page.path === null ? "This page doesn't exist yet. Click to start writing." : 'Empty page. Click to start writing.'}
+      </button>
     {:else}
-      <Outline content={page.content} hideProps={page.task ? TASK_KEYS : []} />
+      <Outline
+        {content}
+        hideProps={page.task ? TASK_KEYS : []}
+        editing={editing?.index ?? null}
+        editor={blockEditor}
+        onedit={(i) => startEdit(i)}
+      />
+    {/if}
+    {#if editing && !rawView}
+      <div class="edit-toolbar" role="toolbar" aria-label="Block">
+        <button onmousedown={(e) => e.preventDefault()} onclick={() => onkey('outdent', draft ?? segmentText(content, editing!.index), editing!.cursor)}>Outdent</button>
+        <button onmousedown={(e) => e.preventDefault()} onclick={() => onkey('indent', draft ?? segmentText(content, editing!.index), editing!.cursor)}>Indent</button>
+        <button onmousedown={(e) => e.preventDefault()} onclick={stopEdit}>Done</button>
+      </div>
     {/if}
     {#if page.backlinks.length}
       <Backlinks groups={page.backlinks} />

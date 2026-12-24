@@ -150,11 +150,11 @@ export function parsePage(content: string): ParsedPage {
   }
 }
 
-export type BlockNode = { block: Block; children: BlockNode[] }
+export type BlockNode = { block: Block; index: number; children: BlockNode[] }
 
 /** Turns the flat block list into a tree. */
 export function blockTree(blocks: Block[]): BlockNode[] {
-  const nodes = blocks.map((block) => ({ block, children: [] as BlockNode[] }))
+  const nodes = blocks.map((block, index) => ({ block, index, children: [] as BlockNode[] }))
   const roots: BlockNode[] = []
   for (const node of nodes) {
     const parent = node.block.parent

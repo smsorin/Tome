@@ -1,17 +1,40 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { BlockNode } from '../lib/outline'
   import BlockContent from './BlockContent.svelte'
   import BlockItem from './BlockItem.svelte'
+  import { clickToEdit } from '../lib/click'
 
-  let { node }: { node: BlockNode } = $props()
+  let {
+    node,
+    offset = 0,
+    editing = null,
+    editor,
+    onedit,
+  }: {
+    node: BlockNode
+    offset?: number
+    editing?: number | null
+    editor?: Snippet
+    onedit?: (segment: number) => void
+  } = $props()
+
+  const segment = $derived(node.index + offset)
 </script>
 
-<li class={["block", { preamble: node.block.preamble }]}>
-  <BlockContent text={node.block.text} properties={node.block.properties} />
+<li class={["block", { preamble: node.block.preamble, editing: editing === segment }]}>
+  {#if editing === segment && editor}
+    {@render editor()}
+  {:else}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="block-body" onclick={(e) => onedit && clickToEdit(e, () => onedit(segment))}>
+      <BlockContent text={node.block.text} properties={node.block.properties} />
+    </div>
+  {/if}
   {#if node.children.length}
     <ul class="blocks">
       {#each node.children as child (child.block.line)}
-        <BlockItem node={child} />
+        <BlockItem node={child} {offset} {editing} {editor} {onedit} />
       {/each}
     </ul>
   {/if}

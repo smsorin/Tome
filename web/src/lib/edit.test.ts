@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest'
+import {
+  appendBlock,
+  hasConflict,
+  indentBlock,
+  indentUnit,
+  mergeUp,
+  outdentBlock,
+  segments,
+  segmentText,
+  setSegmentText,
+  splitBlock,
+} from './edit'
+
+const page = [
+  'alias:: A',
+  'tags:: x',
+  '',
+  '- one',
+  '\t- child **b**',
+  '\t  key:: v',
+  '\t  more text',
+  '',
+  '- two',
+  '-',
+  '',
+].join('\n')
+
+describe('segments', () => {
+  it('cuts a page into header and blocks with line ranges', () => {
+    const segs = segments(page)
+    expect(segs.map((s) => [s.kind, s.start, s.end, s.next, s.depth, s.parent])).toEqual([
+      ['props', 0, 2, 3, 0, null],
+      ['block', 3, 4, 4, 0, null],
+      ['block', 4, 7, 8, 1, 1],
+      ['block', 8, 9, 9, 0, null],
+      ['block', 9, 10, 10, 0, null],
+    ])
+    expect(segs[2].indent).toBe('\t')
+  })
+
+  it('handles preambles, empty files and first-block properties', () => {
+    expect(segments('')).toEqual([])
+    expect(segments('# Title\n\ntext\n').map((s) => [s.kind, s.start, s.end])).toEqual([['preamble', 0, 3]])
+    expect(segments('- a:: 1\n- b\n').map((s) => [s.kind, s.start, s.end, s.next])).toEqual([
+      ['props', 0, 1, 1],
+      ['block', 1, 2, 2],
+    ])
+  })
+
+  it('gives the editor text without bullet and indentation', () => {
+    expect(segmentText(page, 0)).toBe('alias:: A\ntags:: x')
+    expect(segmentText(page, 1)).toBe('one')
+    expect(segmentText(page, 2)).toBe('child **b**\nkey:: v\nmore text')
+    expect(segmentText(page, 4)).toBe('')
+    expect(segmentText('Intro\n  indented\n', 0)).toBe('Intro\n  indented')
+  })
+})
+
+describe('setSegmentText', () => {
+  it('splices only the edited block back in', () => {
+    const next = setSegmentText(page, 2, 'child edited\nkey:: v\nmore text\nnew line')
+    expect(next).toBe(page.replace('\t- child **b**', '\t- child edited').replace('more text\n', 'more text\n\t  new line\n'))
+  })
+
+  it('keeps unchanged lines byte for byte', () => {
+    // An odd continuation indent (two tabs) is kept when that line isn't edited.
+    const odd = '- a\n\t\tcontinued\n- b'
+    expect(setSegmentText(odd, 0, 'a!\ncontinued')).toBe('- a!\n\t\tcontinued\n- b')
+    expect(setSegmentText(odd, 0, 'a\ncontinued')).toBe(odd)
+  })
+
+  it('writes empty blocks as a bare bullet and keeps blank lines unindented', () => {
+    expect(setSegmentText('- a\n', 0, '')).toBe('-\n')
+    expect(setSegmentText('\t- a\n', 0, 'x\n\ny')).toBe('\t- x\n\n\t  y\n')
+  })
+
+  it('edits headers and preambles as raw lines', () => {
+    expect(setSegmentText(page, 0, 'alias:: B')).toBe(page.replace('alias:: A\ntags:: x', 'alias:: B'))
+    expect(setSegmentText('Intro\n- a\n', 0, '')).toBe('- a\n')
+  })
+
+  it('preserves CRLF line endings and a missing trailing newline', () => {
+    expect(setSegmentText('- a\r\n- b\r\n', 1, 'c')).toBe('- a\r\n- c\r\n')
+    expect(setSegmentText('- a\n- b', 1, 'c')).toBe('- a\n- c')
+  })
+})
+
+describe('splitBlock (Enter)', () => {
+  it('moves the text after the cursor into a new sibling', () => {
+    expect(splitBlock('- hello world\n- next\n', 0, 'hello world', 5)).toEqual({
+      content: '- hello\n-  world\n- next\n',
+      focus: 1,
+      cursor: 0,
+    })
+    expect(splitBlock('\t- a\n', 0, 'a', 1).content).toBe('\t- a\n\t-\n')
+  })
+
+  it('makes the new block the first child of a block with children', () => {
+    const edit = splitBlock('- p\n\t- c\n', 0, 'p', 1)
+    expect(edit.content).toBe('- p\n\t-\n\t- c\n')
+    expect(edit.focus).toBe(1)
+  })
+
+  it('drops the newline right at the split point and keeps trailing blank lines after the new block', () => {
+    expect(splitBlock('- a\n  b\n\n- c\n', 0, 'a\nb', 1).content).toBe('- a\n- b\n\n- c\n')
+  })
+})
+
+describe('indentBlock (Tab)', () => {
+  it('makes the block and its children a child of the previous sibling', () => {
+    const edit = indentBlock('- a\n- b\n  more\n\t- c\n\n- d\n', 1, 'b\nmore', 2)
+    expect(edit).toEqual({ content: '- a\n\t- b\n\t  more\n\t\t- c\n\n- d\n', focus: 1, cursor: 2 })
+  })
+
+  it("follows the previous sibling's child indentation, or the file's unit", () => {
+    expect(indentBlock('- a\n  - x\n- b\n', 2, 'b', 0)!.content).toBe('- a\n  - x\n  - b\n')
+    expect(indentBlock('- a\n- b\n', 1, 'b', 0)!.content).toBe('- a\n\t- b\n')
+    expect(indentBlock('- a\n  - x\n  - b\n', 2, 'b', 0)!.content).toBe('- a\n  - x\n    - b\n')
+  })
+
+  it('needs a previous sibling', () => {
+    expect(indentBlock('- a\n', 0, 'a', 0)).toBeNull()
+    expect(indentBlock('- a\n\t- b\n', 1, 'b', 0)).toBeNull()
+    expect(indentBlock('Intro\n- a\n', 1, 'a', 0)).toBeNull()
+  })
+})
+
+describe('outdentBlock (Shift-Tab)', () => {
+  it('moves the block up a level; following siblings become its children', () => {
+    const edit = outdentBlock('- p\n\t- a\n\t\t- a1\n\t- b\n', 1, 'a', 1)
+    expect(edit).toEqual({ content: '- p\n- a\n\t- a1\n\t- b\n', focus: 1, cursor: 1 })
+    expect(outdentBlock('- p\n    - a\n      x\n', 1, 'a\nx', 0)!.content).toBe('- p\n- a\n  x\n')
+  })
+
+  it('does nothing at the top level', () => {
+    expect(outdentBlock('- a\n', 0, 'a', 0)).toBeNull()
+  })
+})
+
+describe('mergeUp (Backspace at start)', () => {
+  it("appends the block's text to the previous block", () => {
+    expect(mergeUp('- one\n- two\n- three\n', 1, 'two')).toEqual({ content: '- onetwo\n- three\n', focus: 0, cursor: 3 })
+    // The previous block in file order, which may be a deeper child.
+    expect(mergeUp('- a\n\t- a1\n- b\n', 2, '')).toEqual({ content: '- a\n\t- a1\n', focus: 1, cursor: 2 })
+  })
+
+  it('only merges into blocks', () => {
+    expect(mergeUp('- a\n', 0, 'a')).toBeNull()
+    expect(mergeUp('title:: x\n\n- a\n', 1, 'a')).toBeNull()
+  })
+})
+
+describe('appendBlock', () => {
+  it('adds an empty top-level block at the end', () => {
+    expect(appendBlock('- a\n\t- b\n')).toEqual({ content: '- a\n\t- b\n-\n', focus: 2, cursor: 0 })
+    expect(appendBlock('')).toEqual({ content: '-\n', focus: 0, cursor: 0 })
+    expect(appendBlock('alias:: x\n')).toEqual({ content: 'alias:: x\n-\n', focus: 1, cursor: 0 })
+    expect(appendBlock('- a')).toEqual({ content: '- a\n-', focus: 1, cursor: 0 })
+  })
+
+  it('reuses an empty last block', () => {
+    expect(appendBlock('- a\n-\n')).toEqual({ content: '- a\n-\n', focus: 1, cursor: 0 })
+    expect(appendBlock('- a\n\t-\n').content).toBe('- a\n\t-\n-\n')
+  })
+})
+
+describe('helpers', () => {
+  it('detects the indentation unit', () => {
+    expect(indentUnit('- a\n')).toBe('\t')
+    expect(indentUnit('- a\n\t- b\n')).toBe('\t')
+    expect(indentUnit('- a\n    - b\n  - c\n')).toBe('  ')
+  })
+
+  it('detects conflict markers', () => {
+    expect(hasConflict('<<<<<<< your edit\na\n=======\nb\n>>>>>>> saved version\n')).toBe(true)
+    expect(hasConflict('<<<<<<<\n>>>>>>>\n')).toBe(true)
+    expect(hasConflict('- <<<<<<< not at line start\n')).toBe(false)
+    expect(hasConflict('<<<<<<< only one side\n')).toBe(false)
+  })
+})

@@ -17,7 +17,7 @@ use ts_rs::TS;
 
 pub use config::Config;
 pub use index::{BacklinkBlock, BacklinkGroup, Index};
-pub use names::{journal_date_from_file_stem, page_title_from_file_stem};
+pub use names::{journal_date_from_file_stem, page_file_stem, page_title_from_file_stem};
 pub use parse::Property;
 pub use task::{TaskInfo, TaskList};
 
@@ -109,40 +109,71 @@ impl Graph {
     /// Lists all pages and journals, sorted by kind then id.
     pub fn list_pages(&self) -> Result<Vec<PageSummary>> {
         let mut out = Vec::new();
-        for (dir, kind) in [("pages", PageKind::Page), ("journals", PageKind::Journal)] {
+        for dir in ["pages", "journals"] {
             let dir_path = self.root.join(dir);
             if !dir_path.is_dir() {
                 continue;
             }
             for entry in walkdir::WalkDir::new(&dir_path).min_depth(1).max_depth(1) {
                 let entry = entry?;
-                let path = entry.path();
-                if !entry.file_type().is_file() || path.extension().is_none_or(|e| e != "md") {
+                if !entry.file_type().is_file() {
                     continue;
                 }
-                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                let Some(name) = entry.file_name().to_str() else {
                     continue;
                 };
-                let date = match kind {
-                    PageKind::Journal => journal_date_from_file_stem(stem)
-                        .and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()),
-                    PageKind::Page => None,
-                };
-                let title = match date {
-                    Some(date) => self.config.journal_title(date),
-                    None => page_title_from_file_stem(stem),
-                };
-                out.push(PageSummary {
-                    id: index::normalize(&title),
-                    title,
-                    kind,
-                    path: format!("{dir}/{}", entry.file_name().to_string_lossy()),
-                    journal_date: date.map(|d| d.format("%Y-%m-%d").to_string()),
-                });
+                out.extend(self.summarize(&format!("{dir}/{name}")));
             }
         }
         out.sort_by(|a, b| (a.kind as u8, &a.id).cmp(&(b.kind as u8, &b.id)));
         Ok(out)
+    }
+
+    /// The index entry for an indexed path (`pages/*.md` or `journals/*.md`).
+    /// Other paths (e.g. `done/`) aren't indexed: `None`.
+    pub fn summarize(&self, rel_path: &str) -> Option<PageSummary> {
+        let (dir, file_name) = rel_path.split_once('/')?;
+        let kind = match dir {
+            "pages" => PageKind::Page,
+            "journals" => PageKind::Journal,
+            _ => return None,
+        };
+        let stem = file_name.strip_suffix(".md")?;
+        if stem.is_empty() || stem.contains('/') {
+            return None;
+        }
+        let date = match kind {
+            PageKind::Journal => journal_date_from_file_stem(stem)
+                .and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()),
+            PageKind::Page => None,
+        };
+        let title = match date {
+            Some(date) => self.config.journal_title(date),
+            None => page_title_from_file_stem(stem),
+        };
+        Some(PageSummary {
+            id: index::normalize(&title),
+            title,
+            kind,
+            path: rel_path.to_owned(),
+            journal_date: date.map(|d| d.format("%Y-%m-%d").to_string()),
+        })
+    }
+
+    /// The file that holds page `name`: its current file (indexed or in
+    /// `done/`), or where a new page of that name goes: `journals/` for
+    /// journal titles, `pages/` otherwise.
+    pub fn file_for(&self, index: &Index, name: &str) -> Result<String> {
+        if let Some(page) = index.resolve(name) {
+            return Ok(page.summary.path.clone());
+        }
+        if let Some((_, path)) = self.find_done(name)? {
+            return Ok(path);
+        }
+        Ok(match self.config.parse_journal_title(name) {
+            Some(date) => format!("journals/{}.md", date.format("%Y_%m_%d")),
+            None => format!("pages/{}.md", names::page_file_stem(name)),
+        })
     }
 
     /// Reads a file given its path relative to the graph root.
@@ -199,11 +230,16 @@ impl Graph {
                 backlinks,
             });
         }
+        let date = self.config.parse_journal_title(name);
         Ok(PageView {
-            title: name.trim().to_owned(),
-            kind: PageKind::Page,
+            title: date.map_or_else(|| name.trim().to_owned(), |d| self.config.journal_title(d)),
+            kind: if date.is_some() {
+                PageKind::Journal
+            } else {
+                PageKind::Page
+            },
             path: None,
-            journal_date: None,
+            journal_date: date.map(|d| d.format("%Y-%m-%d").to_string()),
             aliases: Vec::new(),
             task: None,
             content: String::new(),
@@ -300,6 +336,51 @@ mod tests {
         assert_eq!(missing.path, None);
         assert_eq!(missing.content, "");
         assert_eq!(missing.backlinks[0].title, "2026/12/24");
+    }
+
+    #[test]
+    fn missing_journal_titles_are_journals() {
+        let graph = Graph::open(fixture_graph()).unwrap();
+        let index = graph.build_index().unwrap();
+        let view = graph.view(&index, "2026/12/23", today()).unwrap();
+        assert_eq!(view.kind, PageKind::Journal);
+        assert_eq!(view.journal_date.as_deref(), Some("2026-12-23"));
+        assert_eq!(view.path, None);
+    }
+
+    #[test]
+    fn file_for_existing_done_and_new_pages() {
+        let graph = Graph::open(fixture_graph()).unwrap();
+        let index = graph.build_index().unwrap();
+        let file = |name: &str| graph.file_for(&index, name).unwrap();
+        assert_eq!(file("alpha"), "pages/Project Alpha.md");
+        assert_eq!(file("2026/12/24"), "journals/2026_12_24.md");
+        assert_eq!(file("Buy gifts"), "done/Buy gifts.md");
+        assert_eq!(file("2026/12/25"), "journals/2026_12_25.md");
+        assert_eq!(file("New/Sub page?"), "pages/New___Sub page%3F.md");
+    }
+
+    #[test]
+    fn summarizes_only_indexed_paths() {
+        let graph = Graph::open(fixture_graph()).unwrap();
+        let s = graph.summarize("pages/Books___Fiction.md").unwrap();
+        assert_eq!(
+            (s.title.as_str(), s.kind),
+            ("Books/Fiction", PageKind::Page)
+        );
+        let j = graph.summarize("journals/2026_12_25.md").unwrap();
+        assert_eq!(j.title, "2026/12/25");
+        assert_eq!(j.journal_date.as_deref(), Some("2026-12-25"));
+        for other in [
+            "done/Buy gifts.md",
+            "pages/x.txt",
+            "pages/.md",
+            "pages",
+            "pages/a/b.md",
+            "assets/a.md",
+        ] {
+            assert_eq!(graph.summarize(other), None, "{other}");
+        }
     }
 
     #[test]
