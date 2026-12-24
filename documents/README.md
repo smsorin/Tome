@@ -12,6 +12,7 @@ Project name: **Tracker**. It's a self-hosted web UI for a directory of LogSeq-s
 | [decisions.md](decisions.md) | Decision log (short ADR-style entries) |
 | [future.md](future.md) | Features we've deliberately postponed (AI backend, etc.) |
 | [open-questions.md](open-questions.md) | Things we haven't decided yet |
+| [bugs/](bugs/README.md) | Bug reports: reproduction, root cause, fix, status |
 
 Real notes live in `../Journals`. **Never touch, modify or run the server against that directory.** It's read-only reference material (see the stats in logseq-format.md). Development and tests use our own synthetic graph in `tests/fixtures/graph/`. A copy of the real notes will be made later for real-world use.
 
