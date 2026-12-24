@@ -29,6 +29,9 @@ export default defineConfig({
     browserName: 'chromium',
     locale: 'en-US',
     timezoneId: 'UTC',
+    // Only e2e/offline.spec.ts runs the service worker; elsewhere it could
+    // only add timing differences.
+    serviceWorkers: 'block',
   },
   projects: [
     { name: 'desktop-light', use: { ...desktop, colorScheme: 'light' } },

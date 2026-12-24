@@ -1,0 +1,55 @@
+// Copies of API responses kept on this device (IndexedDB), so pages that
+// were viewed stay readable offline (O4). Not a mirror of the graph: only
+// what was fetched, pruned to the most recently stored entries.
+import { clear, createStore, delMany, entries, get, set, type UseStore } from 'idb-keyval'
+
+type Entry = { data: unknown; at: number }
+
+/** Entries kept by `prune` (pages, the page list, tasks…). */
+export const MAX_ENTRIES = 500
+
+let store: UseStore | null = null
+const db = () => (store ??= createStore('tracker', 'api'))
+
+/** Stores `data` under `key`. Storage errors (e.g. no IndexedDB) only mean no offline copy. */
+export async function remember(key: string, data: unknown, now = Date.now()): Promise<void> {
+  try {
+    await set(key, { data, at: now } satisfies Entry, db())
+  } catch {
+    // Nothing to do: the app works without copies.
+  }
+}
+
+/** The copy stored under `key`, if any. */
+export async function recall<T>(key: string): Promise<T | undefined> {
+  try {
+    return (await get<Entry>(key, db()))?.data as T | undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Drops all but the `max` most recently stored entries. */
+export async function prune(max = MAX_ENTRIES): Promise<void> {
+  try {
+    const all = await entries<string, Entry>(db())
+    if (all.length <= max) return
+    all.sort((a, b) => b[1].at - a[1].at)
+    await delMany(
+      all.slice(max).map(([key]) => key),
+      db(),
+    )
+  } catch {
+    // As in `remember`.
+  }
+}
+
+/** Deletes every copy (tests). */
+export async function forgetAll(): Promise<void> {
+  await clear(db())
+}
+
+/** Forgets the open store, so the next call opens it again (tests). */
+export function resetStore(): void {
+  store = null
+}

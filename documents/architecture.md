@@ -7,8 +7,8 @@
 │  SPA (Svelte + TS)                                                    │
 │   ├─ Markdown renderer (markdown-it + LogSeq plugins: [[ ]], #tag)    │
 │   ├─ Block editor: rendered blocks + CodeMirror 6 on the focused block│
-│   ├─ IndexedDB cache (pages, journals, page list) + outbox queue      │
-│   └─ Service worker (app-shell caching, background sync trigger)      │
+│   ├─ IndexedDB cache (pages, journals, page list) + outbox (planned)  │
+│   └─ Service worker (app-shell precache; Workbox via vite-plugin-pwa) │
 └───────────────────────────────▲───────────────────────────────────────┘
                                 │ HTTP JSON API (+ SSE/WebSocket for change events)
 ┌───────────────────────────────┴─────────── tracker (Rust binary) ─────┐
@@ -40,7 +40,7 @@
 ### Frontend
 - **Svelte 5 + TypeScript + Vite**, built as a static SPA.
 - **PWA:** `vite-plugin-pwa` (Workbox) for the manifest and service worker.
-- **Local storage:** IndexedDB (via `idb` or Dexie).
+- **Local storage:** IndexedDB via `idb-keyval` (`web/src/lib/offline.ts`, D-030).
 - **Markdown:** `markdown-it` + custom plugins for LogSeq syntax. It has to run client-side so that offline viewing works.
 - **Editor:** CodeMirror 6 (Markdown mode, autocomplete for `[[` / `#`). See "Editing model" below.
 
