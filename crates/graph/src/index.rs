@@ -18,6 +18,24 @@ pub struct IndexedPage {
     pub parsed: ParsedPage,
 }
 
+impl IndexedPage {
+    fn new(summary: PageSummary, content: &str) -> Self {
+        let parsed = parse_page(content);
+        let aliases = parsed
+            .page_properties
+            .iter()
+            .filter(|p| p.0.eq_ignore_ascii_case("alias"))
+            .flat_map(property_refs)
+            .collect();
+        Self {
+            summary,
+            aliases,
+            task: Task::from_properties(&parsed.page_properties),
+            parsed,
+        }
+    }
+}
+
 /// Where a reference occurs: a page and a block index (`None` = page properties).
 type Occurrence = (usize, Option<usize>);
 
@@ -59,38 +77,45 @@ impl Index {
     pub fn build(pages: impl IntoIterator<Item = (PageSummary, String)>) -> Self {
         let mut index = Self::default();
         for (summary, content) in pages {
-            let parsed = parse_page(&content);
-            let aliases = parsed
-                .page_properties
-                .iter()
-                .filter(|p| p.0.eq_ignore_ascii_case("alias"))
-                .flat_map(property_refs)
-                .collect();
-            index.pages.push(IndexedPage {
-                summary,
-                aliases,
-                task: Task::from_properties(&parsed.page_properties),
-                parsed,
-            });
+            index.pages.push(IndexedPage::new(summary, &content));
         }
+        index.reindex();
+        index
+    }
 
+    /// Adds or replaces (by path) one page after it was written. Pages stay
+    /// sorted by kind, then id, like [`crate::Graph::list_pages`].
+    pub fn upsert(&mut self, summary: PageSummary, content: &str) {
+        let page = IndexedPage::new(summary, content);
+        self.pages.retain(|p| p.summary.path != page.summary.path);
+        let key = |s: &PageSummary| (s.kind as u8, s.id.clone());
+        let at = self
+            .pages
+            .partition_point(|p| key(&p.summary) <= key(&page.summary));
+        self.pages.insert(at, page);
+        self.reindex();
+    }
+
+    /// Recomputes name resolution and backlinks from the parsed pages.
+    fn reindex(&mut self) {
+        self.by_name.clear();
         // Real pages first, then journals (which win on a name clash, e.g.
         // `2026/12/24` vs. a namespaced page), then aliases where still free.
         for kind in [PageKind::Page, PageKind::Journal] {
-            for (i, page) in index.pages.iter().enumerate() {
+            for (i, page) in self.pages.iter().enumerate() {
                 if page.summary.kind == kind {
-                    index.by_name.insert(page.summary.id.clone(), i);
+                    self.by_name.insert(page.summary.id.clone(), i);
                 }
             }
         }
-        for (i, page) in index.pages.iter().enumerate() {
+        for (i, page) in self.pages.iter().enumerate() {
             for alias in &page.aliases {
-                index.by_name.entry(normalize(alias)).or_insert(i);
+                self.by_name.entry(normalize(alias)).or_insert(i);
             }
         }
 
         let mut backlinks: HashMap<String, Vec<Occurrence>> = HashMap::new();
-        for (i, page) in index.pages.iter().enumerate() {
+        for (i, page) in self.pages.iter().enumerate() {
             let parsed = &page.parsed;
             let occurrences = parsed.page_refs.iter().map(|r| (r, None)).chain(
                 parsed
@@ -100,15 +125,14 @@ impl Index {
                     .flat_map(|(b, block)| block.refs.iter().map(move |r| (r, Some(b)))),
             );
             for (target, block) in occurrences {
-                let key = index.canonical_id(target);
+                let key = self.canonical_id(target);
                 let list = backlinks.entry(key).or_default();
                 if list.last() != Some(&(i, block)) {
                     list.push((i, block));
                 }
             }
         }
-        index.backlinks = backlinks;
-        index
+        self.backlinks = backlinks;
     }
 
     pub fn pages(&self) -> impl Iterator<Item = &IndexedPage> {
@@ -314,6 +338,50 @@ mod tests {
         assert_eq!(list.waiting[0].title, "T1");
         assert_eq!(list.attention[0].title, "T2");
         assert_eq!(list.attention.len() + list.waiting.len(), 2);
+    }
+
+    #[test]
+    fn upsert_adds_and_replaces_pages() {
+        let mut idx = index();
+        assert!(idx.backlinks("Gamma").is_empty());
+
+        // A new page, linking to Gamma and aliasing itself.
+        idx.upsert(
+            page("Delta", PageKind::Page, None),
+            "alias:: D\n\n- see [[Gamma]]\n",
+        );
+        assert_eq!(idx.resolve("d").unwrap().summary.title, "Delta");
+        assert_eq!(idx.backlinks("gamma")[0].title, "Delta");
+
+        // Sorted position: by kind, then id.
+        let mut sorted = Index::build([
+            (page("Alpha", PageKind::Page, None), String::new()),
+            (page("Zeta", PageKind::Page, None), String::new()),
+            (
+                page("2026/12/20", PageKind::Journal, Some("2026-12-20")),
+                String::new(),
+            ),
+        ]);
+        sorted.upsert(page("Delta", PageKind::Page, None), "");
+        sorted.upsert(
+            page("2026/12/24", PageKind::Journal, Some("2026-12-24")),
+            "",
+        );
+        let titles: Vec<_> = sorted.pages().map(|p| p.summary.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            ["Alpha", "Delta", "Zeta", "2026/12/20", "2026/12/24"]
+        );
+
+        // Rewriting it (same path) drops the old references and alias.
+        idx.upsert(
+            page("Delta", PageKind::Page, None),
+            "- now about [[Beta]]\n",
+        );
+        assert!(idx.backlinks("gamma").is_empty());
+        assert!(idx.resolve("d").is_none());
+        assert!(idx.backlinks("beta").iter().any(|g| g.title == "Delta"));
+        assert_eq!(idx.pages().count(), 6);
     }
 
     #[test]

@@ -21,7 +21,7 @@ for (const p of pages) {
 test('raw view', async ({ page }) => {
   await page.goto('/page/Project%20Alpha')
   await page.getByRole('button', { name: 'Raw' }).click()
-  await expect(page.locator('pre.raw')).toContainText('alias:: Alpha')
+  await expect(page.getByRole('textbox', { name: 'Edit page' })).toContainText('alias:: Alpha')
   await expect(page).toHaveScreenshot('raw-view.png', { fullPage: true })
 })
 

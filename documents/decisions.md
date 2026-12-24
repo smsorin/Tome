@@ -33,8 +33,8 @@ The network is trusted (LAN/VPN). The server speaks plain HTTP behind a user-man
 ## D-010 — Batched auto-commits (2026-12-24, accepted)
 Commit after 10 min idle or 1 h of continuous editing. The message lists file names. Only UI-written paths are committed.
 
-## D-011 — Client tracks the jj version; jj resolves stale edits (2026-12-24, accepted)
-Offline/stale edits are applied on top of the client's base version, then rebased by jj in a server-owned workspace. If it's clean, it's applied silently. If it conflicts, the file is left conflicted and the user is notified.
+## D-011 — Client tracks the jj version; stale edits are merged (2026-12-24, accepted; merge mechanics amended by D-026)
+Offline/stale edits are applied on top of the client's base version and merged with the current state. If it's clean, it's applied silently. If it conflicts, the file is left conflicted and the user is notified.
 
 ## D-012 — Autosave; block-based inline editing (2026-12-24, accepted)
 The current block is raw and the rest is rendered. A whole-page raw toggle is available. Built from ready-made pieces: markdown-it for rendering, CodeMirror 6 for editing.
@@ -79,3 +79,20 @@ Coverage is measured for Rust (cargo-llvm-cov) and the frontend (Vitest + v8) an
 - Waiting = a next step plus a deadline that hasn't passed (today counts). Everything else needs attention, including a next step without a deadline.
 - Done = the file is moved to `done/`, which isn't indexed, but links still open done tasks.
 - Read-only in this first version. The server has a hidden `--today` flag so tests can pin the date.
+
+## D-026 — Stale edits: base from jj, three-way merge in the server (2026-12-24, proposed)
+Amends D-011, which planned a rebase in a server-owned jj workspace.
+- Versions are still jj commit ids (of the working-copy commit `@`, snapshotted on every read and write). A save carries `base_version`. The server reads the file at that version with `jj file show`, which works for old `@` commits after they're rewritten and has no side effects.
+- If the file on disk still equals the base, the content is written as is. Otherwise the server merges the client's content with the current file against the base (`diffy`, diff3 algorithm, the same rules as git: changes to the same or adjacent lines conflict). A clean merge is written silently. A conflict writes the file with git-style markers labelled `your edit` / `saved version`, and the UI shows a conflict banner and the raw editor.
+- Why not the jj workspace: a spike showed that `jj new <old @ commit>` makes that hidden commit visible again as a divergent change in the user's repo, which the server would then have to clean up, with risk around the user's own concurrent jj use. A workspace also needs a checkout. The in-process merge has no side effects on the repo, costs one `jj file show`, and is easy to test.
+- Consequence: the conflict is plain text in the file, not a jj-native conflict. It's committed like any other text (V3) and fixed by editing.
+
+## D-027 — Editing UI (2026-12-24, proposed)
+- **Block editing:** clicking a block replaces it with a CodeMirror 6 editor over its raw text (bullet and indentation removed, property lines included). Page properties and preambles are edited as raw lines. Saving splices only the edited block's lines back. Unchanged lines keep their exact bytes, even with odd indentation.
+- **Keys (blocks only):** Enter splits the block at the cursor (the new block becomes the first child if the block has children). Tab/Shift-Tab indent/outdent the block with its children. Outdenting makes the following siblings its children (LogSeq's default). Backspace at the start merges into the previous block in file order. Arrow up/down on the first/last line move to the previous/next block. Escape or a click elsewhere stops editing. Shift-Enter is a newline in the block.
+- **Phones:** while editing, a toolbar with Outdent / Indent / Done sticks to the bottom of the screen, because phone keyboards have no Tab. Today is in the mobile top bar (J1).
+- **Autosave:** 1 s after typing stops, on leaving a block, and when the page is hidden or closed. One save at a time. A status (Unsaved / Saving… / Saved / merged / conflict / error) is shown next to the title.
+- **New pages and Today:** a missing page offers "Click to start writing". Today (`/today`) opens the server's today journal with the cursor in a new empty block at the end. An empty block added this way that nothing is typed into is dropped again, so visiting doesn't create files or empty bullets. Files are created by the first save with content. Journal titles map to `journals/yyyy_MM_dd.md`, and other names to `pages/` with `/` → `___` and unsafe characters `%`-encoded.
+- **Autocomplete (R7):** `[[` and `#` complete page names from the page list, refreshed when a save creates a page.
+- Not done yet: undo across blocks (CodeMirror's undo is per block), placing the cursor where you click (it goes to the end of the block), drag and drop, collapsing blocks, and task banner actions (T6).
+

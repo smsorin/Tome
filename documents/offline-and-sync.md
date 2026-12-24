@@ -27,26 +27,28 @@ Notes are sensitive. **Nothing leaves the server and the user's devices.** All J
 ## Write path
 
 ### Online edit (normal case)
-Client sends `PUT /api/pages/{name}` with `{content | block splice, base_version}`.
+Client sends `PUT /api/pages/{name}` with `{content, base_version}` (the full new file content).
 1. If the file is unchanged since `base_version` → write it atomically, snapshot (`jj` snapshots the working copy), return the new version.
 2. If it changed (another device or an external edit) → go through the **merge path** below. This is the same code path as offline sync.
 
+The response is `{version, content, path, merged, conflict}`, where `content` is the file as written. The client shows the merged content when it differs from what it sent. If the user typed while the save was in flight, the client keeps its old base version, so the next save merges those edits too.
+
 ### Offline edits
-The client queues mutations in an IndexedDB **outbox**: `{id (idempotency key), page, new_content, base_version, created_at}`. On reconnect it sends them in order. An entry is removed only on server ack.
+The client queues mutations in an IndexedDB **outbox**: `{id (idempotency key), page, new_content, base_version, created_at}`. On reconnect it sends them in order. An entry is removed only on server ack. **(Not implemented yet.)**
 
-### Merge path (uses jj)
-Given `base_version` B, the client's content for file F, and the current working copy W:
-1. In a **dedicated jj workspace** owned by the server (`jj workspace add .tracker-merge`, outside the notes tree or ignored), create a commit `C = jj new B`, write F with the client's content. This is "the change made on top of the version we had".
-2. Rebase C onto the current state (`jj rebase -s C -d @` relative to the main workspace's working-copy commit), or create a merge.
-3. jj tells us if F is conflicted in the result:
-   - **Clean** → take F from the result and write it into the main working copy, then ack with the new version.
-   - **Conflict** → the file goes into a **conflicted state**. jj writes conflict markers, and the conflicted commit is kept. The UI shows a persistent notification ("Conflict in `journals/2026_12_24.md`") and renders the page as raw text with markers until the user fixes it manually (in the UI raw editor or via jj).
-4. Clean up the temporary commits.
+### Merge path (D-026)
+Given `base_version` B, the client's content for file F, and the current file on disk:
+1. Read F at B with `jj file show -r B` (missing at B = empty). Old working-copy commit ids stay readable after jj rewrites them, and reading doesn't change the repo.
+2. Three-way merge in the server: base = F at B, ours = the client's content, theirs = F on disk (diff3, git's rules).
+3. **Clean** → write the result and ack with the new version.
+   **Conflict** → write the result with git-style markers (`<<<<<<< your edit` … `=======` … `>>>>>>> saved version`). The UI shows a conflict banner and the raw editor until the user removes the markers. The conflicted text is committed like any other change.
 
-Using a separate workspace means the user's main working copy is never mid-merge. Spike this early: verify that the `jj` CLI gives us everything (conflict detection via `jj resolve --list` or templates), and that it works with the user's own concurrent jj usage.
+An unknown base version (e.g. garbage-collected) is rejected with HTTP 409, and the client asks for a reload. Writes are serialized in the server.
+
+D-011 originally planned to rebase in a separate jj workspace. A spike showed that this brings hidden commits back as divergent changes in the user's repo, so the merge is done in-process (see D-026).
 
 ## Commit batching
-The backend auto-commits UI edits:
+**(Not implemented yet: UI writes currently stay in the working-copy commit until committed by hand.)** The backend auto-commits UI edits:
 - A **batch** starts with the first uncommitted UI write.
 - Commit when **10 minutes pass with no writes** (idle), or when the batch is **1 hour old** (continuous typing), whichever comes first.
 - Message: the list of changed files, e.g. `tracker: journals/2026_12_24.md, pages/Foo.md`.

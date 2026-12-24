@@ -12,6 +12,8 @@ pub enum Error {
     JjNotFound,
     #[error("{0} is not the root of a jj repository; initialise it with `jj git init --colocate`")]
     NotARepo(PathBuf),
+    #[error("unknown version {0}")]
+    UnknownVersion(String),
     #[error("jj {args}: {stderr}")]
     Command { args: String, stderr: String },
     #[error(transparent)]
@@ -54,6 +56,44 @@ impl Repo {
         )
         .map(|s| s.trim().to_owned())
     }
+
+    /// Content of `path` (relative to the root, `/`-separated) at commit
+    /// `version`, or `None` if the file didn't exist there. Old working-copy
+    /// commits stay readable by id after being rewritten, and reading them
+    /// doesn't make them visible again.
+    pub fn file_at(&self, version: &str, path: &str) -> Result<Option<String>> {
+        if version.is_empty() || !version.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(Error::UnknownVersion(version.to_owned()));
+        }
+        let fileset = format!("root-file:{}", quote(path));
+        match run_jj(&self.root, &["file", "show", "-r", version, "--", &fileset]) {
+            Ok(content) => Ok(Some(content)),
+            Err(Error::Command { stderr, .. }) if stderr.contains("No such path") => Ok(None),
+            Err(Error::Command { stderr, .. }) if stderr.contains("doesn't exist") => {
+                Err(Error::UnknownVersion(version.to_owned()))
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// A jj string literal (for filesets/revsets).
+fn quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn run_jj(cwd: &Path, args: &[&str]) -> Result<String> {
@@ -62,8 +102,8 @@ fn run_jj(cwd: &Path, args: &[&str]) -> Result<String> {
 
 fn run(program: &str, cwd: &Path, args: &[&str]) -> Result<String> {
     let output = Command::new(program)
-        .args(args)
         .args(["--color", "never"])
+        .args(args)
         .current_dir(cwd)
         .output()
         .map_err(|e| match e.kind() {
@@ -101,6 +141,67 @@ mod tests {
         let dir = init_repo();
         let repo = Repo::open(dir.path()).unwrap();
         assert_eq!(repo.root(), dir.path().canonicalize().unwrap());
+    }
+
+    #[test]
+    fn reads_files_at_old_versions() {
+        let dir = init_repo();
+        let repo = Repo::open(dir.path()).unwrap();
+        let name = "Q%26A \"odd\"\\name.md";
+        std::fs::write(dir.path().join(name), "one\n").unwrap();
+        let v1 = repo.current_version().unwrap();
+        std::fs::write(dir.path().join(name), "two\n").unwrap();
+        let v2 = repo.current_version().unwrap();
+        assert_ne!(v1, v2);
+        // v1 is now a hidden predecessor of @, still readable.
+        assert_eq!(repo.file_at(&v1, name).unwrap().as_deref(), Some("one\n"));
+        assert_eq!(repo.file_at(&v2, name).unwrap().as_deref(), Some("two\n"));
+        assert_eq!(repo.file_at(&v1, "missing.md").unwrap(), None);
+        // Reading didn't resurrect v1: only @ and root are visible.
+        let visible = run_jj(
+            dir.path(),
+            &[
+                "log",
+                "--no-graph",
+                "-r",
+                "all()",
+                "-T",
+                "commit_id ++ \"\\n\"",
+            ],
+        )
+        .unwrap();
+        assert_eq!(visible.lines().count(), 2, "{visible}");
+    }
+
+    #[test]
+    fn unknown_versions() {
+        let dir = init_repo();
+        let repo = Repo::open(dir.path()).unwrap();
+        for bad in ["", "not-hex", "@", "deadbeef"] {
+            let err = repo.file_at(bad, "x.md").unwrap_err();
+            assert!(matches!(err, Error::UnknownVersion(_)), "{bad}: {err:?}");
+        }
+        assert_eq!(
+            Error::UnknownVersion("ab".into()).to_string(),
+            "unknown version ab"
+        );
+    }
+
+    #[test]
+    fn other_file_show_errors_pass_through() {
+        let dir = init_repo();
+        let repo = Repo::open(dir.path()).unwrap();
+        let v = repo.current_version().unwrap();
+        std::fs::remove_dir_all(dir.path().join(".jj")).unwrap();
+        assert!(matches!(
+            repo.file_at(&v, "a.md"),
+            Err(Error::Command { .. })
+        ));
+    }
+
+    #[test]
+    fn quotes_strings() {
+        assert_eq!(quote("a\"b\\c\nd\te"), "\"a\\\"b\\\\c\\nd\\te\"");
     }
 
     #[test]

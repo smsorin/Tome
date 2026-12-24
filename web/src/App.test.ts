@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.svelte'
-import type { PageSummary, PageView } from './lib/api'
+import type { PageData, PageSummary } from './lib/api'
+import { pageList } from './lib/pages.svelte'
 import { location } from './lib/router.svelte'
 import { mockFetch } from './test/fetch'
 
@@ -13,7 +14,8 @@ const summary = (title: string, kind: 'page' | 'journal', date: string | null = 
   journal_date: date,
 })
 
-const alphaView: PageView = {
+const alphaView: PageData = {
+  version: 'v1',
   title: 'Alpha',
   kind: 'page',
   path: 'pages/Alpha.md',
@@ -34,6 +36,8 @@ const pages = [
 beforeEach(() => {
   history.replaceState({}, '', '/')
   location.path = '/'
+  pageList.pages = []
+  pageList.error = null
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -46,13 +50,13 @@ describe('App', () => {
     await within(nav).findByText('Alpha')
     const links = within(nav).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
     expect(links).toEqual([
+      ['Today', '/today'],
       ['Tasks', '/tasks'],
       ['2026/12/24', '/page/2026%2F12%2F24'],
       ['2026/12/20', '/page/2026%2F12%2F20'],
       ['Undated', '/page/Undated'],
       ['Alpha', '/page/Alpha'],
     ])
-    expect(screen.getByRole('button', { name: 'Today' })).toBeDisabled()
     expect(screen.getByText(/Pick a page/)).toBeInTheDocument()
   })
 
@@ -92,6 +96,20 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/tasks')
     expect(await screen.findByRole('heading', { level: 1, name: 'Tasks' })).toBeInTheDocument()
     expect(link).toHaveAttribute('aria-current', 'page')
+  })
+
+  it("opens today's journal from the Today links", async () => {
+    const today: PageData = { ...alphaView, title: '2026/12/24', kind: 'journal', content: '- morning\n' }
+    mockFetch({ '/api/pages': pages, '/api/journals/today': today })
+    render(App)
+    const [topbar, sidebar] = screen.getAllByRole('link', { name: 'Today' })
+    expect(topbar.closest('.topbar')).not.toBeNull()
+    await fireEvent.click(sidebar)
+    expect(window.location.pathname).toBe('/today')
+    expect(await screen.findByRole('heading', { name: '2026/12/24' })).toBeInTheDocument()
+    expect(sidebar).toHaveAttribute('aria-current', 'page')
+    // The cursor waits in a new empty block at the end.
+    expect(await screen.findByRole('textbox', { name: 'Edit block' })).toHaveTextContent('')
   })
 
   it('shows an error when the page list cannot be loaded', async () => {

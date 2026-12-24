@@ -11,9 +11,65 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 fn app(dir: &Path) -> axum::Router {
+    app_on(dir, 24)
+}
+
+/// The app with "today" pinned to 2026-12-`day`.
+fn app_on(dir: &Path, day: u32) -> axum::Router {
     let mut state = tracker::AppState::open(dir).unwrap();
-    state.today_override = chrono::NaiveDate::from_ymd_opt(2026, 12, 24);
+    state.today_override = chrono::NaiveDate::from_ymd_opt(2026, 12, day);
     tracker::router(Arc::new(state))
+}
+
+async fn get_json(app: &axum::Router, uri: &str) -> serde_json::Value {
+    let (status, body) = get(app.clone(), uri).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{uri}: {}",
+        String::from_utf8_lossy(&body)
+    );
+    serde_json::from_slice(&body).unwrap()
+}
+
+async fn put(
+    app: &axum::Router,
+    uri: &str,
+    body: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::put(uri)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+/// Saves `content` for page `name` on top of `base`; expects 200.
+async fn save(
+    app: &axum::Router,
+    name: &str,
+    content: &str,
+    base: &serde_json::Value,
+) -> serde_json::Value {
+    let (status, body) = put(
+        app,
+        &format!("/api/pages/{name}"),
+        serde_json::json!({ "content": content, "base_version": base }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body
 }
 
 async fn get(app: axum::Router, uri: &str) -> (StatusCode, Vec<u8>) {
@@ -179,4 +235,271 @@ fn real_clock_is_used_without_override() {
     let dir = common::fixture_repo();
     let state = tracker::AppState::open(dir.path()).unwrap();
     assert_eq!(state.today(), chrono::Local::now().date_naive());
+}
+
+#[tokio::test]
+async fn pages_carry_the_version_they_were_read_at() {
+    let dir = common::fixture_repo();
+    let page = get_json(&app(dir.path()), "/api/pages/Q%26A").await;
+    let version = page["version"].as_str().unwrap();
+    assert_eq!(version.len(), 40);
+    assert!(version.chars().all(|c| c.is_ascii_hexdigit()));
+}
+
+#[tokio::test]
+async fn saves_an_unchanged_file_as_is_and_updates_the_index() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let page = get_json(&app, "/api/pages/Project%20Alpha").await;
+    let content = page["content"]
+        .as_str()
+        .unwrap()
+        .replace("- Goals", "- Goals, see [[Deep Work]]");
+
+    let result = save(&app, "Project%20Alpha", &content, &page["version"]).await;
+    assert_eq!(result["content"], content.as_str());
+    assert_eq!(result["path"], "pages/Project Alpha.md");
+    assert_eq!(result["merged"], false);
+    assert_eq!(result["conflict"], false);
+    assert_ne!(result["version"], page["version"]);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("pages/Project Alpha.md")).unwrap(),
+        content
+    );
+
+    // Backlinks reflect the write right away.
+    let deep = get_json(&app, "/api/pages/Deep%20Work").await;
+    let sources: Vec<_> = deep["backlinks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["title"].clone())
+        .collect();
+    assert!(sources.contains(&"Project Alpha".into()), "{sources:?}");
+    assert_eq!(deep["version"], result["version"]);
+
+    // A second save on top of the first one's version is again a plain write.
+    let again = save(&app, "Project%20Alpha", "- replaced\n", &result["version"]).await;
+    assert_eq!(again["merged"], false);
+}
+
+#[tokio::test]
+async fn stale_edits_are_merged_with_changes_made_since() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let page = get_json(&app, "/api/pages/2026%2F12%2F24").await;
+    let original = page["content"].as_str().unwrap().to_owned();
+
+    // Someone else (another device, or an editor) appends a block.
+    let file = dir.path().join("journals/2026_12_24.md");
+    std::fs::write(&file, format!("{original}- added elsewhere\n")).unwrap();
+
+    // Our edit, based on the old version, changes the first block.
+    let ours = original.replace("- Morning notes", "- Morning notes, edited");
+    let result = save(&app, "2026%2F12%2F24", &ours, &page["version"]).await;
+    assert_eq!(result["merged"], true);
+    assert_eq!(result["conflict"], false);
+    let merged = format!("{ours}- added elsewhere\n");
+    assert_eq!(result["content"], merged.as_str());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), merged);
+}
+
+#[tokio::test]
+async fn overlapping_stale_edits_leave_conflict_markers() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let page = get_json(&app, "/api/pages/Q%26A").await;
+    let file = dir.path().join("pages/Q%26A.md");
+    let original = page["content"].as_str().unwrap().to_owned();
+    std::fs::write(&file, original.replace("# Questions", "# Their questions")).unwrap();
+
+    let ours = original.replace("# Questions", "# My questions");
+    let result = save(&app, "Q%26A", &ours, &page["version"]).await;
+    assert_eq!(result["merged"], true);
+    assert_eq!(result["conflict"], true);
+    let content = result["content"].as_str().unwrap();
+    assert!(
+        content.starts_with(
+            "<<<<<<< your edit\n# My questions\n=======\n# Their questions\n>>>>>>> saved version\n"
+        ),
+        "{content}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), content);
+}
+
+#[tokio::test]
+async fn editing_a_missing_page_creates_its_file() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let page = get_json(&app, "/api/pages/Deep%20Work").await;
+    assert_eq!(page["path"], serde_json::Value::Null);
+
+    // Visiting and leaving it empty doesn't create a file.
+    let empty = save(&app, "Deep%20Work", "  \n", &page["version"]).await;
+    assert_eq!(empty["path"], serde_json::Value::Null);
+    assert!(!dir.path().join("pages/Deep Work.md").exists());
+
+    let result = save(
+        &app,
+        "Deep%20Work",
+        "- focus on [[Books/Fiction]]\n",
+        &page["version"],
+    )
+    .await;
+    assert_eq!(result["path"], "pages/Deep Work.md");
+    assert_eq!(result["merged"], false);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("pages/Deep Work.md")).unwrap(),
+        "- focus on [[Books/Fiction]]\n"
+    );
+    let pages = get_json(&app, "/api/pages").await;
+    assert!(
+        pages
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["title"] == "Deep Work")
+    );
+    let books = get_json(&app, "/api/pages/Books%2FFiction").await;
+    assert!(
+        books["backlinks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["title"] == "Deep Work")
+    );
+}
+
+#[tokio::test]
+async fn todays_journal_is_created_on_first_write() {
+    let dir = common::fixture_repo();
+    let existing = get_json(&app(dir.path()), "/api/journals/today").await;
+    assert_eq!(existing["title"], "2026/12/24");
+    assert_eq!(existing["path"], "journals/2026_12_24.md");
+
+    let app = app_on(dir.path(), 25);
+    let today = get_json(&app, "/api/journals/today").await;
+    assert_eq!(today["title"], "2026/12/25");
+    assert_eq!(today["kind"], "journal");
+    assert_eq!(today["journal_date"], "2026-12-25");
+    assert_eq!(today["path"], serde_json::Value::Null);
+
+    let result = save(&app, "2026/12/25", "- merry\n", &today["version"]).await;
+    assert_eq!(result["path"], "journals/2026_12_25.md");
+    let page = get_json(&app, "/api/journals/today").await;
+    assert_eq!(page["content"], "- merry\n");
+    assert_eq!(page["path"], "journals/2026_12_25.md");
+}
+
+#[tokio::test]
+async fn done_pages_are_edited_in_place_and_stay_unindexed() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let page = get_json(&app, "/api/pages/Buy%20gifts").await;
+    let content = format!("{}- one more\n", page["content"].as_str().unwrap());
+    let result = save(&app, "Buy%20gifts", &content, &page["version"]).await;
+    assert_eq!(result["path"], "done/Buy gifts.md");
+    let pages = get_json(&app, "/api/pages").await;
+    assert!(
+        !pages
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["title"] == "Buy gifts")
+    );
+}
+
+#[tokio::test]
+async fn unknown_base_versions_are_rejected() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let (status, body) = put(
+        &app,
+        "/api/pages/Q%26A",
+        serde_json::json!({ "content": "x", "base_version": "0123456789abcdef0123456789abcdef01234567" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("unknown base version")
+    );
+
+    let (status, _) = put(
+        &app,
+        "/api/pages/Q%26A",
+        serde_json::json!({ "content": "x" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn save_failures_are_500s() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let version = get_json(&app, "/api/pages/Q%26A").await["version"].clone();
+    let body = |content: &str| serde_json::json!({ "content": content, "base_version": version });
+
+    // The page's file can't be read (it's a directory).
+    std::fs::create_dir(dir.path().join("pages/Weird.md")).unwrap();
+    let (status, err) = put(&app, "/api/pages/Weird", body("- x")).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        err["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("reading pages/Weird.md"),
+        "{err}"
+    );
+
+    // The file can't be written.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let pages = dir.path().join("pages");
+        std::fs::set_permissions(&pages, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let (status, err) = put(&app, "/api/pages/Brand%20new", body("- x")).await;
+        std::fs::set_permissions(&pages, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(
+            err["error"]
+                .as_str()
+                .unwrap()
+                .starts_with("writing pages/Brand new.md"),
+            "{err}"
+        );
+    }
+
+    // jj itself fails.
+    std::fs::remove_dir_all(dir.path().join(".jj")).unwrap();
+    let (status, _) = put(&app, "/api/pages/Q%26A", body("- x")).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    let (status, _) = get(app.clone(), "/api/pages/Q%26A").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    let (status, _) = get(app.clone(), "/api/journals/today").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[tokio::test]
+async fn done_dir_errors_fail_saves() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let version = get_json(&app, "/api/pages/Q%26A").await["version"].clone();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let done = dir.path().join("done");
+        std::fs::set_permissions(&done, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let (status, _) = put(
+            &app,
+            "/api/pages/Nowhere",
+            serde_json::json!({ "content": "- x", "base_version": version }),
+        )
+        .await;
+        std::fs::set_permissions(&done, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
 }

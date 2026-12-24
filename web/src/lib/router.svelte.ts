@@ -1,6 +1,6 @@
-// Minimal client-side router: `/` (home), `/tasks` and `/page/<title>`.
+// Minimal client-side router: `/` (home), `/today`, `/tasks` and `/page/<title>`.
 
-export type Route = { name: 'home' } | { name: 'tasks' } | { name: 'page'; title: string }
+export type Route = { name: 'home' } | { name: 'today' } | { name: 'tasks' } | { name: 'page'; title: string }
 
 export const location = $state({ path: window.location.pathname })
 
@@ -10,6 +10,7 @@ export function pageHref(title: string): string {
 
 export function parseRoute(path: string): Route {
   if (path === '/tasks') return { name: 'tasks' }
+  if (path === '/today') return { name: 'today' }
   const m = /^\/page\/(.+)$/.exec(path)
   if (m) {
     try {

@@ -1,10 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/svelte'
+import { EditorView } from '@codemirror/view'
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PageView as View } from '../lib/api'
+import type { PageData as View, SaveResult } from '../lib/api'
 import { mockFetch } from '../test/fetch'
 import PageView from './PageView.svelte'
 
 const view = (over: Partial<View> = {}): View => ({
+  version: 'v1',
   title: 'Project Alpha',
   kind: 'page',
   path: 'pages/Project Alpha.md',
@@ -29,6 +31,37 @@ const view = (over: Partial<View> = {}): View => ({
 })
 
 beforeEach(() => localStorage.clear())
+
+/** The CodeMirror view behind the editor labelled `name`. */
+async function editor(name = 'Edit block'): Promise<EditorView> {
+  const box = await screen.findByRole('textbox', { name })
+  return EditorView.findFromDOM(box.closest('.cm-editor') as HTMLElement)!
+}
+
+function type(ed: EditorView, text: string) {
+  ed.dispatch(ed.state.replaceSelection(text))
+}
+
+function cursorTo(ed: EditorView, pos: number) {
+  ed.dispatch({ selection: { anchor: pos } })
+}
+
+const press = (ed: EditorView, key: string, shiftKey = false) => fireEvent.keyDown(ed.contentDOM, { key, shiftKey })
+
+/** A PUT handler that saves whatever was sent. */
+const accept = (path = 'pages/Project Alpha.md') => (body: unknown) =>
+  ({ version: 'v2', content: (body as { content: string }).content, path, merged: false, conflict: false }) satisfies SaveResult
+
+/** The content of the n-th PUT. */
+function sent(fetch: ReturnType<typeof mockFetch>, n = 0): { content: string; base_version: string } {
+  const puts = fetch.mock.calls.filter(([, init]) => init?.method === 'PUT')
+  return JSON.parse(puts[n][1]!.body as string)
+}
+
+const puts = (fetch: ReturnType<typeof mockFetch>) => fetch.mock.calls.filter(([, init]) => init?.method === 'PUT').length
+
+const blockBody = (container: HTMLElement, text: string) =>
+  [...container.querySelectorAll('.block-body')].find((b) => b.textContent?.replace(/\s+/g, ' ').trim() === text) as HTMLElement
 afterEach(() => vi.unstubAllGlobals())
 
 describe('PageView', () => {
@@ -72,7 +105,8 @@ describe('PageView', () => {
     const toggle = await screen.findByRole('button', { name: 'Raw' })
 
     await fireEvent.click(toggle)
-    expect(container.querySelector('pre.raw')?.textContent).toBe(view().content)
+    expect(container.querySelector('.raw')).not.toBeNull()
+    expect((await editor('Edit page')).state.doc.toString()).toBe(view().content)
     expect(toggle).toHaveTextContent('Rendered')
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(localStorage.getItem('tracker:raw:project alpha')).toBe('1')
@@ -88,7 +122,7 @@ describe('PageView', () => {
     const missing = view({ title: 'Deep Work', path: null, aliases: [], content: '' })
     mockFetch({ '/api/pages/Deep%20Work': missing })
     render(PageView, { title: 'Deep Work' })
-    expect(await screen.findByText("This page doesn't exist yet.")).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /This page doesn't exist yet/ })).toBeInTheDocument()
     expect(screen.queryByText(/Also known as/)).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '3 Linked references' })).toBeInTheDocument()
   })
@@ -178,5 +212,283 @@ describe('PageView', () => {
     render(PageView, { title: 'Broken' })
     expect(screen.getByText('Loading…')).toBeInTheDocument()
     expect(await screen.findByText(/HTTP 500/)).toBeInTheDocument()
+  })
+})
+
+describe('PageView editing', () => {
+  const simple = (content: string, title = 'A') => view({ title, content, aliases: [], backlinks: [] })
+
+  it('edits a block inline and saves it on Escape', async () => {
+    const fetch = mockFetch({ '/api/pages/Project%20Alpha': view(), 'PUT /api/pages/Project%20Alpha': accept() })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('status')).toBeNull()
+
+    await fireEvent.click(blockBody(container, 'TODO next'))
+    const ed = await editor()
+    expect(ed.state.doc.toString()).toBe('TODO next')
+    expect(ed.state.selection.main.head).toBe(9)
+    expect(container.querySelector('.block.editing')).not.toBeNull()
+    type(ed, ' soon')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Unsaved'))
+    await press(ed, 'Escape')
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+    expect(sent(fetch)).toEqual({ content: view().content.replace('- TODO next', '- TODO next soon'), base_version: 'v1' })
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(blockBody(container, 'TODO next soon')).toBeDefined()
+  })
+
+  it('autosaves a second after typing stops', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- a\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await fireEvent.click(blockBody(container, 'a') ?? (await screen.findByText('a')))
+    type(await editor(), 'b')
+    await waitFor(() => expect(puts(fetch)).toBe(1), { timeout: 2500 })
+    expect(sent(fetch).content).toBe('- ab\n')
+    // Still editing.
+    expect(screen.getByRole('textbox', { name: 'Edit block' })).toBeInTheDocument()
+  })
+
+  it('splits, indents, outdents, merges and moves between blocks with the keyboard', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- one\n- two\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('two')
+    await fireEvent.click(blockBody(container, 'two'))
+    let ed = await editor()
+
+    await press(ed, 'Enter')
+    ed = await editor()
+    expect(ed.state.doc.toString()).toBe('')
+    type(ed, 'three')
+    await press(ed, 'Tab')
+    expect(container.querySelector('.blocks .blocks .editing')).not.toBeNull()
+    ed = await editor()
+    await press(ed, 'Tab', true)
+    expect(container.querySelector('.blocks .blocks')).toBeNull()
+
+    ed = await editor()
+    cursorTo(ed, 0)
+    await press(ed, 'Backspace')
+    ed = await editor()
+    expect(ed.state.doc.toString()).toBe('twothree')
+    expect(ed.state.selection.main.head).toBe(3)
+
+    await press(ed, 'ArrowUp')
+    ed = await editor()
+    expect(ed.state.doc.toString()).toBe('one')
+    // Nothing above the first block, nothing to indent under, nothing to merge into.
+    await press(ed, 'ArrowUp')
+    await press(ed, 'Tab')
+    cursorTo(ed, 0)
+    await press(ed, 'Backspace')
+    expect(ed.state.doc.toString()).toBe('one')
+    await press(ed, 'ArrowDown')
+    ed = await editor()
+    expect(ed.state.doc.toString()).toBe('twothree')
+    expect(ed.state.selection.main.head).toBe(0)
+    await press(ed, 'ArrowDown')
+    await press(ed, 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('- one\n- twothree\n')
+  })
+
+  it('edits page properties and preambles as raw text, where Enter is a newline', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('alias:: X\n\nIntro\n- a\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('Intro')
+    await fireEvent.click(container.querySelector('.page-props')!)
+    let ed = await editor()
+    expect(ed.state.doc.toString()).toBe('alias:: X')
+    expect(container.querySelector('.page-props.editing')).not.toBeNull()
+    await press(ed, 'ArrowDown')
+    ed = await editor()
+    expect(ed.state.doc.toString()).toBe('Intro')
+    cursorTo(ed, 5)
+    await press(ed, 'Enter')
+    type(ed, 'more')
+    cursorTo(ed, 0)
+    await press(ed, 'Backspace')
+    await press(ed, 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('alias:: X\n\nIntro\nmore\n- a\n')
+  })
+
+  it('re-creates the editor when typing changes the outline', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- a\n- b\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('a')
+    await fireEvent.click(blockBody(container, 'a'))
+    const ed = await editor()
+    // A line starting with "- " inside a block is a child block.
+    type(ed, '\n- child')
+    await press(ed, 'ArrowDown')
+    await waitFor(() => expect(container.querySelectorAll('.block')).toHaveLength(3))
+    expect((await editor()).state.doc.toString()).toBe('child')
+    await press(await editor(), 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('- a\n  - child\n- b\n')
+  })
+
+  it('stops editing when the editor loses focus, and ignores clicks on links and selections', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- see [[B]]\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await fireEvent.click(await screen.findByRole('link', { name: 'B' }))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'see' } as Selection)
+    await fireEvent.click(container.querySelector('.block-body')!)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    selection.mockRestore()
+
+    await fireEvent.click(container.querySelector('.block-body')!)
+    type(await editor(), '!')
+    screen.getByRole('button', { name: 'Raw' }).focus()
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('- see [[B]]!\n')
+  })
+
+  it('has touch buttons for indent, outdent and done', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- a\n- b\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('b')
+    await fireEvent.click(blockBody(container, 'b'))
+    await editor()
+    const toolbar = screen.getByRole('toolbar', { name: 'Block' })
+    expect(toolbar).toBeInTheDocument()
+    await fireEvent.mouseDown(screen.getByRole('button', { name: 'Indent' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Indent' }))
+    expect(container.querySelector('.blocks .blocks .editing')).not.toBeNull()
+    type(await editor(), '!')
+    await fireEvent.click(screen.getByRole('button', { name: 'Outdent' }))
+    expect(container.querySelector('.blocks .blocks')).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('toolbar')).toBeNull()
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('- a\n- b!\n')
+  })
+
+  it('shows merged content from the server, and conflicts as raw text with a banner', async () => {
+    const merged = '- a!\n- from elsewhere\n'
+    const conflicted = '<<<<<<< your edit\n- a!!\n=======\n- theirs\n>>>>>>> saved version\n'
+    let reply: Partial<SaveResult> = { content: merged, merged: true }
+    mockFetch({
+      '/api/pages/A': simple('- a\n'),
+      'PUT /api/pages/A': () => ({ ...accept()({ content: '' }), ...reply }),
+    })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('a')
+    await fireEvent.click(blockBody(container, 'a'))
+    type(await editor(), '!')
+    // Saved while still editing: the merged file shows, the editor stays.
+    await waitFor(() => expect(screen.getByText('from elsewhere')).toBeInTheDocument(), { timeout: 2500 })
+    expect(screen.getByRole('status')).toHaveTextContent('Saved (merged with changes made elsewhere)')
+    expect((await editor()).state.doc.toString()).toBe('a!')
+
+    reply = { content: conflicted, merged: true, conflict: true }
+    type(await editor(), '!')
+    await press(await editor(), 'Escape')
+    expect(await screen.findByRole('region', { name: 'Conflict' })).toHaveTextContent('changed in two places')
+    expect(screen.getByRole('status')).toHaveTextContent('Saved with a conflict')
+    expect((await editor('Edit page')).state.doc.toString()).toBe(conflicted)
+    expect(screen.queryByRole('button', { name: 'Raw' })).toBeNull()
+  })
+
+  it('keeps raw edits and reloads the raw editor on merges', async () => {
+    let reply: Partial<SaveResult> = {}
+    const fetch = mockFetch({
+      '/api/pages/A': simple('- a\n'),
+      'PUT /api/pages/A': (body: unknown) => ({ ...accept()(body), ...reply }),
+    })
+    localStorage.setItem('tracker:raw:a', '1')
+    render(PageView, { title: 'A' })
+    let ed = await editor('Edit page')
+    cursorTo(ed, 3)
+    type(ed, '\n- b')
+    await press(ed, 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('- a\n- b\n')
+
+    reply = { content: '- merged\n', merged: true }
+    type(ed, 'x')
+    await press(ed, 'Escape')
+    await waitFor(async () => expect((await editor('Edit page')).state.doc.toString()).toBe('- merged\n'))
+    ed = await editor('Edit page')
+    await press(ed, 'Tab')
+    expect(ed.state.doc.toString()).toContain('\t')
+  })
+
+  it('reports failed saves', async () => {
+    mockFetch({ '/api/pages/A': simple('- a\n'), 'PUT /api/pages/A': 500 })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('a')
+    await fireEvent.click(blockBody(container, 'a'))
+    type(await editor(), '!')
+    await press(await editor(), 'Escape')
+    expect(await screen.findByText('Not saved: failed with 500')).toBeInTheDocument()
+  })
+
+  it('creates a missing page on first edit and refreshes the page list', async () => {
+    const missing = view({ title: 'Deep Work', path: null, aliases: [], content: '', backlinks: [] })
+    const fetch = mockFetch({
+      '/api/pages/Deep%20Work': missing,
+      'PUT /api/pages/Deep%20Work': accept('pages/Deep Work.md'),
+      '/api/pages': [],
+    })
+    render(PageView, { title: 'Deep Work' })
+    await fireEvent.click(await screen.findByRole('button', { name: /doesn't exist yet/ }))
+    let ed = await editor()
+    // Leaving it empty saves nothing.
+    await press(ed, 'Escape')
+    expect(puts(fetch)).toBe(0)
+    await fireEvent.click(await screen.findByRole('button', { name: /doesn't exist yet/ }))
+    ed = await editor()
+    type(ed, 'hello')
+    await press(ed, 'Escape')
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/pages', expect.anything()))
+    expect(sent(fetch).content).toBe('- hello\n')
+  })
+
+  it('offers to start writing on an empty file, and handles clearing a non-outline page', async () => {
+    mockFetch({ '/api/pages/E': simple('', 'E'), '/api/pages/N': simple('Just text\n', 'N') })
+    const { unmount } = render(PageView, { title: 'E' })
+    expect(await screen.findByRole('button', { name: 'Empty page. Click to start writing.' })).toBeInTheDocument()
+    unmount()
+
+    const { container } = render(PageView, { title: 'N' })
+    await fireEvent.click(blockBody(await screen.findByText('Just text').then(() => container), 'Just text'))
+    const ed = await editor()
+    ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: '' } })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(await screen.findByRole('button', { name: /Empty page/ })).toBeInTheDocument()
+  })
+
+  it("opens today's journal with the cursor in a new block at the end", async () => {
+    const today = view({ title: '2026/12/24', kind: 'journal', content: '- morning\n', aliases: [], backlinks: [] })
+    const fetch = mockFetch({ '/api/journals/today': today, 'PUT /api/pages/2026%2F12%2F24': accept('journals/2026_12_24.md') })
+    localStorage.setItem('tracker:raw:2026/12/24', '1')
+    render(PageView, { today: true })
+    const ed = await editor()
+    expect(ed.state.doc.toString()).toBe('')
+    expect(document.title).toBe('2026/12/24 · Tracker')
+    type(ed, 'evening')
+    await press(ed, 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('- morning\n- evening\n')
+  })
+
+  it('saves pending edits when the page is hidden or closed', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- a\n'), 'PUT /api/pages/A': accept() })
+    const { container, unmount } = render(PageView, { title: 'A' })
+    await screen.findByText('a')
+    await fireEvent.click(blockBody(container, 'a'))
+    type(await editor(), '1')
+    window.dispatchEvent(new Event('pagehide'))
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(fetch.mock.calls.find(([, i]) => i?.method === 'PUT')![1]!.keepalive).toBe(true)
+    type(await editor(), '2')
+    unmount()
+    await waitFor(() => expect(puts(fetch)).toBe(2))
+    expect(sent(fetch, 1).content).toBe('- a12\n')
   })
 })

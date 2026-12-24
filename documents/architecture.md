@@ -51,7 +51,7 @@ We use ready-made pieces rather than writing our own Markdown engine or editor:
 - The page is split into **blocks** (bullets) by a small outline splitter. This is the only LogSeq-specific parsing we write ourselves, and it's mostly line/indent logic.
 - Each block is rendered with **markdown-it** plus small plugins for `[[ ]]`/`#tag` (existing plugins can be adapted, e.g. wikilink plugins).
 - The **focused block** is replaced by a **CodeMirror 6** instance showing its raw text. CodeMirror gives us undo, IME/mobile input, key bindings and autocomplete. On blur or on moving to another block, the block is re-rendered.
-- Saving = splicing that block's text back into the file, so the rest of the file stays byte-for-byte.
+- Saving = splicing that block's text back into the file, so the rest of the file stays byte-for-byte. The client sends the full file (`PUT /api/pages/{name}`); splicing happens in `web/src/lib/edit.ts`. Keys and UI details are in D-027.
 - The full raw-page view is one CodeMirror instance over the whole file.
 - Large pages (~220 KB exists today): render blocks lazily or virtualised, since only one CodeMirror instance exists at a time.
 
@@ -69,7 +69,7 @@ Both the server (Rust, for indexing) and the client (TS, for rendering) parse re
 - Optionally, the server returns a pre-computed reference list with each page, so the client only does presentation.
 
 ## Data model (server index)
-Current state: the index (`crates/graph/src/index.rs`) is built once at startup. Page content is always read fresh from disk, but **backlinks don't yet reflect external file changes until a restart**. The file watcher (S4) will fix that.
+Current state: the index (`crates/graph/src/index.rs`) is built at startup and updated for every page the UI writes (`Index::upsert`). Page content is always read fresh from disk, but **backlinks don't yet reflect external file changes until a restart**. The file watcher (S4) will fix that.
 
 - **Page:** `id` (normalized lowercase name), `title` (original casing), `kind` (page | journal), `path`, `aliases`, `properties`, `version` (content hash plus mtime), `journal_date?`.
 - **Block:** `page_id`, `position/path in outline`, `text range`, `properties`, `markers` (TODO…).
@@ -80,13 +80,13 @@ Current state: the index (`crates/graph/src/index.rs`) is built once at startup.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/pages` | Page list (id, title, kind, path, journal date). Also feeds autocomplete. **Implemented.** |
-| GET | `/api/pages/{name}` | `PageView`: title, kind, path (null if the page has no file yet), aliases, raw content, and **backlinks** grouped by source page (journals newest first, then pages). Resolves aliases and journal titles case-insensitively. `{name}` may contain `/`. **Implemented.** (Version comes with editing.) |
-| PUT | `/api/pages/{name}` | Save full content; body includes `base_version`; returns new version or conflict |
+| GET | `/api/pages/{name}` | `PageData`: title, kind, path (null if the page has no file yet), aliases, raw content, **backlinks** grouped by source page (journals newest first, then pages), and `version` (jj commit id read at). Resolves aliases and journal titles case-insensitively. `{name}` may contain `/`. **Implemented.** |
+| PUT | `/api/pages/{name}` | `SaveRequest {content, base_version}` → `SaveResult {version, content, path, merged, conflict}`. Creates the file on first non-empty save (journal titles → `journals/`, others → `pages/`). Stale bases are merged (D-026). 409 for an unknown base version. **Implemented.** |
 | POST | `/api/pages/{name}/append` | Append a block (used by quick-add / offline outbox); idempotency key |
 | GET | `/api/tasks` | `TaskList`: open tasks split into `attention` and `waiting`, each with next step, deadline, `days_left` and reasons, as of the server's date. `PageView` also carries `task` for task pages. **Implemented.** |
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |
 | GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |
-| GET | `/api/journals/today` | Today's journal per **server** date |
+| GET | `/api/journals/today` | Today's journal per **server** date, as `PageData` (path null if it doesn't exist yet). **Implemented.** |
 | GET | `/api/search?q=` | Name (and later full-text) search |
 | GET | `/api/events` | SSE stream: page changed/created/deleted, conflicts |
 | GET | `/assets/*` | Files from the graph's `assets/` dir |

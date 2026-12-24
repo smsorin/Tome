@@ -33,6 +33,44 @@ impl Config {
     pub fn journal_title(&self, date: NaiveDate) -> String {
         format_date(&self.journal_title_format, date)
     }
+
+    /// The date whose journal title is `title` (case-insensitive), if any.
+    /// Formats need a four-digit year (`yyyy`): every date of each year
+    /// that appears in the title is tried.
+    pub fn parse_journal_title(&self, title: &str) -> Option<NaiveDate> {
+        let title = title.trim();
+        if !self.journal_title_format.contains("yyyy") {
+            return None;
+        }
+        let bytes = title.as_bytes();
+        let mut years: Vec<i32> = Vec::new();
+        for start in 0..bytes.len().saturating_sub(3) {
+            let digits = &bytes[start..start + 4];
+            let bounded = |i: Option<usize>| {
+                i.and_then(|i| bytes.get(i))
+                    .is_none_or(|b| !b.is_ascii_digit())
+            };
+            if digits.iter().all(u8::is_ascii_digit)
+                && bounded(start.checked_sub(1))
+                && bounded(Some(start + 4))
+            {
+                let year = std::str::from_utf8(digits).ok()?.parse().ok()?;
+                if !years.contains(&year) {
+                    years.push(year);
+                }
+            }
+        }
+        years.into_iter().find_map(|year| {
+            let mut date = NaiveDate::from_ymd_opt(year, 1, 1)?;
+            while date.year() == year {
+                if self.journal_title(date).eq_ignore_ascii_case(title) {
+                    return Some(date);
+                }
+                date = date.succ_opt()?;
+            }
+            None
+        })
+    }
 }
 
 fn edn_string(text: &str, key: &str) -> Option<String> {
@@ -174,6 +212,46 @@ mod tests {
             Config::from_edn(r#":journal/page-title-format "open"#),
             Config::default()
         );
+    }
+
+    #[test]
+    fn parses_journal_titles() {
+        let slash = Config {
+            journal_title_format: "yyyy/MM/dd".into(),
+        };
+        assert_eq!(
+            slash.parse_journal_title("2026/12/24"),
+            Some(d(2026, 12, 24))
+        );
+        assert_eq!(
+            slash.parse_journal_title(" 2024/02/29 "),
+            Some(d(2024, 2, 29))
+        );
+        assert_eq!(slash.parse_journal_title("2026/02/30"), None);
+        assert_eq!(slash.parse_journal_title("Books/Fiction"), None);
+        assert_eq!(slash.parse_journal_title("12026/12/24"), None);
+        assert_eq!(slash.parse_journal_title("abc"), None);
+
+        let default = Config::default();
+        assert_eq!(
+            default.parse_journal_title("dec 24th, 2026"),
+            Some(d(2026, 12, 24))
+        );
+        assert_eq!(default.parse_journal_title("Dec 24th, 2026 notes"), None);
+
+        // Several four-digit numbers: each year is tried.
+        let odd = Config {
+            journal_title_format: "'1999' yyyy-MM-dd".into(),
+        };
+        assert_eq!(
+            odd.parse_journal_title("1999 2026-01-05"),
+            Some(d(2026, 1, 5))
+        );
+
+        let short = Config {
+            journal_title_format: "dd.MM.yy".into(),
+        };
+        assert_eq!(short.parse_journal_title("24.12.26"), None);
     }
 
     #[test]

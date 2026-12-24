@@ -3,6 +3,9 @@ import { defineConfig } from '@playwright/test'
 // Visual regression tests. Run with `make visual` (builds the UI and the
 // binary first). Update baselines deliberately: `make visual-update`.
 const port = 4748
+// Tests that write (e2e/edit.spec.ts) get their own server and graph copy, so
+// they can't change what the read-only screenshot tests see.
+export const EDIT_PORT = 4749
 
 const desktop = { viewport: { width: 1280, height: 800 } }
 const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
@@ -29,11 +32,11 @@ export default defineConfig({
     { name: 'mobile-light', use: { ...mobile, colorScheme: 'light' } },
     { name: 'mobile-dark', use: { ...mobile, colorScheme: 'dark' } },
   ],
-  webServer: {
+  webServer: [port, EDIT_PORT].map((p) => ({
     command: 'node e2e/serve.mjs',
-    url: `http://127.0.0.1:${port}/api/health`,
-    env: { TRACKER_E2E_PORT: String(port) },
+    url: `http://127.0.0.1:${p}/api/health`,
+    env: { TRACKER_E2E_PORT: String(p) },
     reuseExistingServer: false,
     timeout: 30_000,
-  },
+  })),
 })

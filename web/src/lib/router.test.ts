@@ -14,6 +14,7 @@ describe('routes', () => {
     expect(parseRoute('/page/50%')).toEqual({ name: 'page', title: '50%' })
     expect(parseRoute('/')).toEqual({ name: 'home' })
     expect(parseRoute('/tasks')).toEqual({ name: 'tasks' })
+    expect(parseRoute('/today')).toEqual({ name: 'today' })
     expect(parseRoute('/page/')).toEqual({ name: 'home' })
   })
 
