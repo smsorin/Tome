@@ -5,6 +5,8 @@ const pages = [
   { name: 'project-alpha', path: '/page/Project%20Alpha', title: 'Project Alpha' },
   { name: 'journal', path: '/page/2026%2F12%2F20', title: '2026/12/20' },
   { name: 'journal-today', path: '/page/2026%2F12%2F24', title: '2026/12/24' },
+  // color:: #D97706 tints its header (and its day in the calendar).
+  { name: 'journal-colored', path: '/page/2026%2F12%2F11', title: '2026/12/11' },
   { name: 'namespaced-with-backlinks', path: '/page/Books%2FFiction', title: 'Books/Fiction' },
   { name: 'missing-page', path: '/page/Deep%20Work', title: 'Deep Work' },
   { name: 'non-outline', path: '/page/Q%26A', title: 'Q&A' },

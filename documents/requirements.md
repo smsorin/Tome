@@ -32,7 +32,8 @@ IDs are for cross-referencing in issues and commits.
 - **J5** "Today" is always the **server's date** (server timezone), also when the client is offline or in another timezone.
 - **J3** No separate quick-add widget. **Offline:** if today's page isn't cached, show an empty page right away and let the user type. The edit is based on the last known version and reconciled by the jj merge path when back online. Never block typing on the network.
 - **J6** No journal templates: new journal pages start empty.
-- **J4** Navigate to previous and next days, and jump to a date.
+- **J4** Navigate to previous and next days, and jump to a date. The sidebar shows journals as a **calendar** of one month (today's by default, with previous/next month buttons): today is filled in, days with a journal are tinted and open it.
+- **J7** A journal's `color:: <CSS color>` page property (`#rgb`, `#rrggbb`, with optional alpha, or a color name such as `teal`) is its **day color**: its header becomes a banner in that color, and its day in the calendar is filled with it. Other values are ignored (shown as a plain property). Pages other than journals have no day color.
 
 ## Tasks
 - **T1** A page is a **task** when its page properties include `type:: task`. Task pages show a **TASK banner** with the state, the next step and the deadline.

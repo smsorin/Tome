@@ -19,8 +19,12 @@ pub struct IndexedPage {
 }
 
 impl IndexedPage {
-    fn new(summary: PageSummary, content: &str) -> Self {
+    fn new(mut summary: PageSummary, content: &str) -> Self {
         let parsed = parse_page(content);
+        summary.color = match summary.kind {
+            PageKind::Journal => crate::day_color(&parsed.page_properties),
+            PageKind::Page => None,
+        };
         let aliases = parsed
             .page_properties
             .iter()
@@ -240,6 +244,7 @@ mod tests {
             kind,
             path: format!("{title}.md"),
             journal_date: date.map(Into::into),
+            color: None,
         }
     }
 

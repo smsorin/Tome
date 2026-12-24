@@ -9,6 +9,7 @@ const result = (over: Partial<SaveResult> = {}): SaveResult => ({
   merged: false,
   conflict: false,
   task: null,
+  color: null,
   ...over,
 })
 

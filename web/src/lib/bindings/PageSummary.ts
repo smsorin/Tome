@@ -20,4 +20,8 @@ path: string,
 /**
  * ISO date (`YYYY-MM-DD`) for journals.
  */
-journal_date: string | null, };
+journal_date: string | null, 
+/**
+ * The journal's day color (`color::` page property), see [`day_color`].
+ */
+color: string | null, };

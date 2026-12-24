@@ -12,6 +12,7 @@ const summary = (title: string, kind: 'page' | 'journal', date: string | null = 
   kind,
   path: `${kind}s/${title}.md`,
   journal_date: date,
+  color: null,
 })
 
 const alphaView: PageData = {
@@ -20,6 +21,7 @@ const alphaView: PageData = {
   kind: 'page',
   path: 'pages/Alpha.md',
   journal_date: null,
+  color: null,
   aliases: [],
   task: null,
   content: '- hello [[World]]\n',
@@ -42,21 +44,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('App', () => {
-  it('lists journals newest first and pages in the sidebar', async () => {
-    mockFetch({ '/api/pages': pages })
+  it("shows journals in a calendar of the server's month, and pages in a list", async () => {
+    mockFetch({ '/api/pages': pages, '/api/today': { date: '2026-12-24' } })
     render(App)
 
     const nav = screen.getByRole('navigation')
     await within(nav).findByText('Alpha')
-    const links = within(nav).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
+    expect(await within(nav).findByText('December 2026')).toBeInTheDocument()
+    const links = within(nav).getAllByRole('link').map((a) => [a.getAttribute('aria-label') ?? a.textContent, a.getAttribute('href')])
     expect(links).toEqual([
       ['Today', '/today'],
       ['Tasks', '/tasks'],
-      ['2026/12/24', '/page/2026%2F12%2F24'],
       ['2026/12/20', '/page/2026%2F12%2F20'],
-      ['Undated', '/page/Undated'],
+      ['2026/12/24', '/page/2026%2F12%2F24'],
+      // A journal whose file name isn't a date can't go in the calendar.
       ['Alpha', '/page/Alpha'],
+      ['Undated', '/page/Undated'],
     ])
+    expect(within(nav).getByRole('link', { name: '2026/12/24' })).toHaveClass('is-today')
     expect(screen.getByText(/Pick a page/)).toBeInTheDocument()
   })
 

@@ -102,7 +102,13 @@
   }
 
   function saved(result: SaveResult, sent: string, adopt: boolean) {
-    if (page) page.task = result.task
+    if (page) {
+      page.task = result.task
+      page.color = result.color
+      // Keep the sidebar calendar's color in step.
+      const listed = pageList.pages.find((p) => p.path === result.path)
+      if (listed) listed.color = result.color
+    }
     if (page && page.path === null && result.path !== null) {
       page.path = result.path
       void loadPages()
@@ -248,7 +254,7 @@
   <p class="error">{error}</p>
 {:else if page}
   <article class="page">
-    <header class="page-header">
+    <header class={['page-header', { 'day-colored': page.color }]} style:--day={page.color}>
       <h1>{page.title}</h1>
       {#if statusText}
         <span class={['save-status', saver!.status]} role="status">{statusText}</span>

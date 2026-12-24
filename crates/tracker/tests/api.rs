@@ -120,6 +120,7 @@ async fn lists_pages() {
             "Renew passport",
             "Tax return",
             "Write report",
+            "2026/12/11",
             "2026/12/20",
             "2026/12/24"
         ]
@@ -423,6 +424,44 @@ async fn saves_return_the_task_banner_for_the_new_content() {
     let page = get_json(&app, "/api/pages/Plan%20trip").await;
     let result = save(&app, "Plan%20trip", "- just notes\n", &page["version"]).await;
     assert_eq!(result["task"], serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn journal_day_colors_and_today() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let today = get_json(&app, "/api/today").await;
+    assert_eq!(today["date"], "2026-12-24");
+
+    let pages = get_json(&app, "/api/pages").await;
+    let color = |title: &str| {
+        pages
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["title"] == title)
+            .unwrap()["color"]
+            .clone()
+    };
+    assert_eq!(color("2026/12/11"), "#d97706");
+    assert_eq!(color("2026/12/20"), serde_json::Value::Null);
+
+    // Saves return the new color, and the page list follows.
+    let page = get_json(&app, "/api/pages/2026%2F12%2F20").await;
+    assert_eq!(page["color"], serde_json::Value::Null);
+    let content = format!("color:: teal\n\n{}", page["content"].as_str().unwrap());
+    let result = save(&app, "2026%2F12%2F20", &content, &page["version"]).await;
+    assert_eq!(result["color"], "teal");
+    let page = get_json(&app, "/api/pages/2026%2F12%2F20").await;
+    assert_eq!(page["color"], "teal");
+    let result = save(
+        &app,
+        "Q%26A",
+        "color:: teal\n",
+        &get_json(&app, "/api/pages/Q%26A").await["version"],
+    )
+    .await;
+    assert_eq!(result["color"], serde_json::Value::Null);
 }
 
 #[tokio::test]

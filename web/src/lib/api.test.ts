@@ -21,7 +21,7 @@ describe('api.pages', () => {
 
 describe('api.save', () => {
   it('PUTs the content with its base version', async () => {
-    const result = { version: 'v2', content: '- a\n', path: 'pages/A.md', merged: false, conflict: false, task: null }
+    const result = { version: 'v2', content: '- a\n', path: 'pages/A.md', merged: false, conflict: false, task: null, color: null }
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify(result)))
     vi.stubGlobal('fetch', fetch)
 
