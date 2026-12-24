@@ -82,7 +82,7 @@ IDs are for cross-referencing in issues and commits.
 - **V2** The client always knows the jj version its content is based on. Offline or stale edits are applied **on top of that version** and then rebased/merged by jj onto the current state.
 - **V3** If jj merges cleanly, nothing is shown to the user. If it conflicts, the file stays in the conflicted state, is **committed as-is** (jj supports conflicted commits), and the user is notified, then fixes it manually (for now).
 - **V4** Auto-commits go into the **main history**: the server advances the `main` bookmark (configurable) to each new commit.
-- **V5** The server **pushes once a day** (`jj git push` of the main bookmark to the configured remote, default `origin`). On failure it retries later and notifies the user, never force-pushes, and has a config flag to disable it.
+- **V5** *(Dropped for now, D-033.)* No push to a remote: backups of the notes are made outside Tracker.
 - **V6** Tests and development never use the real notes directory; they use synthetic fixture graphs created by the tests (temp dirs with `jj git init`).
 
 ## Non-functional

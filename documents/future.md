@@ -15,4 +15,5 @@
 - TODO/DONE task views across the graph.
 - Graph/link visualisation.
 - Conflict resolution UI (side-by-side merge) instead of "fix it manually".
+- Pushing to a remote (dropped from the MVP, D-033): a daily `jj git push` of `main`, never forced. In Docker it would need an SSH client, mounted credentials and a passwd entry for the `--user` uid.
 - Assets upload (photos from phone into `assets/`).

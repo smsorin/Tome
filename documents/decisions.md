@@ -65,8 +65,8 @@ Never modify or run against `../Journals`. Use synthetic fixtures and temp repos
 ## D-021 — Network defaults (2026-12-24, accepted)
 Default `127.0.0.1:4747`. `--listen-all` / `--bind` to expose it. The proxy serves the app at the root of its own domain.
 
-## D-022 — History & push (2026-12-24, accepted)
-Auto-commits go into the main history (the `main` bookmark advances). Conflicted files are committed as-is. A daily push to the remote, never forced.
+## D-022 — History & push (2026-12-24, accepted; push dropped by D-033)
+Auto-commits go into the main history (the `main` bookmark advances). Conflicted files are committed as-is. ~~A daily push to the remote, never forced.~~
 
 ## D-023 — Non-jj directory: refuse to start (2026-12-24, accepted)
 Print a hint and never initialise a repo automatically.
@@ -125,7 +125,10 @@ Amends D-011, which planned a rebase in a server-owned jj workspace.
 - Known limit: the same day's journal started offline on two devices (or offline and on the desktop) both add to an empty file, and the merge conflicts. Both versions are kept between markers; an append-aware merge could resolve this later.
 
 ## D-032 — Docker image; the notes must be a mounted volume (2026-12-24, proposed)
-- **Image:** a multi-stage `Dockerfile` builds the UI (node), jj (`cargo install jj-cli --locked`, pinned by `JJ_VERSION`, so nothing prebuilt is downloaded) and the server, into a `debian:trixie-slim` runtime with only the two binaries, `git` (jj pushes through it, V5), `tzdata` and CA certificates. `compose.yaml` is an example. `make docker` builds it; `make docker-test` (`docker/test.sh`, not part of `make check` because it needs a Docker daemon and a long build) checks the refusals below and that a mounted fixture copy is served.
+- **Image:** a multi-stage `Dockerfile` builds the UI (node), jj (`cargo install jj-cli --locked`, pinned by `JJ_VERSION`, so nothing prebuilt is downloaded) and the server, into a `debian:trixie-slim` runtime with only the two binaries and `tzdata`. `compose.yaml` is an example. `make docker` builds it; `make docker-test` (`docker/test.sh`, not part of `make check` because it needs a Docker daemon and a long build) checks the refusals below and that a mounted fixture copy is served.
 - **The notes are never inside the container.** There is no `VOLUME` (an anonymous volume would let it start with notes that vanish with it). The entrypoint is `tracker --require-mount --bind 0.0.0.0` with working directory `/notes`; arguments to `docker run` are appended, so they can't drop the check. `--require-mount` refuses to start unless DIR lies on a mount other than `/`, per `/proc/self/mountinfo`. An empty or anonymous volume is then refused by the jj check (D-023).
 - **Writes must work:** at every start (not only in Docker) the server checks it can create a file in `.jj`, and refuses with a hint about read-only mounts and `--user $(id -u):$(id -g)`. Otherwise a wrong owner would only show up as failed saves. The image runs as uid 1000 by default, so files stay owned by the user, not root.
 - **Server date:** containers default to UTC, so `TZ` should be set (D-009); `tzdata` is included for it. jj's identity for commits comes from `JJ_USER` / `JJ_EMAIL` (default `Tracker` / `tracker@localhost`).
+
+## D-033 — No push to a remote, for now (2026-12-24, accepted)
+Drops the daily push (V5, D-022). The user's remote is an NFS mount, and backups will be made by an automated job on the machine that holds the notes, not by Tracker. Tracker never runs `jj git push` or `fetch`, so it needs no credentials, and the Docker image needs neither `git` nor an SSH client. Revisit if a networked remote is wanted (see future.md).
