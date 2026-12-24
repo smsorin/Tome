@@ -55,7 +55,7 @@ Today drops the user into today's journal with the cursor ready. Offline with no
 Small, efficient visuals. Detailed UI is decided per feature.
 
 ## D-018 — AI: provider-agnostic, Claude and Gemini (2026-12-24, accepted)
-Server-side only. Sending notes (or parts) to the provider for AI requests is accepted.
+Server-side only. Sending notes (or parts) to the provider for AI requests is accepted. Amended by D-041: with embeddings turned on, all notes are sent, not just those needed for a request.
 
 ## D-019 — Project name stays "Tracker" (2026-12-24, accepted)
 
@@ -173,11 +173,11 @@ Against somebody glancing at the screen, not against anyone using the device: th
 - On phones the header now stays at the top while scrolling, so that Privacy (and Today, J1) are always in reach.
 
 ## D-039 — AI provider interfaces: `crates/ai` (2026-12-24, proposed)
-Implements D-018. Only the interfaces and the two providers so far: no API route or UI uses them yet, so Tracker still sends nothing anywhere.
+Implements D-018. Only the interfaces and the two providers so far: no API route or UI used them at first. Embeddings are used since D-041.
 - **Two traits, not one:** `Assistant` (`ask`: a question in, an answer out) and `Embedder` (`embed`: texts in, vectors out). Anthropic has no embedding model, so Claude is only an `Assistant` and Gemini is both. The two can come from different providers.
 - **`Provider`** is the list of known providers. It parses the name used in configuration and creates the assistant or embedder. Adding a provider is one module plus one variant.
 - **One question at a time.** No conversations: both providers want their own opaque "thinking" data sent back with the history, so a conversation needs a provider-specific part that we'll design when a feature needs it. No streaming either, for the same reason: nothing shows an answer yet.
-- **Embeddings** say whether a text is a document or a query, because models embed the two differently. Vectors have length 1, and those of different models or sizes can't be compared, so whoever stores them must store the model too. This part is a minimal draft, still to be worked out.
+- **Embeddings** say whether a text is a document or a query, because models embed the two differently. Vectors have length 1, and those of different models or sizes can't be compared, so whoever stores them must store the model too.
 - **Errors** are grouped by what the caller can do: fix the key, wait, try later, or tell the user there's no answer.
 - **Claude** uses Anthropic's official Rust SDK (beta, so upgrades may need changes). Default model `claude-opus-5-6` (OK'd by the user, like those of Gemini; D-040 makes them settings). If its safety filter declines a question, Anthropic retries it on another Claude model; `Answer.model` says which one answered.
 - **Gemini** has no Rust SDK from Google, so it's called over REST with `reqwest` (which the Anthropic SDK uses too). It uses the Interactions API, since Google calls the older `generateContent` legacy. Default models `gemini-helium` and `gemini-embedding-2` (768 dimensions).
@@ -191,3 +191,16 @@ Implements D-018. Only the interfaces and the two providers so far: no API route
 - **No API keys in the file:** it's versioned with the notes, and would put them in the history and in every backup. They come from `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`. A missing key turns that part off with a warning in the log; the notes stay available. Error messages never quote the file's lines, in case a key was put there by mistake.
 - Changes take effect at the next start.
 - What the server stores for itself, such as approved devices, stays in `.jj/tracker/` (D-034), which isn't versioned.
+
+## D-041 — Embeddings: suggesting pages by meaning (2026-12-24, accepted)
+Typing `#gifts` suggests [[Christmas]], even if nothing is called "gifts".
+- **Privacy (amends D-018):** with `[ai.embeddings]` in `.tracker` and an API key, every sentence of the notes is sent to the provider once, and then each new or changed one, plus what is typed after `#` or `[[` when typing pauses. Without them, nothing is. Code, URLs, properties, block references and macros are never sent, as they aren't prose and may hold secrets.
+- **What a page is about** (`crates/graph/src/passages.rs`): its title and aliases, the sentences on it, and the sentences elsewhere that link to it. A page is as close as its closest passage. Pages that are only linked to and have no file count too. Journals are never suggested, but their sentences count for the pages they link to.
+- **Sentences** are split with `unicode-segmentation`, and Markdown is removed with `pulldown-cmark`. A line break ends a sentence.
+- **When:** in the background, at startup for whatever isn't stored yet, and after edits once there were none for a minute, so half-typed sentences aren't sent. After a failure it tries again, from a minute later up to an hour. Files changed outside Tracker are noticed at the next start (S4).
+- **Storage:** `.jj/tracker/embeddings.redb`, a `redb` key-value file: transactions, checksums, pure Rust. Not versioned, like the approved devices (D-034). It's only a cache: a damaged file is renamed to `.damaged` and made again from the notes. The key is a hash of the model, the vector size and the text, so moved or repeated sentences cost nothing, and another model starts over. Vectors that aren't used any more are removed.
+- **Size:** one byte per number instead of four, scaled per vector, since only the direction matters. Measured: 0.84 KB per sentence after packing (at every start; up to 1.8 KB before).
+- **Search:** `usearch`, an in-memory index and not a database, filled from the file at startup. Measured with 10,000 generated vectors: 1 s to load, under 0.5 ms to search, 1.7 KB of memory each. It's C++, so building needs a C++ compiler.
+- **Not enough memory:** if the vectors need more than half of what's free (in the container, if there is one), suggestions are off, with a warning in the log. `TODO` in `related.rs`: search the file on disk instead.
+- **UI:** matches by name show at once, as before. Related pages follow 300 ms after the last key, below them, on a purple background and labelled "related" (at most 5). Enter never picks one that wasn't chosen: if no name matches, the first option is what was typed, labelled "new page". Offline, or if the provider fails or takes longer than 3 s, there are just none.
+- **Still a guess:** `MIN_SIMILARITY`, below which nothing is suggested. To be tuned with `cargo run -p ai --example similarity` on made-up notes.

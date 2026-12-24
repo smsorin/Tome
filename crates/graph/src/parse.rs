@@ -277,6 +277,39 @@ pub fn scan_refs(text: &str) -> Vec<String> {
     out
 }
 
+/// `text` without fenced code blocks and inline code.
+pub(crate) fn strip_code(text: &str) -> String {
+    let mut out = String::new();
+    let mut fence = None;
+    for line in text.lines() {
+        let was_in_fence = fence.is_some();
+        fence = update_fence(fence, line);
+        if was_in_fence || fence.is_some() {
+            continue;
+        }
+        let b = line.as_bytes();
+        let (mut kept, mut i) = (0, 0);
+        while i < b.len() {
+            match b[i] {
+                b'`' => {
+                    let run = b[i..].iter().take_while(|&&c| c == b'`').count();
+                    let start = i;
+                    i += run;
+                    if let Some(end) = closing_backticks(b, i, run) {
+                        out.push_str(&line[kept..start]);
+                        (kept, i) = (end, end);
+                    }
+                }
+                b'\\' if b.get(i + 1).is_some_and(u8::is_ascii_punctuation) => i += 2,
+                _ => i += 1,
+            }
+        }
+        out.push_str(&line[kept..]);
+        out.push('\n');
+    }
+    out
+}
+
 const TAG_STOP: &[u8] = b",;!?\"'()[]{}*~`<>";
 
 fn scan_line(line: &str, out: &mut Vec<String>) {

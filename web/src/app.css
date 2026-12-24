@@ -232,6 +232,8 @@ button.empty {
 }
 .cm-tooltip-autocomplete > ul { font-family: inherit !important; }
 .cm-tooltip-autocomplete > ul > li { padding: 0.15rem 0.6rem !important; }
+.cm-tooltip-autocomplete > ul > li.related { background: color-mix(in srgb, #a855f7 16%, var(--bg)); }
+.cm-tooltip-autocomplete .cm-completionDetail { margin-left: 0.6em; font-size: 0.85em; font-style: normal; opacity: 0.7; }
 .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent) !important; color: #fff !important; }
 .edit-toolbar { display: none; }
 

@@ -7,6 +7,7 @@ pub mod config;
 pub mod index;
 mod names;
 pub mod parse;
+pub mod passages;
 pub mod task;
 
 use std::collections::BTreeMap;

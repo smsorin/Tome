@@ -248,6 +248,36 @@ test('autocomplete page names', async ({ page }, info) => {
   await expect(editor(page)).toHaveText('Links: [[Project Alpha]]')
 })
 
+test('autocomplete adds related pages', async ({ page }, info) => {
+  // The provider is replaced here; crates/tracker/tests/related.rs tests the server.
+  await page.route('**/api/related?*', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q')
+    return route.fulfill({ json: q === 'trip' ? ['Books/Fiction', 'Renew passport'] : ['Plan trip', 'Renew passport'] })
+  })
+  const title = pageName(info, 'Edit related')
+  await put(page.request, title, '- Links: \n')
+  await page.goto(url(title))
+  await block(page, 'Links').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('#trip')
+  await expect(page.getByRole('option', { name: 'Renew passport' })).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await shot(page, 'edit-related.png')
+
+  // Nothing matches by name: what was typed comes first.
+  await page.keyboard.press('Escape')
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace')
+  await page.keyboard.type('[[vacation')
+  await expect(page.getByRole('option', { name: 'Renew passport' })).toBeVisible()
+  await expect(page.getByRole('option', { selected: true })).toContainText('vacation')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await shot(page, 'edit-related-only.png')
+  await page.clock.setFixedTime(FROZEN_NOW.getTime() + 1000)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(editor(page)).toHaveText('Links: [[Plan trip]]')
+})
+
 test('create a page by writing in it', async ({ page }, info) => {
   const title = pageName(info, 'Brand new page')
   await page.goto(url(title))

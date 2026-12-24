@@ -9,13 +9,13 @@ Design docs live in [`documents/`](documents/README.md).
 crates/tracker   binary: CLI, axum server, embedded UI
 crates/graph     pages/journals discovery, parsing, index (pure)
 crates/vcs       jj CLI wrapper
-crates/ai        AI providers (Claude, Gemini) behind common traits; no feature uses them yet
+crates/ai        AI providers (Claude, Gemini) behind common traits
 web/             Svelte 5 + TypeScript + Vite
 tests/fixtures/  synthetic notes graph used by tests and dev
 ```
 
 ## Requirements
-- Rust (via `rustup`), `npm`, `jj`.
+- Rust (via `rustup`), a C++ compiler, `npm`, `jj`.
 - For coverage and visual tests (one-time):
   ```sh
   rustup component add llvm-tools-preview
@@ -50,11 +50,13 @@ Settings of a notes directory live in an optional TOML file named `.tracker` in 
 provider = "claude"                # claude or gemini
 model = "claude-opus-5-6"          # optional: the provider's default (gemini: gemini-helium)
 
-[ai.embeddings]                    # off without this section
+[ai.embeddings]                    # suggests related pages; off without this section
 provider = "gemini"                # only gemini has embeddings
 model = "gemini-embedding-2"       # optional
 ```
-API keys don't go in this file, because it's versioned with the notes. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in the server's environment (in Docker: `-e ANTHROPIC_API_KEY`). No feature uses the AI settings yet (D-039, D-040).
+API keys don't go in this file, because it's versioned with the notes. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in the server's environment (in Docker: `-e ANTHROPIC_API_KEY`). Nothing uses the assistant yet.
+
+**With embeddings on, all your notes are sent to that provider**, sentence by sentence (without code and URLs), along with what you type after `#` or `[[`. In return, the autocomplete also suggests pages by meaning, on a purple background (D-041). The results are kept in `.jj/tracker/embeddings.redb`, which can be deleted at any time.
 
 ### Docker
 ```sh

@@ -197,6 +197,12 @@ export const api = {
   tasks: () => getJson<TaskList>('/api/tasks'),
   /** Lowercase names (titles, aliases, done tasks) whose links open a task. */
   taskNames: () => getJson<string[]>('/api/task-names'),
+  /** Titles of pages close in meaning to `text`; none if that can't be found out. */
+  related: async (text: string): Promise<string[]> => {
+    if (!connection.online) return []
+    const path = `/api/related?q=${encodeURIComponent(text)}`
+    return (await fetchJson<string[]>(path).catch(() => null)) ?? []
+  },
   /** Resolves whether or not the server answers; updates `connection`. */
   ping: () => fetchJson('/api/health').then(() => {}),
 }

@@ -20,7 +20,8 @@
 │   └─ Writer: atomic writes, version check                             │
 │  VCS service: wraps `jj` CLI (snapshot, batched commits, merge        │
 │               workspace, conflict detection)                          │
-│  AI providers (crates/ai): Claude, Gemini (no feature uses them yet)  │
+│  AI providers (crates/ai): Claude, Gemini                             │
+│  Related pages: embeddings in .jj/tracker/, searched in memory        │
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │
                          LogSeq graph dir (md files) + .jj
@@ -90,6 +91,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | PUT | `/api/done/{name}` | Marks a task done: moves its file from `pages/` to `done/` and returns its `PageData`. Repeating it is harmless. 409 if it isn't a task or the name is taken. **Implemented.** |
 | PUT | `/api/open/{name}` | Reopens a done task: moves its file from `done/` back to `pages/`. Same answers as `/api/done/{name}`. **Implemented.** |
 | GET | `/api/task-names` | Lowercase names whose links open a task: titles and aliases of open and done tasks. For the TASK badge on links (D-036). **Implemented.** |
+| GET | `/api/related?q=` | Titles of up to 5 pages close in meaning to `q`, best first; empty if embeddings are off or fail (D-041). **Implemented.** |
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |
 | GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |
 | GET | `/api/journals/today` | Today's journal per **server** date, as `PageData` (path null if it doesn't exist yet). **Implemented.** |

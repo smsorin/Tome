@@ -1,0 +1,212 @@
+//! Related pages, end to end but for the provider: a fake one that knows
+//! what a few words mean.
+
+mod common;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use ai::{Embedder, Purpose};
+use axum::body::Body;
+use axum::http::Request;
+use http_body_util::BodyExt;
+use tokio::task::JoinHandle;
+use tower::ServiceExt;
+use tracker::AppState;
+use tracker::related::{self, Related};
+
+const TOPICS: [&[&str]; 3] = [
+    &["zoo", "giraffe", "elephant"],
+    &["bike", "tyre", "wheels"],
+    &["xyzzy"],
+];
+
+/// What was sent to the provider, and whether it's down.
+#[derive(Clone, Default)]
+struct Provider {
+    sent: Arc<Mutex<Vec<String>>>,
+    down: Arc<AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl Embedder for Provider {
+    fn model(&self) -> &str {
+        "fake"
+    }
+    fn dimensions(&self) -> usize {
+        TOPICS.len() + 1
+    }
+    async fn embed(&self, texts: &[String], purpose: Purpose) -> ai::Result<Vec<Vec<f32>>> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(ai::Error::RateLimited {
+                message: "down".into(),
+                retry_after: Some(Duration::from_millis(1)),
+            });
+        }
+        if purpose == Purpose::Document {
+            self.sent.lock().unwrap().extend_from_slice(texts);
+        }
+        let vector = |text: &String| {
+            let text = text.to_lowercase();
+            let mut v: Vec<f32> = TOPICS
+                .iter()
+                .map(|words| words.iter().any(|w| text.contains(w)) as u8 as f32)
+                .collect();
+            v.push(if v.contains(&1.0) { 0.0 } else { 1.0 });
+            v
+        };
+        Ok(texts.iter().map(vector).collect())
+    }
+}
+
+struct Server {
+    app: axum::Router,
+    task: JoinHandle<()>,
+}
+
+fn start(dir: &std::path::Path, provider: &Provider, free_memory: fn() -> u64) -> Server {
+    let mut related = Related::new(Box::new(provider.clone())).unwrap();
+    related.quiet = Duration::from_millis(50);
+    related.retry = Duration::from_millis(10);
+    related.free_memory = free_memory;
+    let related = Arc::new(related);
+    let mut state = AppState::open(dir).unwrap();
+    state.related = Some(related.clone());
+    let state = Arc::new(state);
+    let task = tokio::spawn(related::run(state.clone(), related));
+    Server {
+        app: tracker::router(state),
+        task,
+    }
+}
+
+const PLENTY: fn() -> u64 = || 1 << 30;
+
+impl Server {
+    async fn send(&self, request: Request<Body>) -> serde_json::Value {
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        assert!(response.status().is_success(), "{}", response.status());
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    async fn related(&self, q: &str) -> Vec<String> {
+        let request = Request::get(format!("/api/related?q={q}")).body(Body::empty());
+        serde_json::from_value(self.send(request.unwrap()).await).unwrap()
+    }
+
+    /// Waits until `q` finds exactly `expected`.
+    async fn wait_for(&self, q: &str, expected: &[&str]) {
+        let mut found = Vec::new();
+        for _ in 0..500 {
+            found = self.related(q).await;
+            if found == expected {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{q}: found {found:?} instead of {expected:?}");
+    }
+
+    async fn save(&self, title: &str, content: &str) {
+        let uri = format!("/api/pages/{title}");
+        let get = Request::get(&uri).body(Body::empty()).unwrap();
+        let version = self.send(get).await["version"].clone();
+        let body = serde_json::json!({"content": content, "base_version": version});
+        let put = Request::put(&uri)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()));
+        self.send(put.unwrap()).await;
+    }
+
+    async fn stop(self) {
+        self.task.abort();
+        let _ = self.task.await;
+    }
+}
+
+fn notes() -> tempfile::TempDir {
+    let dir = common::fixture_repo();
+    std::fs::write(dir.path().join("pages/Zoo.md"), "- `xyzzy`\n").unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn finds_related_pages_and_follows_edits() {
+    let dir = notes();
+    let provider = Provider::default();
+    let server = start(dir.path(), &provider, PLENTY);
+    server.wait_for("giraffe", &["Zoo"]).await;
+    server.wait_for("tyre", &["Fix bike"]).await;
+    assert_eq!(server.related("").await, [""; 0]);
+    assert_eq!(server.related("xyzzy").await, [""; 0], "code isn't sent");
+
+    // By a sentence elsewhere that links to it.
+    server.save("Notes", "- Bought elephants for #Anna\n").await;
+    server.wait_for("giraffe", &["Anna", "Notes", "Zoo"]).await;
+    server.save("Notes", "- Nothing\n").await;
+    server.wait_for("giraffe", &["Zoo"]).await;
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn embeds_each_sentence_only_once() {
+    let dir = notes();
+    let provider = Provider::default();
+    let server = start(dir.path(), &provider, PLENTY);
+    server.wait_for("giraffe", &["Zoo"]).await;
+    server.stop().await;
+    let mut sent = std::mem::take(&mut *provider.sent.lock().unwrap());
+    let total = sent.len();
+    sent.sort();
+    sent.dedup();
+    assert_eq!(sent.len(), total);
+
+    let server = start(dir.path(), &provider, PLENTY);
+    server.wait_for("giraffe", &["Zoo"]).await;
+    server.stop().await;
+    assert_eq!(*provider.sent.lock().unwrap(), [""; 0]);
+}
+
+#[tokio::test]
+async fn recovers_when_the_provider_is_back() {
+    let dir = notes();
+    let provider = Provider::default();
+    let server = start(dir.path(), &provider, PLENTY);
+    server.wait_for("giraffe", &["Zoo"]).await;
+
+    provider.down.store(true, Ordering::SeqCst);
+    // No suggestions, but no error either.
+    assert_eq!(server.related("giraffe").await, [""; 0]);
+    server.save("Notes", "- Elephants\n").await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    provider.down.store(false, Ordering::SeqCst);
+    server.wait_for("giraffe", &["Notes", "Zoo"]).await;
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn is_off_without_enough_memory_or_a_usable_file() {
+    let dir = notes();
+    let provider = Provider::default();
+    let server = start(dir.path(), &provider, || 1000);
+    server.task.await.unwrap();
+    assert_eq!(*provider.sent.lock().unwrap(), [""; 0]);
+
+    let blocked = notes();
+    std::fs::create_dir_all(blocked.path().join(".jj/tracker/embeddings.redb")).unwrap();
+    let server = start(blocked.path(), &provider, PLENTY);
+    server.task.await.unwrap();
+}
+
+#[tokio::test]
+async fn is_off_by_default() {
+    let dir = notes();
+    let state = AppState::open(dir.path()).unwrap();
+    let server = Server {
+        app: tracker::router(Arc::new(state)),
+        task: tokio::spawn(async {}),
+    };
+    assert_eq!(server.related("giraffe").await, [""; 0]);
+}

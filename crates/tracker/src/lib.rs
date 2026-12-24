@@ -5,6 +5,8 @@ pub mod cli;
 pub mod config;
 pub mod devices;
 pub mod mount;
+pub mod related;
+mod store;
 pub mod write;
 
 use std::future::Future;
@@ -13,7 +15,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use anyhow::Context;
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, Path, Request, State},
+    extract::{ConnectInfo, Path, Query, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -33,8 +35,10 @@ pub struct AppState {
     pub today_override: Option<chrono::NaiveDate>,
     /// Approved devices, with `--approve-devices` (D-034); `None` answers everyone.
     pub devices: Option<devices::Devices>,
-    /// The AI providers set up in `.tracker` (D-040). Not used by any route yet.
-    pub ai: config::Ai,
+    /// The assistant set up in `.tracker` (D-040). Not used by any route yet.
+    pub assistant: Option<Box<dyn ai::Assistant>>,
+    /// Finds related pages, if embeddings are set up in `.tracker` (D-041).
+    pub related: Option<Arc<related::Related>>,
     /// Serializes writes, so each save sees the result of the previous one.
     writes: Mutex<()>,
 }
@@ -92,7 +96,8 @@ impl AppState {
             repo,
             today_override: None,
             devices: None,
-            ai: config::Ai::default(),
+            assistant: None,
+            related: None,
             writes: Mutex::new(()),
         })
     }
@@ -103,6 +108,14 @@ impl AppState {
 
     fn index(&self) -> std::sync::RwLockReadGuard<'_, graph::Index> {
         self.index.read().expect("index lock poisoned")
+    }
+
+    /// Every change to the index goes through here.
+    fn update_index(&self, update: impl FnOnce(&mut graph::Index)) {
+        update(&mut self.index.write().expect("index lock poisoned"));
+        if let Some(related) = &self.related {
+            related.notes_changed();
+        }
     }
 
     /// The page view for `name`, with the version it was read at. The repo
@@ -177,10 +190,7 @@ impl AppState {
             write::atomic_write(self.graph.root(), &path, &content)
                 .map_err(|e| anyhow::Error::from(e).context(format!("writing {path}")))?;
             if let Some(summary) = self.graph.summarize(&path) {
-                self.index
-                    .write()
-                    .expect("index lock poisoned")
-                    .upsert(summary, &content);
+                self.update_index(|index| index.upsert(summary, &content));
             }
             tracing::info!(path, merged, conflict, "saved");
         }
@@ -231,10 +241,7 @@ impl AppState {
                 return refuse(format!("the page {other} already goes by that name"));
             }
             self.move_file(&path, &format!("{}/{file}", graph::DONE_DIR))?;
-            self.index
-                .write()
-                .expect("index lock poisoned")
-                .remove(&path);
+            self.update_index(|index| index.remove(&path));
             tracing::info!(path, "marked done");
         }
         Ok(self.page_data(&title)?)
@@ -270,10 +277,7 @@ impl AppState {
             }
             self.move_file(&path, &to)?;
             let summary = self.graph.summarize(&to).expect("a .md file in pages/");
-            self.index
-                .write()
-                .expect("index lock poisoned")
-                .upsert(summary, &page.content);
+            self.update_index(|index| index.upsert(summary, &page.content));
             tracing::info!(path, "reopened");
         }
         Ok(self.page_data(&title)?)
@@ -306,7 +310,11 @@ pub async fn run(
     mount::require_writable(state.repo.root())?;
     state.today_override = args.today;
     let config = config::Config::load(state.repo.root())?;
-    state.ai = config.ai.connect(|name| std::env::var(name).ok())?;
+    let ai = config.ai.connect(|name| std::env::var(name).ok())?;
+    state.assistant = ai.assistant;
+    if let Some(embedder) = ai.embedder {
+        state.related = Some(Arc::new(related::Related::new(embedder)?));
+    }
     if args.approve_devices {
         state.devices = Some(devices::Devices::open(state.repo.root())?);
     }
@@ -322,7 +330,11 @@ pub async fn run(
         .with_context(|| format!("binding {addr}"))?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
-    let app = router(Arc::new(state)).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let state = Arc::new(state);
+    if let Some(related) = &state.related {
+        tokio::spawn(related::run(state.clone(), related.clone()));
+    }
+    let app = router(state).into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown)
         .await?;
@@ -341,6 +353,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/today", get(today_date))
         .route("/tasks", get(list_tasks))
         .route("/task-names", get(list_task_names))
+        .route("/related", get(related_pages))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             approved_devices,
@@ -584,6 +597,26 @@ async fn list_tasks(State(state): State<Arc<AppState>>) -> Json<graph::TaskList>
 /// Lowercase names whose links open a task, for the TASK badge on links.
 async fn list_task_names(State(state): State<Arc<AppState>>) -> Json<Vec<String>> {
     Json(state.graph.task_names(&state.index()))
+}
+
+#[derive(Debug, Deserialize)]
+struct RelatedQuery {
+    q: String,
+}
+
+/// Titles of pages close in meaning to `q`, best first. Empty if embeddings
+/// aren't set up, or if the provider fails: these are only suggestions.
+async fn related_pages(
+    State(state): State<Arc<AppState>>,
+    Query(RelatedQuery { q }): Query<RelatedQuery>,
+) -> Json<Vec<String>> {
+    let Some(related) = &state.related else {
+        return Json(Vec::new());
+    };
+    Json(related.search(&q).await.unwrap_or_else(|e| {
+        tracing::warn!("finding related pages failed: {e:#}");
+        Vec::new()
+    }))
 }
 
 #[derive(Debug, thiserror::Error)]
