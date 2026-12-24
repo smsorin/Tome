@@ -20,7 +20,7 @@
 │   └─ Writer: atomic writes, version check                             │
 │  VCS service: wraps `jj` CLI (snapshot, batched commits, merge        │
 │               workspace, conflict detection)                          │
-│  (future) AI service: proxies requests to an AI provider              │
+│  AI providers (crates/ai): Claude, Gemini (not used by the server yet)│
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │
                          LogSeq graph dir (md files) + .jj
@@ -104,6 +104,7 @@ Versions are jj commit ids, opaque to the client. Every write carries `base_vers
 /crates/tracker      (binary: server, CLI)
 /crates/graph        (parsing, index — pure, well-tested)
 /crates/vcs          (jj wrapper)
+/crates/ai           (AI providers behind the `Assistant` and `Embedder` traits, D-039)
 /web                 (Svelte app; built output embedded by crates/tracker)
 /tests/fixtures      (shared Markdown fixtures for Rust + TS parser tests; graph/ = synthetic LogSeq graph)
 /documents           (this documentation)

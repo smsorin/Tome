@@ -171,3 +171,15 @@ Against somebody glancing at the screen, not against anyone using the device: th
 - The switch is remembered per browser, so a reload stays blurred. Pressing it keeps the cursor in the block being edited.
 - If a save merges changes made elsewhere while nothing is being edited, everything is blurred again, because the blocks may have moved.
 - On phones the header now stays at the top while scrolling, so that Privacy (and Today, J1) are always in reach.
+
+## D-039 — AI provider interfaces: `crates/ai` (2026-12-24, proposed)
+Implements D-018. Only the interfaces and the two providers so far: no API route, UI or configuration uses them yet, so Tracker still sends nothing anywhere.
+- **Two traits, not one:** `Assistant` (`ask`: a question in, an answer out) and `Embedder` (`embed`: texts in, vectors out). Anthropic has no embedding model, so Claude is only an `Assistant` and Gemini is both. The two can come from different providers.
+- **`Provider`** is the list of known providers. It parses the name used in configuration and creates the assistant or embedder. Adding a provider is one module plus one variant.
+- **One question at a time.** No conversations: both providers want their own opaque "thinking" data sent back with the history, so a conversation needs a provider-specific part that we'll design when a feature needs it. No streaming either, for the same reason: nothing shows an answer yet.
+- **Embeddings** say whether a text is a document or a query, because models embed the two differently. Vectors have length 1, and those of different models or sizes can't be compared, so whoever stores them must store the model too. This part is a minimal draft, still to be worked out.
+- **Errors** are grouped by what the caller can do: fix the key, wait, try later, or tell the user there's no answer.
+- **Claude** uses Anthropic's official Rust SDK (beta, so upgrades may need changes). Default model `claude-opus-5-6`. If its safety filter declines a question, Anthropic retries it on another Claude model; `Answer.model` says which one answered.
+- **Gemini** has no Rust SDK from Google, so it's called over REST with `reqwest` (which the Anthropic SDK uses too). It uses the Interactions API, since Google calls the older `generateContent` legacy. Default models `gemini-helium` and `gemini-embedding-2` (768 dimensions).
+- **Privacy:** Google keeps Interactions requests by default, so we always send `store: false`. Redirects aren't followed, as they'd pass the key and the notes to another host. The provider's own terms still apply: Anthropic requires 30-day retention for `claude-opus-5-6`, and Google may use what is sent on the unpaid tier to improve its products, except in the EEA, Switzerland and the UK. The crate reads no notes, files or environment variables; the caller decides what's sent. Neither provider's request bodies are logged at the default log level, but `RUST_LOG=trace` logs them.
+- **Tests** run against a local fake server. `cargo run -p ai --example try_provider` tries a real provider by hand.
