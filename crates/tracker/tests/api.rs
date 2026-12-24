@@ -1,40 +1,14 @@
 //! API integration tests against a temp jj repo built from tests/fixtures/graph.
 
+mod common;
+
 use std::path::Path;
-use std::process::Command;
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for entry in std::fs::read_dir(src).unwrap() {
-        let entry = entry.unwrap();
-        let target = dst.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_dir(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), target).unwrap();
-        }
-    }
-}
-
-/// A throwaway jj repo containing a copy of the fixture graph.
-fn fixture_repo() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/graph");
-    copy_dir(&fixture, dir.path());
-    let status = Command::new("jj")
-        .args(["git", "init", "--colocate", "--quiet"])
-        .current_dir(dir.path())
-        .status()
-        .unwrap();
-    assert!(status.success());
-    dir
-}
 
 fn app(dir: &Path) -> axum::Router {
     let repo = vcs::Repo::open(dir).unwrap();
@@ -61,7 +35,7 @@ async fn get(app: axum::Router, uri: &str) -> (StatusCode, Vec<u8>) {
 
 #[tokio::test]
 async fn health() {
-    let dir = fixture_repo();
+    let dir = common::fixture_repo();
     let (status, body) = get(app(dir.path()), "/api/health").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, br#"{"status":"ok"}"#);
@@ -69,7 +43,7 @@ async fn health() {
 
 #[tokio::test]
 async fn lists_pages() {
-    let dir = fixture_repo();
+    let dir = common::fixture_repo();
     let (status, body) = get(app(dir.path()), "/api/pages").await;
     assert_eq!(status, StatusCode::OK);
     let pages: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -93,7 +67,27 @@ async fn lists_pages() {
 
 #[tokio::test]
 async fn unknown_api_route_is_404() {
-    let dir = fixture_repo();
+    let dir = common::fixture_repo();
     let (status, _) = get(app(dir.path()), "/api/nope").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn graph_read_errors_become_500_json() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let pages = dir.path().join("pages");
+    std::fs::set_permissions(&pages, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let (status, body) = get(app, "/api/pages").await;
+    std::fs::set_permissions(&pages, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("failed to scan graph")
+    );
 }

@@ -58,6 +58,9 @@ mod tests {
         assert_eq!(page_title_from_file_stem("Q%26A"), "Q&A");
         assert_eq!(page_title_from_file_stem("100%"), "100%");
         assert_eq!(page_title_from_file_stem("50%zz"), "50%zz");
+        // Decodes to invalid UTF-8: keep the name as-is.
+        assert_eq!(page_title_from_file_stem("bad%FF"), "bad%FF");
+        assert_eq!(page_title_from_file_stem("%C3%A9t%C3%A9"), "été");
     }
 
     #[test]

@@ -70,3 +70,6 @@ Auto-commits go into the main history (the `main` bookmark advances). Conflicted
 
 ## D-023 — Non-jj directory: refuse to start (2026-12-24, accepted)
 Print a hint and never initialise a repo automatically.
+
+## D-024 — Testing policy: >95% coverage, visual regression tests (2026-12-24, accepted)
+Coverage is measured for Rust (cargo-llvm-cov) and the frontend (Vitest + v8) and must stay above 95% line coverage. The UI has Playwright screenshot-based visual regression tests (desktop + mobile) against the fixture graph. The user reviews UI changes through screenshots rather than code. Details for agents are in `CLAUDE.md`.

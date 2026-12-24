@@ -57,7 +57,11 @@ impl Repo {
 }
 
 fn run_jj(cwd: &Path, args: &[&str]) -> Result<String> {
-    let output = Command::new("jj")
+    run("jj", cwd, args)
+}
+
+fn run(program: &str, cwd: &Path, args: &[&str]) -> Result<String> {
+    let output = Command::new(program)
         .args(args)
         .args(["--color", "never"])
         .current_dir(cwd)
@@ -90,6 +94,47 @@ mod tests {
         let dir = init_repo();
         let repo = Repo::open(dir.path()).unwrap();
         assert_eq!(repo.current_version().unwrap().len(), 40);
+    }
+
+    #[test]
+    fn root_is_canonical() {
+        let dir = init_repo();
+        let repo = Repo::open(dir.path()).unwrap();
+        assert_eq!(repo.root(), dir.path().canonicalize().unwrap());
+    }
+
+    #[test]
+    fn missing_jj_executable() {
+        let err = run("jj-definitely-not-installed", Path::new("."), &["root"]).unwrap_err();
+        assert!(matches!(err, Error::JjNotFound));
+        assert!(err.to_string().contains("install Jujutsu"));
+    }
+
+    #[test]
+    fn other_spawn_errors_are_io() {
+        // A directory is not executable: PermissionDenied, not NotFound.
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().to_str().unwrap();
+        assert!(matches!(run(program, dir.path(), &[]), Err(Error::Io(_))));
+    }
+
+    #[test]
+    fn command_failure_reports_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = run_jj(dir.path(), &["log"]).unwrap_err();
+        let Error::Command { args, stderr } = &err else {
+            panic!("unexpected {err:?}")
+        };
+        assert_eq!(args, "log");
+        assert!(stderr.contains("no jj repo"), "{stderr}");
+    }
+
+    #[test]
+    fn nonexistent_directory_is_io_error() {
+        assert!(matches!(
+            Repo::open("/definitely/not/here"),
+            Err(Error::Io(_))
+        ));
     }
 
     #[test]
