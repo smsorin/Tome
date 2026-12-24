@@ -5,7 +5,7 @@ Format: ID, date, status, decision, rationale. Statuses: **accepted**, **propose
 ## D-001 — Backend in Rust (2026-12-24, accepted)
 The user requirement: a single binary started in the notes directory.
 
-## D-002 — Frontend: Svelte + TypeScript SPA, embedded in the binary (2026-12-24, proposed)
+## D-002 — Frontend: Svelte + TypeScript SPA, embedded in the binary (2026-12-24, accepted)
 - Svelte 5 + Vite + TS, `vite-plugin-pwa`, IndexedDB, markdown-it, CodeMirror 6.
 - Rationale: offline-first PWA work (service worker, IndexedDB, background sync), editor components and mobile UX are most mature in JS/TS. Svelte keeps the bundle small and the code simple.
 - Alternative considered: Leptos (Rust/WASM) for a single-language codebase. Rejected for now over PWA/editor ecosystem maturity and bundle size on mobile.
@@ -47,3 +47,26 @@ All assets are bundled, with no third-party network calls. The future AI integra
 
 ## D-015 — Search indexes deferred (2026-12-24, accepted)
 The MVP has page-name search only. Indexes come as a later feature, but must scale to 10–100× the reference graph.
+
+## D-016 — No quick-add; Today opens the page instantly (2026-12-24, accepted)
+Today drops the user into today's journal with the cursor ready. Offline with no cached copy, it shows an empty page and reconciles later via the jj merge path. No templates.
+
+## D-017 — Minimal UI, sidebar on desktop (2026-12-24, accepted)
+Small, efficient visuals. Detailed UI is decided per feature.
+
+## D-018 — AI: provider-agnostic, Claude and Gemini (2026-12-24, accepted)
+Server-side only. Sending notes (or parts) to the provider for AI requests is accepted.
+
+## D-019 — Project name stays "Tracker" (2026-12-24, accepted)
+
+## D-020 — Real notes directory is off limits (2026-12-24, accepted)
+Never modify or run against `../Journals`. Use synthetic fixtures and temp repos.
+
+## D-021 — Network defaults (2026-12-24, accepted)
+Default `127.0.0.1:4747`. `--listen-all` / `--bind` to expose it. The proxy serves the app at the root of its own domain.
+
+## D-022 — History & push (2026-12-24, accepted)
+Auto-commits go into the main history (the `main` bookmark advances). Conflicted files are committed as-is. A daily push to the remote, never forced.
+
+## D-023 — Non-jj directory: refuse to start (2026-12-24, accepted)
+Print a hint and never initialise a repo automatically.

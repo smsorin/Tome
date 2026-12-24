@@ -99,9 +99,15 @@ Versions are jj commit ids, opaque to the client. Every write carries `base_vers
 /crates/graph        (parsing, index — pure, well-tested)
 /crates/vcs          (jj wrapper)
 /web                 (Svelte app; built output embedded by crates/tracker)
-/tests/fixtures      (shared Markdown fixtures for Rust + TS parser tests)
+/tests/fixtures      (shared Markdown fixtures for Rust + TS parser tests; graph/ = synthetic LogSeq graph)
 /documents           (this documentation)
 ```
+
+## Rust ↔ Svelte integration
+- **Dev:** run `cargo run` (axum on :4747) and `npm run dev` in `web/` (Vite on :5173, proxying `/api` to :4747) for hot reload.
+- **Release:** `build.rs` in `crates/tracker` runs the Vite build (or a `cargo xtask dist` / `just` recipe does it), and `rust-embed` bakes `web/dist` into the binary. The result is one self-contained executable.
+- **Shared types:** the API types are defined once in Rust and exported to TypeScript with `ts-rs` (or `specta`), so frontend and backend can't drift. A CI check verifies that the generated types are current.
+- **Tests:** Rust integration tests spin up the server against a temp jj repo built from `tests/fixtures/graph/`. Frontend tests run with Vitest, and end-to-end tests with Playwright (later).
 
 ## Environment note
 As of 2026-12-24 the dev machine has `node` but no Rust toolchain installed (`rustup` needed).

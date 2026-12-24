@@ -52,7 +52,14 @@ The backend auto-commits UI edits:
 - Message: the list of changed files, e.g. `tracker: journals/2026_12_24.md, pages/Foo.md`.
 - Only the paths written by the UI are committed (`jj commit <paths> -m ...`). Unrelated changes the user has in the working copy stay in the working copy.
 - A clean shutdown (SIGTERM/Ctrl-C) flushes the pending batch.
-- Conflicted files are not auto-committed until resolved (TBD, see open questions).
+- Conflicted files are **committed as-is**, conflict included (jj represents conflicts in commits natively). A later commit resolves them.
+- Commits land in the **main history**: after committing, the server moves the `main` bookmark (configurable name) to the new commit.
+
+## Daily push
+- Once a day the server runs `jj git push --bookmark main` to the configured remote (default `origin`). If the day's push was missed (server off or network down), it runs at the next startup or when the network returns.
+- It flushes the pending commit batch first.
+- It never force-pushes. If the push is rejected (the remote moved), it notifies the user; manual fix for now.
+- Disable with config `push = false`.
 
 ## Interaction with external edits
 The user may also edit files or run `jj` directly. The file watcher picks up changes, re-indexes, and emits SSE events, and open clients refresh unfocused blocks. If the block being edited changed underneath, the client keeps the local edit and the save goes through the merge path.

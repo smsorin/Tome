@@ -1,6 +1,6 @@
 # Project documentation
 
-Working name: **Tracker**. It's a self-hosted web UI for a directory of LogSeq-style Markdown notes.
+Project name: **Tracker**. It's a self-hosted web UI for a directory of LogSeq-style Markdown notes.
 
 | Document | Contents |
 |---|---|
@@ -13,7 +13,7 @@ Working name: **Tracker**. It's a self-hosted web UI for a directory of LogSeq-s
 | [future.md](future.md) | Features we've deliberately postponed (AI backend, etc.) |
 | [open-questions.md](open-questions.md) | Things we haven't decided yet |
 
-Reference graph for testing and design: `../Journals` (see logseq-format.md).
+Real notes live in `../Journals`. **Never touch, modify or run the server against that directory.** It's read-only reference material (see the stats in logseq-format.md). Development and tests use our own synthetic graph in `tests/fixtures/graph/`. A copy of the real notes will be made later for real-world use.
 
 Conventions:
 - Docs are Markdown and live in this directory, versioned with the code (jj).

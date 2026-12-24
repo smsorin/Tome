@@ -3,7 +3,7 @@
 Guiding rule: **we don't touch files unless the user edits them.** Anything we don't understand is shown as raw text and kept byte-for-byte. The long-term goal is to move off LogSeq entirely, so LogSeq compatibility matters for *reading* the existing graph, not for staying in sync with the LogSeq app forever.
 
 ## Reference graph: `../Journals` (surveyed 2026-12-24)
-These numbers are what the design is checked against. The survey looked only at structure and counts.
+**Off limits: never modify it or run the server against it.** These numbers come from a one-time read-only structural survey (counts only). Our synthetic test graph (`tests/fixtures/graph/`) should mimic these traits: tabs, `:triple-lowbar`, `yyyy/MM/dd` journal titles, tags followed by punctuation, a few `((uuid))`/`id::`/`{{video}}`, multi-line blocks, a couple of non-outline files, `%`/`&` in page filenames, and one very large page.
 
 | Metric | Value |
 |---|---|
