@@ -23,6 +23,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use async_trait::async_trait;
+use serde::Deserialize;
 
 pub use claude::Claude;
 pub use error::{Error, Result};
@@ -94,7 +95,8 @@ pub enum Purpose {
 }
 
 /// The providers Tracker knows, by the name used to select them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Provider {
     Claude,
     Gemini,
@@ -110,6 +112,14 @@ impl Provider {
         }
     }
 
+    /// The environment variable that users keep this provider's API key in.
+    pub fn key_variable(self) -> &'static str {
+        match self {
+            Self::Claude => "ANTHROPIC_API_KEY",
+            Self::Gemini => "GEMINI_API_KEY",
+        }
+    }
+
     /// An assistant using `model`, or the provider's default.
     pub fn assistant(self, api_key: &str, model: Option<&str>) -> Result<Box<dyn Assistant>> {
         Ok(match self {
@@ -118,11 +128,12 @@ impl Provider {
         })
     }
 
-    /// The provider's embedder, or [`Error::NoEmbeddings`] if it has none.
-    pub fn embedder(self, api_key: &str) -> Result<Box<dyn Embedder>> {
+    /// An embedder using `model`, or the provider's default.
+    /// [`Error::NoEmbeddings`] if the provider has none.
+    pub fn embedder(self, api_key: &str, model: Option<&str>) -> Result<Box<dyn Embedder>> {
         match self {
             Self::Claude => Err(Error::NoEmbeddings(self)),
-            Self::Gemini => Ok(Box::new(GeminiEmbedder::new(api_key)?)),
+            Self::Gemini => Ok(Box::new(GeminiEmbedder::new(api_key, model)?)),
         }
     }
 }
@@ -180,8 +191,8 @@ mod tests {
 
     #[test]
     fn only_some_providers_have_embeddings() {
-        assert!(Provider::Gemini.embedder("key").is_ok());
-        let err = Provider::Claude.embedder("key").err().unwrap();
+        assert!(Provider::Gemini.embedder("key", None).is_ok());
+        let err = Provider::Claude.embedder("key", None).err().unwrap();
         assert_eq!(err.to_string(), "claude has no embedding model");
     }
 }

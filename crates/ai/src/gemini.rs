@@ -15,7 +15,7 @@ const DEFAULT_MODEL: &str = "gemini-helium";
 /// Limit for thinking plus answer.
 const MAX_TOKENS: u32 = 16_000;
 
-const EMBEDDING_MODEL: &str = "gemini-embedding-2";
+const DEFAULT_EMBEDDING_MODEL: &str = "gemini-embedding-2";
 /// The model's full 3072 dimensions are hardly better in Google's benchmarks,
 /// for four times the storage.
 const DIMENSIONS: usize = 768;
@@ -192,12 +192,19 @@ fn no_answer(status: &str, errors: &[InteractionError]) -> Error {
 
 pub struct GeminiEmbedder {
     api: Api,
+    model: String,
 }
 
 impl GeminiEmbedder {
-    pub fn new(api_key: &str) -> Result<Self> {
+    pub fn new(api_key: &str, model: Option<&str>) -> Result<Self> {
+        let model = model.unwrap_or(DEFAULT_EMBEDDING_MODEL);
+        if model == "gemini-embedding-001" {
+            // It's told the purpose differently, and doesn't normalize.
+            return Err(Error::Config(format!("{model} is too old")));
+        }
         Ok(Self {
             api: Api::new(api_key)?,
+            model: model.to_owned(),
         })
     }
 }
@@ -215,7 +222,7 @@ struct Embedding {
 #[async_trait]
 impl Embedder for GeminiEmbedder {
     fn model(&self) -> &str {
-        EMBEDDING_MODEL
+        &self.model
     }
 
     fn dimensions(&self) -> usize {
@@ -229,13 +236,13 @@ impl Embedder for GeminiEmbedder {
                 .iter()
                 .map(|text| {
                     json!({
-                        "model": format!("models/{EMBEDDING_MODEL}"),
+                        "model": format!("models/{}", self.model),
                         "content": {"parts": [{"text": with_purpose(text, purpose)}]},
                         "output_dimensionality": DIMENSIONS,
                     })
                 })
                 .collect();
-            let path = format!("models/{EMBEDDING_MODEL}:batchEmbedContents");
+            let path = format!("models/{}:batchEmbedContents", self.model);
             let reply: Embeddings = self
                 .api
                 .post(&path, &json!({ "requests": requests }))
@@ -276,7 +283,7 @@ mod tests {
     }
 
     fn embedder(api: &FakeApi) -> GeminiEmbedder {
-        let mut embedder = GeminiEmbedder::new("secret").unwrap();
+        let mut embedder = GeminiEmbedder::new("secret", None).unwrap();
         embedder.api.base_url = api.url.clone();
         embedder
     }
@@ -444,6 +451,26 @@ mod tests {
             api.request().body["requests"][0]["content"]["parts"][0]["text"],
             "task: search result | query: milk"
         );
+    }
+
+    #[tokio::test]
+    async fn embedding_model_can_be_chosen() {
+        let api = FakeApi::start(200, vectors(0, 1)).await;
+        let mut embedder = GeminiEmbedder::new("secret", Some("gemini-embedding-3")).unwrap();
+        embedder.api.base_url = api.url.clone();
+        let texts = ["milk".to_owned()];
+        embedder.embed(&texts, Purpose::Query).await.unwrap();
+        let request = api.request();
+        assert!(
+            request
+                .path
+                .ends_with("/gemini-embedding-3:batchEmbedContents")
+        );
+        let model = &request.body["requests"][0]["model"];
+        assert_eq!(model, "models/gemini-embedding-3");
+
+        let old = GeminiEmbedder::new("secret", Some("gemini-embedding-001"));
+        assert!(matches!(old, Err(Error::Config(_))));
     }
 
     #[tokio::test]

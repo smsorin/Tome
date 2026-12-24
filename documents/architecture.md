@@ -20,7 +20,7 @@
 │   └─ Writer: atomic writes, version check                             │
 │  VCS service: wraps `jj` CLI (snapshot, batched commits, merge        │
 │               workspace, conflict detection)                          │
-│  AI providers (crates/ai): Claude, Gemini (not used by the server yet)│
+│  AI providers (crates/ai): Claude, Gemini (no feature uses them yet)  │
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │
                          LogSeq graph dir (md files) + .jj
@@ -67,6 +67,9 @@ Both the server (Rust, for indexing) and the client (TS, for rendering) parse re
 - Define the reference grammar in `logseq-format.md`.
 - Maintain a shared set of fixture files (`tests/fixtures/*.md` + expected references JSON) that both test suites run against.
 - Optionally, the server returns a pre-computed reference list with each page, so the client only does presentation.
+
+## Settings
+An optional TOML file `.tracker` in the graph root, read at startup by `crates/tracker/src/config.rs` (D-040). Secrets come from environment variables.
 
 ## Data model (server index)
 Current state: the index (`crates/graph/src/index.rs`) is built at startup and updated for every page the UI writes (`Index::upsert`). Page content is always read fresh from disk, but **backlinks don't yet reflect external file changes until a restart**. The file watcher (S4) will fix that.

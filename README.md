@@ -9,7 +9,7 @@ Design docs live in [`documents/`](documents/README.md).
 crates/tracker   binary: CLI, axum server, embedded UI
 crates/graph     pages/journals discovery, parsing, index (pure)
 crates/vcs       jj CLI wrapper
-crates/ai        AI providers (Claude, Gemini) behind common traits; not used by the server yet
+crates/ai        AI providers (Claude, Gemini) behind common traits; no feature uses them yet
 web/             Svelte 5 + TypeScript + Vite
 tests/fixtures/  synthetic notes graph used by tests and dev
 ```
@@ -42,6 +42,19 @@ target/release/tracker /path/to/notes          # localhost:4747
 target/release/tracker /path/to/notes --listen-all --port 8080
 ```
 The notes directory must be a jj repository root (`jj git init --colocate`).
+
+### Settings
+Settings of a notes directory live in an optional TOML file named `.tracker` in its root. It's read at startup.
+```toml
+[ai.assistant]                     # answers questions; off without this section
+provider = "claude"                # claude or gemini
+model = "claude-opus-5-6"          # optional: the provider's default (gemini: gemini-helium)
+
+[ai.embeddings]                    # off without this section
+provider = "gemini"                # only gemini has embeddings
+model = "gemini-embedding-2"       # optional
+```
+API keys don't go in this file, because it's versioned with the notes. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in the server's environment (in Docker: `-e ANTHROPIC_API_KEY`). No feature uses the AI settings yet (D-039, D-040).
 
 ### Docker
 ```sh

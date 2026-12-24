@@ -2,6 +2,7 @@
 
 mod assets;
 pub mod cli;
+pub mod config;
 pub mod devices;
 pub mod mount;
 pub mod write;
@@ -32,6 +33,8 @@ pub struct AppState {
     pub today_override: Option<chrono::NaiveDate>,
     /// Approved devices, with `--approve-devices` (D-034); `None` answers everyone.
     pub devices: Option<devices::Devices>,
+    /// The AI providers set up in `.tracker` (D-040). Not used by any route yet.
+    pub ai: config::Ai,
     /// Serializes writes, so each save sees the result of the previous one.
     writes: Mutex<()>,
 }
@@ -89,6 +92,7 @@ impl AppState {
             repo,
             today_override: None,
             devices: None,
+            ai: config::Ai::default(),
             writes: Mutex::new(()),
         })
     }
@@ -301,6 +305,8 @@ pub async fn run(
     let mut state = AppState::open(&args.dir)?;
     mount::require_writable(state.repo.root())?;
     state.today_override = args.today;
+    let config = config::Config::load(state.repo.root())?;
+    state.ai = config.ai.connect(|name| std::env::var(name).ok())?;
     if args.approve_devices {
         state.devices = Some(devices::Devices::open(state.repo.root())?);
     }

@@ -204,3 +204,35 @@ fn devices_needs_a_notes_repo() {
     assert!(!ok);
     assert!(err.contains("jj git init --colocate"), "{err}");
 }
+
+#[test]
+fn a_mistake_in_the_config_file_is_reported() {
+    let dir = common::fixture_repo();
+    std::fs::write(dir.path().join(".tracker"), "[ai.asistant]\n").unwrap();
+    let out = tracker().arg(dir.path()).output().unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains(".tracker line 1: unknown field `asistant`"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_missing_api_key_does_not_stop_the_server() {
+    let dir = common::fixture_repo();
+    let config = "[ai.assistant]\nprovider = \"claude\"\n";
+    std::fs::write(dir.path().join(".tracker"), config).unwrap();
+    // The port is taken, so the server gets past the config and exits.
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().port().to_string();
+    let out = tracker()
+        .env_remove("ANTHROPIC_API_KEY")
+        .arg(dir.path())
+        .args(["--port", &port])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("ANTHROPIC_API_KEY isn't set"), "{stderr}");
+    assert!(stderr.contains("binding 127.0.0.1"), "{stderr}");
+}
