@@ -9,6 +9,7 @@ Design docs live in [`documents/`](documents/README.md).
 crates/tracker   binary: CLI, axum server, embedded UI
 crates/graph     pages/journals discovery, parsing, index (pure)
 crates/vcs       jj CLI wrapper
+crates/ai        AI providers (Claude, Gemini) behind common traits; not used by the server yet
 web/             Svelte 5 + TypeScript + Vite
 tests/fixtures/  synthetic notes graph used by tests and dev
 ```
