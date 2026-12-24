@@ -1,7 +1,7 @@
 //! Thin wrapper around the `jj` CLI.
 //!
 //! Planned responsibilities (see `documents/offline-and-sync.md`): current
-//! version, batched commits, merge workspace, conflict detection, daily push.
+//! version, batched commits, merge workspace, conflict detection.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

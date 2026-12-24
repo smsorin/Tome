@@ -62,11 +62,8 @@ D-011 originally planned to rebase in a separate jj workspace. A spike showed th
 - Conflicted files are **committed as-is**, conflict included (jj represents conflicts in commits natively). A later commit resolves them.
 - Commits land in the **main history**: after committing, the server moves the `main` bookmark (configurable name) to the new commit.
 
-## Daily push
-- Once a day the server runs `jj git push --bookmark main` to the configured remote (default `origin`). If the day's push was missed (server off or network down), it runs at the next startup or when the network returns.
-- It flushes the pending commit batch first.
-- It never force-pushes. If the push is rejected (the remote moved), it notifies the user; manual fix for now.
-- Disable with config `push = false`.
+## No remote push (D-033)
+The server never pushes or fetches. Backing up the notes (and their `.jj`) is left to the machine they live on.
 
 ## Interaction with external edits
 The user may also edit files or run `jj` directly. The file watcher picks up changes, re-indexes, and emits SSE events, and open clients refresh unfocused blocks. If the block being edited changed underneath, the client keeps the local edit and the save goes through the merge path.

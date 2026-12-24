@@ -6,7 +6,7 @@
 #     --user "$(id -u):$(id -g)" -e TZ=Europe/Zurich tracker
 #
 # Build stages: the web UI (node), jj (built from crates.io), the server
-# (embeds the UI). The runtime image has only the two binaries, tzdata and git.
+# (embeds the UI). The runtime image has only the two binaries and tzdata.
 
 ARG JJ_VERSION=0.47.1
 
@@ -31,7 +31,7 @@ RUN cargo build --release --locked -p tracker \
 
 FROM debian:trixie-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git tzdata \
+ && apt-get install -y --no-install-recommends tzdata \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --user-group --create-home tracker
 COPY --from=jj /out/bin/jj /usr/local/bin/jj
