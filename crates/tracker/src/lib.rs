@@ -66,6 +66,8 @@ pub struct SaveResult {
     pub merged: bool,
     /// The merge conflicted: `content` holds conflict markers.
     pub conflict: bool,
+    /// The task banner for `content` (`None` if the page isn't a task).
+    pub task: Option<graph::TaskInfo>,
 }
 
 impl AppState {
@@ -144,6 +146,7 @@ impl AppState {
                 path: None,
                 merged,
                 conflict,
+                task: None,
             });
         }
         if current.as_deref() != Some(content.as_str()) {
@@ -160,6 +163,7 @@ impl AppState {
         let version = self.version()?;
         Ok(SaveResult {
             version,
+            task: graph::task_info(&path, &content, self.today()),
             content,
             path: Some(path),
             merged,

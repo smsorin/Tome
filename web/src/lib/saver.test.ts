@@ -8,6 +8,7 @@ const result = (over: Partial<SaveResult> = {}): SaveResult => ({
   path: 'pages/A.md',
   merged: false,
   conflict: false,
+  task: null,
   ...over,
 })
 

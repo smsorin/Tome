@@ -269,6 +269,16 @@ impl Graph {
     }
 }
 
+/// The task banner for the file at `path` holding `content`, as of `today`
+/// (`None` if the page isn't a task). Files in `done/` are done tasks.
+pub fn task_info(path: &str, content: &str, today: NaiveDate) -> Option<TaskInfo> {
+    let props = parse::parse_page(content).page_properties;
+    let done = path
+        .strip_prefix(DONE_DIR)
+        .is_some_and(|rest| rest.starts_with('/'));
+    task::Task::from_properties(&props).map(|t| t.info(today, done))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -408,6 +418,19 @@ mod tests {
 
         let tasks = index.tasks(today());
         assert!(tasks.attention.iter().all(|t| t.title != "Buy gifts"));
+
+        // From content, as after a save.
+        let content = "type:: task\nnext:: call\ndeadline:: 2026-12-01\n\n- notes\n";
+        let info = task_info("pages/T.md", content, today()).unwrap();
+        assert_eq!(info.state, task::TaskState::Attention);
+        assert_eq!(info.next.as_deref(), Some("call"));
+        let done = task_info("done/T.md", content, today()).unwrap();
+        assert_eq!(done.state, task::TaskState::Done);
+        assert_eq!(
+            task_info("doneish/T.md", content, today()).unwrap().state,
+            task::TaskState::Attention
+        );
+        assert!(task_info("pages/T.md", "- not a task\n", today()).is_none());
     }
 
     #[test]

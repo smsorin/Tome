@@ -44,6 +44,8 @@
   let keys = 0
 
   const segs = $derived(segments(content))
+  // The task banner edits the page properties (segment 0), where the task's keys are.
+  const taskProps = $derived(segs[0]?.kind === 'props')
   const conflict = $derived(hasConflict(content))
   const rawView = $derived(raw || conflict)
   const titles = () => pageList.pages.map((p) => p.title)
@@ -100,6 +102,7 @@
   }
 
   function saved(result: SaveResult, sent: string, adopt: boolean) {
+    if (page) page.task = result.task
     if (page && page.path === null && result.path !== null) {
       page.path = result.path
       void loadPages()
@@ -121,6 +124,15 @@
     commit()
     const text = segmentText(content, index)
     editing = { index, cursor: before === null ? text.length : sourceOffset(text, before), key: ++keys }
+  }
+
+  /** Edits the page properties from the task banner, at the end of property `key`'s line. */
+  function bannerEdit(key: string | null) {
+    commit()
+    const text = segmentText(content, 0)
+    const line = key === null ? -1 : text.split('\n').findIndex((l) => l.toLowerCase().startsWith(`${key}::`))
+    const cursor = line < 0 ? text.length : text.split('\n').slice(0, line + 1).join('\n').length
+    editing = { index: 0, cursor, key: ++keys }
   }
 
   function apply(edit: Edit) {
@@ -250,8 +262,8 @@
     {#if page.aliases.length}
       <p class="aliases">Also known as {page.aliases.join(', ')}</p>
     {/if}
-    {#if page.task}
-      <TaskBanner task={page.task} />
+    {#if page.task && !(editing?.index === 0 && taskProps)}
+      <TaskBanner task={page.task} onedit={taskProps && !rawView ? bannerEdit : undefined} />
     {/if}
     {#if conflict}
       <section class="conflict-banner" aria-label="Conflict">

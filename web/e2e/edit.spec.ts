@@ -134,6 +134,31 @@ test('backspace after a click deletes the clicked character', async ({ page }, i
   expect(await content()).toBe('- A [[link]] then **bod** and a longwordnthemiddle here\n')
 })
 
+test('edit a task from its banner', async ({ page }, info) => {
+  const title = pageName(info, 'Edit task')
+  await put(page.request, title, 'type:: task\nnext:: Book the [[Hotel]]\ndeadline:: 2027-01-10\n\n- Notes\n')
+  await page.goto(url(title))
+  const banner = page.getByRole('region', { name: 'Task' })
+  await expect(banner).toContainText('Waiting')
+
+  // Clicking the deadline edits the task's properties, at the end of its line.
+  await banner.getByText('2027-01-10').click()
+  await expect(banner).toBeHidden()
+  await expect(editor(page)).toBeFocused()
+  await shot(page, 'edit-task-banner.png')
+
+  for (let i = 0; i < '2027-01-10'.length; i++) await page.keyboard.press('Backspace')
+  await page.keyboard.type('2026-12-01')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  // Overdue now: the banner says so straight away.
+  await expect(banner).toContainText('Needs attention')
+  await expect(banner).toContainText('Deadline passed')
+  await shot(page, 'edit-task-updated.png')
+  const saved = (await (await page.request.get(api(title))).json()).content
+  expect(saved).toBe('type:: task\nnext:: Book the [[Hotel]]\ndeadline:: 2026-12-01\n\n- Notes\n')
+})
+
 test('autocomplete page names', async ({ page }, info) => {
   const title = pageName(info, 'Edit autocomplete')
   await put(page.request, title, '- Links: \n')
@@ -176,6 +201,7 @@ test('edits made elsewhere meanwhile are merged', async ({ page }, info) => {
   await page.keyboard.press('End')
   await page.keyboard.type(', changed here')
   await page.keyboard.press('Escape')
+  await expect(editor(page)).toBeHidden()
   await expect(page.getByRole('status')).toHaveText('Saved (merged with changes made elsewhere)')
   await expect(block(page, 'changed elsewhere')).toBeVisible()
   await shot(page, 'edit-merged.png')
