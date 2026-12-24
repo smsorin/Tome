@@ -9,8 +9,10 @@
   import BlockContent from './BlockContent.svelte'
   import BlockItem from './BlockItem.svelte'
   import { clickToEdit } from '../lib/click'
+  import { blockKey, propsKey, veiled } from '../lib/privacy.svelte'
 
   let {
+    title,
     content,
     hideProps = [],
     editing = null,
@@ -18,6 +20,8 @@
     onedit,
     onswitch,
   }: {
+    /** The page's title: names its blocks in privacy mode. */
+    title: string
     content: string
     hideProps?: string[]
     editing?: number | null
@@ -38,12 +42,12 @@
   <div class="page-props editing">{@render editor()}</div>
 {:else if pageProps.length}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="page-props" onclick={(e) => onedit && clickToEdit(e, (before) => onedit(0, before))}>
+  <div class="page-props" data-veiled={veiled(propsKey(title))} onclick={(e) => onedit && clickToEdit(e, (before) => onedit(0, before))}>
     <BlockContent text="" properties={pageProps} />
   </div>
 {/if}
 <ul class="blocks root">
   {#each tree as node (node.block.line)}
-    <BlockItem {node} {offset} {editing} {editor} {onedit} {onswitch} />
+    <BlockItem {node} {offset} {editing} {editor} {onedit} {onswitch} veil={veiled(blockKey(title, node.index))} />
   {/each}
 </ul>

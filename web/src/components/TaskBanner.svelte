@@ -6,12 +6,14 @@
   // With `onedit`, clicking the banner edits the task's properties; `key`
   // is the property clicked (next, deadline), null for the rest.
   // `onmove` adds the Mark done / Reopen button; `disabled` greys it out (offline).
+  // `veil` is set when the fields are blurred (lib/privacy.svelte.ts).
   let {
     task,
     onedit,
     onmove,
     disabled = false,
-  }: { task: TaskInfo; onedit?: (key: string | null) => void; onmove?: () => void; disabled?: boolean } = $props()
+    veil,
+  }: { task: TaskInfo; onedit?: (key: string | null) => void; onmove?: () => void; disabled?: boolean; veil?: string } = $props()
   const done = $derived(task.state === 'done')
   const relative = $derived(relativeDeadline(task))
 
@@ -33,7 +35,7 @@
       </button>
     {/if}
   </div>
-  <dl class="task-fields">
+  <dl class="task-fields" data-veiled={veil}>
     <dt data-key="next">Next</dt>
     <dd data-key="next">
       {#if task.next}{@html md.renderInline(task.next)}{:else}<span class="missing">—</span>{/if}

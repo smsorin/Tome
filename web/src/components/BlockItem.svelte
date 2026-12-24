@@ -12,6 +12,7 @@
     editor,
     onedit,
     onswitch,
+    veil,
   }: {
     node: BlockNode
     offset?: number
@@ -19,12 +20,14 @@
     editor?: Snippet
     onedit?: (segment: number, before: string | null) => void
     onswitch?: (segment: number) => void
+    /** Top-level blocks: set when blurred (lib/privacy.svelte.ts). */
+    veil?: string
   } = $props()
 
   const segment = $derived(node.index + offset)
 </script>
 
-<li class={["block", { preamble: node.block.preamble, editing: editing === segment }]}>
+<li class={["block", { preamble: node.block.preamble, editing: editing === segment }]} data-veiled={veil}>
   {#if editing === segment && editor}
     {@render editor()}
   {:else}

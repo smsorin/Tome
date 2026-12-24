@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.svelte'
 import type { PageData, PageSummary } from './lib/api'
 import { pageList } from './lib/pages.svelte'
+import { privacy } from './lib/privacy.svelte'
 import { location } from './lib/router.svelte'
 import { update } from './lib/update.svelte'
 import { queue, sync } from './lib/outbox.svelte'
@@ -250,6 +251,140 @@ describe('App', () => {
     render(App)
     await fireEvent.click(screen.getByText(/Pick a page/))
     expect(window.location.pathname).toBe('/')
+  })
+})
+
+describe('Privacy mode', () => {
+  const page: PageData = {
+    ...alphaView,
+    content: 'tags:: secret\n\n- one\n\t- one child [[World]]\n- TODO two [[World]]\n- three\n',
+    backlinks: [
+      { title: 'Beta', kind: 'page', journal_date: null, blocks: [{ line: 1, breadcrumbs: [], text: 'about [[Alpha]]', properties: [] }] },
+    ],
+  }
+  const open = async (path = '/page/Alpha', data = page) => {
+    history.replaceState({}, '', path)
+    location.path = path
+    mockFetch({ '/api/pages': pages, '/api/pages/Alpha': data, '/api/pages/World': { ...page, title: 'World' } })
+    const result = render(App)
+    await screen.findByRole('heading', { level: 1 })
+    return result
+  }
+  /** What's readable of the properties, top-level points and linked references. */
+  const readable = (container: HTMLElement) =>
+    [...container.querySelectorAll('.page-props, .blocks.root > .block, .backlink, .raw')]
+      .filter((el) => !el.closest('[data-veiled]'))
+      .map((el) => el.textContent!.replace(/\s+/g, ' ').trim())
+  const button = () => screen.getAllByRole('button', { name: 'Privacy' })[0]
+
+  beforeEach(() => {
+    localStorage.clear()
+    Object.assign(privacy, { on: false, open: null })
+  })
+  afterEach(() => Object.assign(privacy, { on: false, open: null }))
+
+  it('blurs everything until something is pressed, then shows only that root', async () => {
+    const { container } = await open()
+    expect(readable(container)).toHaveLength(5)
+    await fireEvent.click(button())
+    expect(button()).toHaveAttribute('aria-pressed', 'true')
+    expect(localStorage.getItem('tracker:privacy')).toBe('1')
+    expect(readable(container)).toEqual([])
+
+    // Pressing a nested point shows its whole root. It doesn't edit or follow the link.
+    await fireEvent.click(screen.getAllByRole('link', { name: 'World' })[0])
+    expect(readable(container)).toEqual(['one one child World'])
+    expect(window.location.pathname).toBe('/page/Alpha')
+    expect(screen.queryByRole('textbox')).toBeNull()
+
+    // Another root: the first is blurred again. Its marker isn't switched.
+    await fireEvent.click(screen.getByText('TODO'))
+    expect(readable(container)).toEqual(['TODO two World'])
+    await fireEvent.click(container.querySelector('.page-props')!)
+    expect(readable(container)).toEqual(['tags secret'])
+    await fireEvent.click(container.querySelector('.backlink')!)
+    expect(readable(container)).toEqual(['about Alpha'])
+
+    await fireEvent.click(button())
+    expect(readable(container)).toHaveLength(5)
+    expect(localStorage.getItem('tracker:privacy')).toBe('0')
+  })
+
+  it('keeps the root being edited readable, and follows the cursor to another', async () => {
+    const { container } = await open()
+    await fireEvent.click(screen.getByText(/one child/))
+    // Pressing the button leaves the cursor where it is.
+    expect(await fireEvent.mouseDown(button())).toBe(false)
+    await fireEvent.click(button())
+    expect(readable(container)).toEqual(['one one child [[World]]'])
+
+    await fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowDown' })
+    expect(readable(container)).toEqual(['TODO two [[World]]'])
+    await fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+    expect(readable(container)).toEqual(['TODO two World'])
+  })
+
+  it('pressing another root while editing ends the editing and shows that root', async () => {
+    const { container } = await open()
+    await fireEvent.click(screen.getByText(/one child/))
+    await fireEvent.click(button())
+    const three = screen.getByText('three')
+    // Nothing may move between press and release, so the focus stays until the click.
+    expect(await fireEvent.mouseDown(three)).toBe(false)
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+    await fireEvent.click(three)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(readable(container)).toEqual(['three'])
+    expect(await fireEvent.mouseDown(three)).toBe(true)
+  })
+
+  it('keeps the properties readable while they are edited', async () => {
+    const { container } = await open()
+    await fireEvent.click(button())
+    const props = () => container.querySelector('.page-props')!
+    await fireEvent.click(props())
+    await fireEvent.click(props())
+    expect(screen.getByRole('textbox')).toHaveTextContent('tags:: secret')
+    expect(readable(container)).toEqual(['tags:: secret'])
+  })
+
+  it('blurs everything again on another page', async () => {
+    const { container } = await open()
+    await fireEvent.click(button())
+    const link = () => screen.getAllByRole('link', { name: 'World' })[0]
+    await fireEvent.click(link())
+    await fireEvent.click(link())
+    expect(await screen.findByRole('heading', { level: 1, name: 'World' })).toBeInTheDocument()
+    expect(readable(container)).toEqual([])
+  })
+
+  it('blurs the raw view as one piece', async () => {
+    const { container } = await open()
+    await fireEvent.click(button())
+    await fireEvent.click(screen.getByRole('button', { name: 'Raw' }))
+    expect(readable(container)).toEqual([])
+    await fireEvent.click(container.querySelector('.raw')!)
+    expect(readable(container)).toHaveLength(1)
+  })
+
+  it("blurs a task's fields in its banner", async () => {
+    const { container } = await open('/page/Alpha', {
+      ...page,
+      content: 'type:: task\nnext:: call\n\n- one\n',
+      task: { state: 'attention', next: 'call', deadline: null, days_left: null, reasons: [] },
+    })
+    await fireEvent.click(button())
+    const fields = container.querySelector('.task-fields')!
+    expect(fields).toHaveAttribute('data-veiled')
+    await fireEvent.click(fields)
+    expect(fields).not.toHaveAttribute('data-veiled')
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('is remembered', async () => {
+    localStorage.setItem('tracker:privacy', '1')
+    vi.resetModules()
+    expect((await import('./lib/privacy.svelte')).privacy.on).toBe(true)
   })
 })
 
