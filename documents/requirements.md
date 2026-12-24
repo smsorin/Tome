@@ -5,9 +5,9 @@ IDs are for cross-referencing in issues and commits.
 ## Startup / server
 - **S1** Run as a single binary: `tracker [DIR]` (defaults to the current directory). DIR is the root of the LogSeq graph (it contains `pages/`, `journals/`, optionally `logseq/config.edn`).
 - **S2** The binary serves the web UI and a JSON API. The frontend assets are embedded in the binary, with no separate deploy.
-- **S3** Configurable bind address and port. No authentication: the network is trusted (LAN/VPN). HTTPS is provided by a reverse proxy in front, and the server works correctly behind one.
+- **S3** Listens on **`127.0.0.1:4747`** by default. `--port <N>` changes the port. `--listen-all` binds to all interfaces (`0.0.0.0` / `::`), and `--bind <ADDR>` gives full control. No authentication: the network is trusted (LAN/VPN). HTTPS comes from a reverse proxy in front, which serves the app at the root of its own domain (no base-path support needed).
 - **S4** On startup, index all `.md` files (pages, journals, references). Keep the index updated when files change on disk, whether through external edits, `jj` operations or LogSeq itself (file watcher).
-- **S5** DIR must be a jj repo (colocated with git is fine). Behaviour if it isn't: see open questions.
+- **S5** DIR must be a jj repo (colocated with git is fine). If it isn't, the server refuses to start and prints a hint (`jj git init --colocate`). It never initialises a repo on its own.
 
 ## Browsing
 - **B1** List all pages (sortable and filterable by name, with recently modified first as an option).
@@ -27,10 +27,11 @@ IDs are for cross-referencing in issues and commits.
 - **R8** Renaming a page optionally rewrites references to it. Post-MVP, but the index must support it.
 
 ## Journal
-- **J1** A **Today** button that's always visible (header / FAB on mobile). It opens today's journal ready to append a new entry.
+- **J1** A **Today** button that's always visible (header on mobile, sidebar on desktop). It opens today's journal **immediately**, with the cursor in a new empty block at the end, ready to type. Journal pages are small, so this must feel instant.
 - **J2** Today's journal file is created on first write if it doesn't exist, with the filename format from the graph's config (default `yyyy_MM_dd.md`).
 - **J5** "Today" is always the **server's date** (server timezone), also when the client is offline or in another timezone.
-- **J3** "Quick add": append a new top-level bullet to today's journal with minimal taps. It must work offline (see O-section).
+- **J3** No separate quick-add widget. **Offline:** if today's page isn't cached, show an empty page right away and let the user type. The edit is based on the last known version and reconciled by the jj merge path when back online. Never block typing on the network.
+- **J6** No journal templates: new journal pages start empty.
 - **J4** Navigate to previous and next days, and jump to a date.
 
 ## Editing
@@ -55,14 +56,17 @@ IDs are for cross-referencing in issues and commits.
 - **O2** Installable as a PWA (manifest, icons, service worker).
 - **O3** App shell works offline.
 - **O4** Locally cache the pages/journals that have been viewed (and maybe the last N days of journals plus the page-name list for autocomplete).
-- **O5** Offline edits, at least appending to journals, are queued locally and synced when back online.
+- **O5** Offline edits (journals first and foremost, but any cached page) are queued locally and synced when back online.
 - **O6** Clear UI indication of the online/offline state and of pending unsynced changes.
 - **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost.
 
 ## Version control
 - **V1** The backend auto-commits UI changes in batches: a commit after **10 minutes idle** or **1 hour of continuous editing**, whichever comes first. The commit message lists the changed file names. Only UI-written paths are committed.
 - **V2** The client always knows the jj version its content is based on. Offline or stale edits are applied **on top of that version** and then rebased/merged by jj onto the current state.
-- **V3** If jj merges cleanly, nothing is shown to the user. If it conflicts, the file stays in the conflicted state and the user is notified, then fixes it manually (for now).
+- **V3** If jj merges cleanly, nothing is shown to the user. If it conflicts, the file stays in the conflicted state, is **committed as-is** (jj supports conflicted commits), and the user is notified, then fixes it manually (for now).
+- **V4** Auto-commits go into the **main history**: the server advances the `main` bookmark (configurable) to each new commit.
+- **V5** The server **pushes once a day** (`jj git push` of the main bookmark to the configured remote, default `origin`). On failure it retries later and notifies the user, never force-pushes, and has a config flag to disable it.
+- **V6** Tests and development never use the real notes directory; they use synthetic fixture graphs created by the tests (temp dirs with `jj git init`).
 
 ## Non-functional
 - **N1** Scale: the reference graph is ~250 files / 800 KB. Design for 10–100× that (tens of thousands of files) and single pages of several hundred KB. Indexing for search comes later, but data structures shouldn't preclude it.
@@ -70,3 +74,8 @@ IDs are for cross-referencing in issues and commits.
 - **N3** Runs on Linux (primary). macOS/Windows are nice to have.
 - **N4** No external services are required to run. AI integration comes later and is optional.
 - **N5** **Privacy:** no data leaves the server and the user's devices. All assets are bundled, with no CDNs, telemetry or remote fonts.
+
+## UI
+- **U1** Small, efficient visuals: minimal chrome, small bundle, fast first paint. No heavy UI framework or component library.
+- **U2** Desktop: a sidebar with navigation (Today, journals, pages, search). Mobile: a compact header with the same controls.
+- **U3** Detailed UI design happens per feature, as we get to it.
