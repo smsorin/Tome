@@ -84,7 +84,7 @@ main { flex: 1; min-width: 0; padding: 1rem 1.5rem 3rem; max-width: 50rem; }
 .error { color: #c0392b; }
 .error.missing { color: var(--muted); }
 /* Offline (O6) and update notices, above the page. */
-.offline-bar, .update-bar {
+.offline-bar, .update-bar, .sync-bar {
   margin: 0 0 1rem;
   padding: 0.4rem 0.75rem;
   border-radius: 6px;
@@ -94,7 +94,9 @@ main { flex: 1; min-width: 0; padding: 1rem 1.5rem 3rem; max-width: 50rem; }
   color: var(--muted);
 }
 .offline-bar::before { content: '● '; color: #d97706; }
-.update-bar button {
+.offline-bar .pending { display: block; color: var(--fg); }
+.sync-bar { color: var(--fg); border-color: #d97706; }
+.update-bar button, .sync-bar button {
   margin-left: 0.5rem;
   padding: 0.1rem 0.6rem;
   border: 0;

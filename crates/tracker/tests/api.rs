@@ -432,6 +432,19 @@ async fn journal_day_colors_and_today() {
     let app = app(dir.path());
     let today = get_json(&app, "/api/today").await;
     assert_eq!(today["date"], "2026-12-24");
+    // For offline use: the version now, and journal titles from yesterday to a month ahead.
+    assert_eq!(today["version"].as_str().unwrap().len(), 40);
+    let journals = today["journals"].as_array().unwrap();
+    assert_eq!(journals.len(), 33);
+    assert_eq!(
+        journals[0],
+        serde_json::json!({"date": "2026-12-23", "title": "2026/12/23"})
+    );
+    assert_eq!(
+        journals[32],
+        serde_json::json!({"date": "2027-01-24", "title": "2027/01/24"})
+    );
+    assert!(today["timezone"].is_null() || today["timezone"].is_string());
 
     let pages = get_json(&app, "/api/pages").await;
     let color = |title: &str| {

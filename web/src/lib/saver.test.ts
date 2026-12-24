@@ -1,6 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type SaveResult } from './api'
+import { connection } from './connection.svelte'
+import * as outbox from './outbox.svelte'
 import { Saver } from './saver.svelte'
+
+// An in-memory outbox: IndexedDB doesn't run under fake timers. The real one
+// is tested in outbox.test.ts.
+vi.mock('./outbox.svelte', () => {
+  let n = 0
+  return {
+    queue: vi.fn(async () => ++n),
+    done: vi.fn(async () => {}),
+    openPages: new Set<string>(),
+    resetOutbox: () => {}, // used by test-setup.ts
+  }
+})
+
+/** Lets pending promises (the outbox write before each request) settle. */
+const settle = () => vi.advanceTimersByTimeAsync(0)
 
 const result = (over: Partial<SaveResult> = {}): SaveResult => ({
   version: 'v2',
@@ -17,6 +34,10 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.mocked(outbox.queue).mockClear()
+  vi.mocked(outbox.done).mockClear()
+  outbox.openPages.clear()
+  connection.online = true
 })
 
 function setup(content = () => 'c1') {
@@ -72,6 +93,7 @@ describe('Saver', () => {
     expect(saver.status).toBe('saving')
     // A second flush waits for the request in flight.
     const second = saver.flush()
+    await settle()
     resolve(result({ content: 'c1+theirs', merged: true }))
     await first
     await second
@@ -93,6 +115,7 @@ describe('Saver', () => {
     const first = saver.flush()
     text = 'c2'
     saver.change()
+    await settle()
     resolve(result())
     await first
     expect(save.mock.calls[1]).toEqual(['A', 'c2', 'v2', false])
@@ -110,5 +133,63 @@ describe('Saver', () => {
     await saver.flush()
     expect(saver.status).toBe('saved')
     expect(saver.error).toBeNull()
+  })
+
+  it('keeps every save in the outbox first, and acknowledges it once sent', async () => {
+    vi.spyOn(api, 'save').mockResolvedValue(result())
+    const { saver } = setup()
+    expect(outbox.openPages.has('a')).toBe(true)
+    saver.change()
+    await saver.flush()
+    expect(outbox.queue).toHaveBeenCalledWith('A', 'c1', 'v1')
+    const at = await vi.mocked(outbox.queue).mock.results[0].value
+    expect(outbox.done).toHaveBeenCalledWith('A', at)
+    saver.dispose()
+    expect(outbox.openPages.has('a')).toBe(false)
+  })
+
+  it('offline, leaves saves queued in the outbox, and sends them on retry', async () => {
+    const save = vi.spyOn(api, 'save').mockImplementation(async () => {
+      connection.online = false
+      throw new TypeError('Failed to fetch')
+    })
+    let text = 'c1'
+    const { saver } = setup(() => text)
+    saver.retry() // nothing queued: nothing to do
+    saver.change()
+    await saver.flush()
+    expect(saver.status).toBe('queued')
+    expect(saver.error).toBeNull()
+    expect(outbox.done).not.toHaveBeenCalled()
+
+    // Known to be offline: no request at all, just the outbox.
+    text = 'c2'
+    saver.change()
+    await saver.flush()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(outbox.queue).toHaveBeenLastCalledWith('A', 'c2', 'v1')
+    expect(saver.status).toBe('queued')
+
+    // Back online.
+    connection.online = true
+    save.mockResolvedValue(result({ content: 'c2', version: 'v5' }))
+    saver.retry()
+    await settle()
+    expect(save).toHaveBeenLastCalledWith('A', 'c2', 'v1', false)
+    expect(saver.status).toBe('saved')
+    expect(saver.version).toBe('v5')
+  })
+
+  it('reports when the device cannot keep the save, and sends nothing', async () => {
+    const save = vi.spyOn(api, 'save')
+    vi.mocked(outbox.queue).mockRejectedValueOnce(new Error('QuotaExceededError')).mockRejectedValueOnce('odd')
+    const { saver } = setup()
+    saver.change()
+    await saver.flush()
+    expect(saver.status).toBe('error')
+    expect(saver.error).toBe("can't keep it on this device (QuotaExceededError)")
+    await saver.flush()
+    expect(saver.error).toBe("can't keep it on this device (odd)")
+    expect(save).not.toHaveBeenCalled()
   })
 })

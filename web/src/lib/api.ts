@@ -1,6 +1,6 @@
 // Typed client for the Tracker API. Types under ./bindings are generated from
 // the Rust structs by ts-rs (`cargo test`); don't edit those by hand.
-import { localToday } from './calendar'
+import { todayIn } from './calendar'
 import { connection } from './connection.svelte'
 import { recall, remember } from './offline'
 import type { PageData } from './bindings/PageData'
@@ -9,8 +9,9 @@ import type { PageView } from './bindings/PageView'
 import type { SaveResult } from './bindings/SaveResult'
 import type { TaskList } from './bindings/TaskList'
 import type { Today } from './bindings/Today'
+import type { JournalDay } from './bindings/JournalDay'
 
-export type { PageData, PageSummary, PageView, SaveResult, TaskList, Today }
+export type { JournalDay, PageData, PageSummary, PageView, SaveResult, TaskList, Today }
 
 /** The server can't be reached, and there's no copy on this device. */
 export class OfflineError extends Error {
@@ -80,10 +81,21 @@ const pagePath = (title: string) => `/api/pages/${encodeURIComponent(title)}`
 const pageKey = (title: string) => pagePath(title.toLowerCase())
 /** Which page was today's journal, and for which date. */
 const TODAY_KEY = 'today-journal'
+/** The last answer of `/api/today`: time zone, version and journal titles, for offline use. */
+const TODAY_INFO_KEY = 'today-info'
 
 /** Keeps a copy of `page` for reading offline, e.g. after saving it. */
 export async function rememberPage(page: PageData): Promise<void> {
   await remember(pageKey(page.title), page)
+}
+
+/** Brings the copy of `title` (if there is one) up to date with a save. */
+export async function updateCopy(title: string, r: SaveResult): Promise<void> {
+  const copy = await recall<PageData>(pageKey(title))
+  if (copy) {
+    const { version, content, path, task, color } = r
+    await rememberPage({ ...copy, version, content, path, task, color })
+  }
 }
 
 async function page(title: string): Promise<PageData> {
@@ -94,7 +106,21 @@ async function page(title: string): Promise<PageData> {
   return p
 }
 
-/** Today's journal; offline, the copy if it's from today (the device's date). */
+/** The server's date; offline, computed in its time zone from the last answer. */
+async function todayDate(): Promise<Today> {
+  const t = await fetchJson<Today>('/api/today')
+  if (t !== null) {
+    await remember(TODAY_INFO_KEY, t)
+    return t
+  }
+  const info = offlineCopy(await recall<Today>(TODAY_INFO_KEY))
+  return { ...info, date: todayIn(info.timezone) }
+}
+
+/**
+ * Today's journal. Offline: the copy if there is one, else an empty page to
+ * write in (J3), based on the last known version so the server can merge it.
+ */
 async function today(): Promise<PageData> {
   const p = await fetchJson<PageData>('/api/journals/today')
   if (p !== null) {
@@ -102,16 +128,32 @@ async function today(): Promise<PageData> {
     await remember(TODAY_KEY, { title: p.title, date: p.journal_date })
     return p
   }
+  const info = offlineCopy(await recall<Today>(TODAY_INFO_KEY))
+  const date = todayIn(info.timezone)
   const known = await recall<{ title: string; date: string }>(TODAY_KEY)
-  return offlineCopy(known?.date === localToday() ? await recall<PageData>(pageKey(known.title)) : undefined)
+  const title = known?.date === date ? known.title : info.journals.find((j) => j.date === date)?.title
+  if (title === undefined) throw new OfflineError()
+  return (
+    (await recall<PageData>(pageKey(title))) ?? {
+      title,
+      kind: 'journal',
+      path: null,
+      journal_date: date,
+      color: null,
+      aliases: [],
+      task: null,
+      content: '',
+      backlinks: [],
+      version: info.version,
+    }
+  )
 }
 
 export const api = {
   pages: () => getJson<PageSummary[]>('/api/pages'),
   page,
   today,
-  // No copy: offline, the device's own date is closer than an old answer.
-  todayDate: () => fetchJson<Today>('/api/today').then((t) => offlineCopy(t ?? undefined)),
+  todayDate,
   save: (title: string, content: string, baseVersion: string, keepalive = false) =>
     putJson<SaveResult>(pagePath(title), { content, base_version: baseVersion }, keepalive),
   tasks: () => getJson<TaskList>('/api/tasks'),

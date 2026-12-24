@@ -30,7 +30,7 @@ IDs are for cross-referencing in issues and commits.
 - **J1** A **Today** button that's always visible (header on mobile, sidebar on desktop). It opens today's journal **immediately**, with the cursor in a new empty block at the end, ready to type. Journal pages are small, so this must feel instant.
 - **J2** Today's journal file is created on first write if it doesn't exist, with the filename format from the graph's config (default `yyyy_MM_dd.md`).
 - **J5** "Today" is always the **server's date** (server timezone), also when the client is offline or in another timezone.
-- **J3** No separate quick-add widget. **Offline:** if today's page isn't cached, show an empty page right away and let the user type. The edit is based on the last known version and reconciled by the jj merge path when back online. Never block typing on the network.
+- **J3** No separate quick-add widget. **Offline:** if today's page isn't cached, show an empty page right away and let the user type. The edit is based on the last known version and reconciled by the jj merge path when back online. Never block typing on the network. *(Done, D-031.)*
 - **J6** No journal templates: new journal pages start empty.
 - **J4** Navigate to previous and next days, and jump to a date. The sidebar shows journals as a **calendar** of one month (today's by default, with previous/next month buttons): today is filled in, days with a journal are tinted and open it.
 - **J7** A journal's `color:: <CSS color>` page property (`#rgb`, `#rrggbb`, with optional alpha, or a color name such as `teal`) is its **day color**: its header becomes a banner in that color, and its day in the calendar is filled with it. Other values are ignored (shown as a plain property). Pages other than journals have no day color.
@@ -72,9 +72,9 @@ IDs are for cross-referencing in issues and commits.
 - **O2** Installable as a PWA (manifest, icons, service worker). *(Done, D-030.)*
 - **O3** App shell works offline. *(Done, D-030.)*
 - **O4** Locally cache the pages/journals that have been viewed (and maybe the last N days of journals plus the page-name list for autocomplete). *(Done: viewed pages, the last 14 days of journals, the page list and tasks; D-030.)*
-- **O5** Offline edits (journals first and foremost, but any cached page) are queued locally and synced when back online.
-- **O6** Clear UI indication of the online/offline state and of pending unsynced changes. *(Offline state done, D-030; pending changes come with O5.)*
-- **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost.
+- **O5** Offline edits (journals first and foremost, but any cached page) are queued locally and synced when back online. *(Done, D-031.)*
+- **O6** Clear UI indication of the online/offline state and of pending unsynced changes. *(Done, D-030, D-031.)*
+- **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost. *(Done: a notice per conflicted page; D-031.)*
 
 ## Version control
 - **V1** The backend auto-commits UI changes in batches: a commit after **10 minutes idle** or **1 hour of continuous editing**, whichever comes first. The commit message lists the changed file names. Only UI-written paths are committed.

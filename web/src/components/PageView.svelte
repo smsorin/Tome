@@ -17,6 +17,8 @@
   } from '../lib/edit'
   import { sourceOffset } from '../lib/click'
   import { loadPages, pageList } from '../lib/pages.svelte'
+  import { connection } from '../lib/connection.svelte'
+  import { pendingFor } from '../lib/outbox.svelte'
   import { Saver } from '../lib/saver.svelte'
   import Backlinks from './Backlinks.svelte'
   import Editor, { type EditorKey } from './Editor.svelte'
@@ -56,13 +58,17 @@
   // App re-creates this component per title ({#key}), so one load suffices.
   $effect(() => {
     ;(today ? api.today() : api.page(title)).then(
-      (p) => {
+      async (p) => {
+        // An edit of this page that hasn't reached the server yet (O5) wins
+        // over what was loaded: it's newer, and it's sent again from its base.
+        const queued = await pendingFor(p.title).catch(() => undefined)
         page = p
-        content = p.content
+        content = queued?.content ?? p.content
         document.title = `${p.title} · Tracker`
         raw = localStorage.getItem(rawStorageKey(p.title)) === '1'
-        saver = new Saver({ title: p.title, version: p.version, content: currentContent, saved })
-        if (today && !hasConflict(p.content)) {
+        saver = new Saver({ title: p.title, version: queued?.base ?? p.version, content: currentContent, saved, queued: !!queued })
+        saver.retry()
+        if (today && !hasConflict(content)) {
           raw = false
           startAppend()
         }
@@ -82,6 +88,12 @@
   onDestroy(() => {
     window.removeEventListener('pagehide', flushOnHide)
     flushOnHide()
+    saver?.dispose()
+  })
+
+  // Back online: send what was kept on this device meanwhile.
+  $effect(() => {
+    if (connection.online) saver?.retry()
   })
 
   /** Puts the editor's pending text into `content`. */
@@ -238,6 +250,8 @@
       case 'saved':
         if (saver.conflict) return 'Saved with a conflict'
         return saver.merged ? 'Saved (merged with changes made elsewhere)' : 'Saved'
+      case 'queued':
+        return 'Saved on this device'
       case 'error':
         return `Not saved: ${saver.error}`
       default:

@@ -16,7 +16,7 @@ Notes are sensitive. **Nothing leaves the server and the user's devices.** All J
 
 ## Dates: server time only
 "Today" and all timestamps use the **server's timezone**.
-- The server publishes its IANA timezone (e.g. `Europe/Zurich`) in `/api/config`.
+- The server publishes its IANA timezone (e.g. `Europe/Zurich`) in `/api/today` (`$TZ` if it names a zone, else the system's).
 - Offline, the client computes "today" with `Intl.DateTimeFormat(..., {timeZone: serverTz})`. That's correct even when the phone is in another timezone, as long as the phone's clock (UTC) is right.
 
 ## Versions
@@ -33,8 +33,13 @@ Client sends `PUT /api/pages/{name}` with `{content, base_version}` (the full ne
 
 The response is `{version, content, path, merged, conflict}`, where `content` is the file as written. The client shows the merged content when it differs from what it sent. If the user typed while the save was in flight, the client keeps its old base version, so the next save merges those edits too.
 
-### Offline edits
-The client queues mutations in an IndexedDB **outbox**: `{id (idempotency key), page, new_content, base_version, created_at}`. On reconnect it sends them in order. An entry is removed only on server ack. **(Not implemented yet.)**
+### Offline edits (D-031)
+Every save goes into an IndexedDB **outbox** first (`web/src/lib/outbox.svelte.ts`), then to the server. There's one entry per page: `{title, content, base, at}`, the latest full content and the version it was edited from. A later save of the page replaces the entry, since it contains the earlier one. An entry is deleted only when the server has acknowledged that exact save (`at` matches), so text survives a closed tab, a crash or a lost connection (N2).
+- Offline, nothing is sent: the save status says "Saved on this device" and the offline notice counts the pages waiting.
+- Back online, an open page re-sends its own entry; `syncAll` sends the others, oldest first, at app start and on reconnect. Pages opened while they have an entry show the entry's content, edited from its base.
+- No idempotency key is needed: a save is the full content plus its base, so sending it twice merges to the same file (base B, ours X, theirs X → X).
+- A conflict in a background sync shows a notice linking to the page; a refused save (e.g. an unknown base version) shows the server's reason and stays in the outbox.
+- Today offline without a copy opens an empty journal (J3): its title comes from the last `/api/today` (titles for yesterday to a month ahead), its date from the server's time zone, and its base is the repo version of that answer. If the journal was also written elsewhere meanwhile, the merge of two additions to an empty file conflicts; both versions are kept.
 
 ### Merge path (D-026)
 Given `base_version` B, the client's content for file F, and the current file on disk:
@@ -71,7 +76,7 @@ The user may also edit files or run `jj` directly. The file watcher picks up cha
 - API data: the app keeps the last response of every GET in IndexedDB (`web/src/lib/offline.ts`): the page list, tasks, every page opened, and the journals of the last 14 days, fetched in the background. Saves update the page's copy. The newest 500 entries are kept.
 - Offline (the server can't be reached: a network error or a proxy's 502–504), the API returns the copy, and the UI says it's offline. Pages without a copy say so. The app pings `/api/health` until the server answers again.
 - Not a full mirror, by design.
-- Not cached yet: server config (timezone, journal formats). Needed for an empty Today page offline.
+- The last `/api/today` answer (time zone, version, upcoming journal titles) is kept for offline dates and an empty Today page.
 
 ## Platform caveats
 - iOS Safari has no Background Sync, so the client syncs on app open/focus/`online` events. Storage may be evicted if the PWA isn't installed to the home screen.
