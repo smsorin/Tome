@@ -1,0 +1,72 @@
+# Requirements (MVP)
+
+IDs are for cross-referencing in issues and commits.
+
+## Startup / server
+- **S1** Run as a single binary: `tracker [DIR]` (defaults to the current directory). DIR is the root of the LogSeq graph (it contains `pages/`, `journals/`, optionally `logseq/config.edn`).
+- **S2** The binary serves the web UI and a JSON API. The frontend assets are embedded in the binary, with no separate deploy.
+- **S3** Configurable bind address and port. No authentication: the network is trusted (LAN/VPN). HTTPS is provided by a reverse proxy in front, and the server works correctly behind one.
+- **S4** On startup, index all `.md` files (pages, journals, references). Keep the index updated when files change on disk, whether through external edits, `jj` operations or LogSeq itself (file watcher).
+- **S5** DIR must be a jj repo (colocated with git is fine). Behaviour if it isn't: see open questions.
+
+## Browsing
+- **B1** List all pages (sortable and filterable by name, with recently modified first as an option).
+- **B2** List journals in reverse chronological order, with infinite scroll through previous days like LogSeq's journal view.
+- **B3** Open any page or journal by name.
+- **B4** Namespaced pages (`a/b/c`) are shown with their hierarchy.
+- **B5** Search: page-name search (quick switcher) for the MVP. Full-text search and indexes come later, as a separate feature.
+
+## References
+- **R1** Parse `[[Page Name]]`, `#tag`, and `#[[Multi Word Tag]]` as links to pages. Tags and page links point to the same page namespace (LogSeq semantics).
+- **R2** Rendered links are clickable and navigate to the target page.
+- **R3** Links to pages that don't exist yet still work: opening one shows an empty page that is created on first edit.
+- **R4** Every page shows **Linked references** (backlinks): blocks in other pages/journals that reference it, grouped by source page, with context.
+- **R5** (Nice to have) **Unlinked references**: plain-text mentions of the page name.
+- **R6** Name matching is case-insensitive, and aliases (`alias::` property) resolve to the same page.
+- **R7** When editing, typing `[[` or `#` gives autocomplete over existing page names.
+- **R8** Renaming a page optionally rewrites references to it. Post-MVP, but the index must support it.
+
+## Journal
+- **J1** A **Today** button that's always visible (header / FAB on mobile). It opens today's journal ready to append a new entry.
+- **J2** Today's journal file is created on first write if it doesn't exist, with the filename format from the graph's config (default `yyyy_MM_dd.md`).
+- **J5** "Today" is always the **server's date** (server timezone), also when the client is offline or in another timezone.
+- **J3** "Quick add": append a new top-level bullet to today's journal with minimal taps. It must work offline (see O-section).
+- **J4** Navigate to previous and next days, and jump to a date.
+
+## Editing
+- **E1** Editing is **block-based and inline**. The block (bullet/paragraph) under the cursor is shown as **raw text**, and everything else on the page stays **rendered**. Moving the cursor or focus to another block switches which one is raw. This is LogSeq's model.
+- **E2** A per-page toggle shows the **whole file as raw text** (a full raw editor). The choice is remembered.
+- **E3** Standard outline keys: Enter for a new block, Tab/Shift-Tab to indent/outdent, Backspace at the start to merge with the previous block.
+- **E4** Create new pages.
+- **E5** **Autosave**: debounced (~1 s after typing stops) and on blur. Each save carries the base jj version (see offline-and-sync.md).
+- **E6** Preserve the file format. Only the edited block's text is spliced in, and everything else (properties, tabs, unknown syntax) stays byte-for-byte.
+- **E7** Use ready-made components for Markdown rendering and text editing, not hand-written ones (see architecture.md).
+
+## Rendering
+- **M1** CommonMark + GFM (tables, task lists, strikethrough, autolinks).
+- **M2** LogSeq outline structure: nested bullets rendered as collapsible blocks.
+- **M3** LogSeq extras that are commonly used: `TODO`/`DONE`/`NOW`/`LATER` markers, `key:: value` properties (rendered subtly or hidden), page properties at the top of the file.
+- **M4** Images and assets from `assets/` are served and displayed.
+- **M5** Unsupported syntax (block refs, embeds, queries, macros) is rendered as visible literal text, never dropped.
+- **M6** Conflicted files (jj conflict markers) are shown as raw text with a clear conflict banner.
+
+## Mobile and offline
+- **O1** Responsive layout that works on phone-sized screens, with touch-friendly controls.
+- **O2** Installable as a PWA (manifest, icons, service worker).
+- **O3** App shell works offline.
+- **O4** Locally cache the pages/journals that have been viewed (and maybe the last N days of journals plus the page-name list for autocomplete).
+- **O5** Offline edits, at least appending to journals, are queued locally and synced when back online.
+- **O6** Clear UI indication of the online/offline state and of pending unsynced changes.
+- **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost.
+
+## Version control
+- **V1** The backend auto-commits UI changes in batches: a commit after **10 minutes idle** or **1 hour of continuous editing**, whichever comes first. The commit message lists the changed file names. Only UI-written paths are committed.
+- **V2** The client always knows the jj version its content is based on. Offline or stale edits are applied **on top of that version** and then rebased/merged by jj onto the current state.
+- **V3** If jj merges cleanly, nothing is shown to the user. If it conflicts, the file stays in the conflicted state and the user is notified, then fixes it manually (for now).
+
+## Non-functional
+- **N1** Scale: the reference graph is ~250 files / 800 KB. Design for 10–100× that (tens of thousands of files) and single pages of several hundred KB. Indexing for search comes later, but data structures shouldn't preclude it.
+- **N2** Never lose user text: writes are atomic (write temp + rename), and offline queue entries persist until acknowledged.
+- **N3** Runs on Linux (primary). macOS/Windows are nice to have.
+- **N4** No external services are required to run. AI integration comes later and is optional.
+- **N5** **Privacy:** no data leaves the server and the user's devices. All assets are bundled, with no CDNs, telemetry or remote fonts.

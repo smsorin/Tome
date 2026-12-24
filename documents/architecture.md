@@ -1,0 +1,107 @@
+# Architecture
+
+## Overview
+
+```
+┌──────────────────────────── Browser / PWA ────────────────────────────┐
+│  SPA (Svelte + TS)                                                    │
+│   ├─ Markdown renderer (markdown-it + LogSeq plugins: [[ ]], #tag)    │
+│   ├─ Block editor: rendered blocks + CodeMirror 6 on the focused block│
+│   ├─ IndexedDB cache (pages, journals, page list) + outbox queue      │
+│   └─ Service worker (app-shell caching, background sync trigger)      │
+└───────────────────────────────▲───────────────────────────────────────┘
+                                │ HTTP JSON API (+ SSE/WebSocket for change events)
+┌───────────────────────────────┴─────────── tracker (Rust binary) ─────┐
+│  axum HTTP server  ── embedded static assets (rust-embed)             │
+│  Graph service:                                                       │
+│   ├─ Scanner / parser (pulldown-cmark or comrak + custom LogSeq lexer)│
+│   ├─ Index: pages, aliases, references/backlinks, (later) full-text   │
+│   ├─ File watcher (notify crate) → incremental re-index               │
+│   └─ Writer: atomic writes, version check                             │
+│  VCS service: wraps `jj` CLI (snapshot, batched commits, merge        │
+│               workspace, conflict detection)                          │
+│  (future) AI service: proxies requests to an AI provider              │
+└───────────────────────────────┬───────────────────────────────────────┘
+                                │
+                         LogSeq graph dir (md files) + .jj
+```
+
+## Tech stack (proposed; see decisions.md)
+
+### Backend (Rust)
+- **HTTP:** `axum` on `tokio`.
+- **Static assets:** `rust-embed` (or `include_dir`) to bake the built frontend into the binary.
+- **Markdown parsing (indexing):** `pulldown-cmark` for structure, plus a small custom pass for LogSeq specifics (outline blocks, `key:: value` properties, `[[ ]]`, `#tag`, `#[[ ]]`). Rendering is client-side, so the server only needs to *parse*, not render.
+- **File watching:** `notify` (+ debouncer).
+- **Search (later):** `tantivy` for full-text search, or a plain in-memory index to start.
+- **jj integration:** shell out to the `jj` CLI first, since it's simple and stable for our needs. Using `jj-lib` directly is an option later, but its API is less stable.
+- **CLI:** `clap`. **Logging:** `tracing`.
+
+### Frontend
+- **Svelte 5 + TypeScript + Vite**, built as a static SPA.
+- **PWA:** `vite-plugin-pwa` (Workbox) for the manifest and service worker.
+- **Local storage:** IndexedDB (via `idb` or Dexie).
+- **Markdown:** `markdown-it` + custom plugins for LogSeq syntax. It has to run client-side so that offline viewing works.
+- **Editor:** CodeMirror 6 (Markdown mode, autocomplete for `[[` / `#`). See "Editing model" below.
+
+Why not a Rust/WASM frontend (Leptos/Dioxus/Yew)? It's possible and would keep the project single-language, but PWA and offline tooling (service workers, IndexedDB, Workbox), editor components and mobile polish are more mature in the JS ecosystem. Since the frontend has to do real work offline (rendering, caching, queueing), we want the most mature tooling there. Recorded as D-002 and open to revisiting.
+
+## Editing model ("current block raw, the rest rendered")
+We use ready-made pieces rather than writing our own Markdown engine or editor:
+- The page is split into **blocks** (bullets) by a small outline splitter. This is the only LogSeq-specific parsing we write ourselves, and it's mostly line/indent logic.
+- Each block is rendered with **markdown-it** plus small plugins for `[[ ]]`/`#tag` (existing plugins can be adapted, e.g. wikilink plugins).
+- The **focused block** is replaced by a **CodeMirror 6** instance showing its raw text. CodeMirror gives us undo, IME/mobile input, key bindings and autocomplete. On blur or on moving to another block, the block is re-rendered.
+- Saving = splicing that block's text back into the file, so the rest of the file stays byte-for-byte.
+- The full raw-page view is one CodeMirror instance over the whole file.
+- Large pages (~220 KB exists today): render blocks lazily or virtualised, since only one CodeMirror instance exists at a time.
+
+Alternatives rejected:
+- WYSIWYG editors (Milkdown, Tiptap/ProseMirror, Toast UI) re-serialize Markdown and would rewrite untouched content.
+- A whole-document CodeMirror "live preview" (Obsidian-style decorations) is possible but much more custom work.
+
+## Privacy
+All frontend dependencies are bundled. There are no CDN links, web fonts from third parties or analytics. Dependencies are reviewed for network calls. The service worker only caches same-origin requests.
+
+## Parsing consistency
+Both the server (Rust, for indexing) and the client (TS, for rendering) parse references. To keep them consistent:
+- Define the reference grammar in `logseq-format.md`.
+- Maintain a shared set of fixture files (`tests/fixtures/*.md` + expected references JSON) that both test suites run against.
+- Optionally, the server returns a pre-computed reference list with each page, so the client only does presentation.
+
+## Data model (server index)
+- **Page:** `id` (normalized lowercase name), `title` (original casing), `kind` (page | journal), `path`, `aliases`, `properties`, `version` (content hash plus mtime), `journal_date?`.
+- **Block:** `page_id`, `position/path in outline`, `text range`, `properties`, `markers` (TODO…).
+- **Reference:** `from_page`, `from_block`, `to_page_id`, `kind` (link | tag | property).
+- Backlinks = references where `to_page_id` = this page.
+
+## API sketch (v0)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/pages` | Page list (name, title, kind, mtime) — also feeds autocomplete |
+| GET | `/api/pages/{name}` | Raw content + version + parsed metadata (+ references) |
+| PUT | `/api/pages/{name}` | Save full content; body includes `base_version`; returns new version or conflict |
+| POST | `/api/pages/{name}/append` | Append a block (used by quick-add / offline outbox); idempotency key |
+| GET | `/api/pages/{name}/backlinks` | Linked references grouped by source page |
+| GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |
+| GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |
+| GET | `/api/journals/today` | Today's journal per **server** date |
+| GET | `/api/search?q=` | Name (and later full-text) search |
+| GET | `/api/events` | SSE stream: page changed/created/deleted, conflicts |
+| GET | `/assets/*` | Files from the graph's `assets/` dir |
+| GET | `/api/conflicts` | Outstanding unresolved conflicts |
+
+Versions are jj commit ids, opaque to the client. Every write carries `base_version`, and stale writes go through the jj merge path (offline-and-sync.md). No auth: the network is trusted, and TLS comes from a reverse proxy.
+
+## Repository layout (proposed)
+```
+/Cargo.toml          (workspace)
+/crates/tracker      (binary: server, CLI)
+/crates/graph        (parsing, index — pure, well-tested)
+/crates/vcs          (jj wrapper)
+/web                 (Svelte app; built output embedded by crates/tracker)
+/tests/fixtures      (shared Markdown fixtures for Rust + TS parser tests)
+/documents           (this documentation)
+```
+
+## Environment note
+As of 2026-12-24 the dev machine has `node` but no Rust toolchain installed (`rustup` needed).
