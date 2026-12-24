@@ -1,0 +1,6 @@
+{:meta/version 1
+ :preferred-format :markdown
+ :preferred-workflow :now
+ :start-of-week 6
+ :file/name-format :triple-lowbar
+ :journal/page-title-format "yyyy/MM/dd"}
