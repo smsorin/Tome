@@ -3,7 +3,7 @@ export PATH := $(HOME)/.cargo/bin:$(PATH)
 
 DEV_GRAPH := target/dev-graph
 
-.PHONY: help web build test coverage visual visual-prereqs visual-update check dev-graph dev-server dev-web clean-dev-graph docker docker-test
+.PHONY: help web build test coverage visual visual-prereqs visual-update check dev-graph dev-server dev-web clean-dev-graph docker docker-test docker-package
 
 help:
 	@echo "make build       - release binary with embedded UI (target/release/tracker)"
@@ -16,6 +16,7 @@ help:
 	@echo "make dev-web     - Vite dev server with hot reload, proxies /api to dev-server"
 	@echo "make docker      - build the container image (tracker:latest; notes are mounted at /notes)"
 	@echo "make docker-test - build the image and check it refuses to start without a proper notes mount"
+	@echo "make docker-package - pack the image for another machine (target/tracker-docker-ARCH.tar.gz) and test it"
 	@echo "make dev-graph   - (re)create the scratch graph at $(DEV_GRAPH)"
 
 web/node_modules: web/package.json
@@ -60,6 +61,10 @@ docker:
 
 docker-test:
 	docker/test.sh
+
+docker-package:
+	docker/package.sh
+	docker/test-package.sh
 
 # A throwaway jj repo with a copy of the fixture graph. Never point dev tools at real notes.
 $(DEV_GRAPH):
