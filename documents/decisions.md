@@ -214,3 +214,9 @@ The wish: ask questions about the notes in a normal Claude or Gemini chat, witho
 - **Considered:** a `tracker mcp` command on the user's computer, which Claude Desktop starts and which talks to Tracker over the LAN or VPN. It needs a program and settings on each computer, and doesn't cover phones or the Gemini app.
 - **Still open:** a chat page in Tracker itself, using the `Assistant` interface (D-039). It works wherever Tracker does, phones included, but needs API keys and isn't the providers' own app.
 - **Worth checking again:** whether the apps can reach private MCP servers by then. In December 2026 Claude had tunnels for that only on Enterprise plans.
+
+## D-043 — Icons for the main buttons (2026-12-25, accepted)
+- Today (calendar), Tasks (checklist) and Privacy (eye) are icons in one row, at the top of the sidebar and in the phone's top bar, to be more compact (the user's choice). Tasks is therefore reachable on phones without opening the menu.
+- The eye is open while the notes are readable, and crossed out on a filled button while they're blurred. Every icon has a tooltip and a label for screen readers.
+- The icons are a few Lucide paths copied into `Icon.svelte` (ISC license): no dependency, nothing to load.
+- Planned: a search button in the same row, once there is a search (B5).

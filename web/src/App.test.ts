@@ -100,7 +100,8 @@ describe('App', () => {
   it('has a Tasks link that opens the tasks page', async () => {
     mockFetch({ '/api/pages': pages, '/api/tasks': { attention: [], waiting: [] } })
     render(App)
-    const link = screen.getByRole('link', { name: 'Tasks' })
+    const [topbar, link] = screen.getAllByRole('link', { name: 'Tasks' })
+    expect(topbar.closest('.topbar')).not.toBeNull()
     expect(link).not.toHaveAttribute('aria-current')
     await fireEvent.click(link)
     expect(window.location.pathname).toBe('/tasks')
@@ -286,8 +287,11 @@ describe('Privacy mode', () => {
   it('blurs everything until something is pressed, then shows only that root', async () => {
     const { container } = await open()
     expect(readable(container)).toHaveLength(5)
+    const icon = () => button().querySelector('.icon')!.getAttribute('data-icon')
+    expect(icon()).toBe('eye')
     await fireEvent.click(button())
     expect(button()).toHaveAttribute('aria-pressed', 'true')
+    expect(icon()).toBe('eye-off')
     expect(localStorage.getItem('tracker:privacy')).toBe('1')
     expect(readable(container)).toEqual([])
 
