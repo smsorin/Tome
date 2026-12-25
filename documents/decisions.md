@@ -252,3 +252,8 @@ The user's wish: next to the text search (D-044), search page results from the e
 ## D-047 — Deadlines day first, and Tasks instead of Tracker in the top bar (2026-12-25, accepted; details proposed)
 - **Deadlines** can also be written day first: `28/12/2026` was shown as "not a date". `-`, `/` and `.` all work, and the year needs four digits. `3/4/2027` is 3 April: month first is never assumed, so `12/28/2026` still isn't a date. The deadline is shown, and kept in the file, as written.
 - **The phone's top bar** says Tasks, and opens the tasks page, where it said Tracker and opened the empty start page (the user's wish: it was mistaken for the tasks). `/` itself still works, but nothing links to it.
+
+## D-048 — Docker images are versioned by commit (2026-12-25, accepted; details proposed)
+- **Nothing to increment:** `docker/version.sh` makes the version from the last jj commit's date and id, e.g. `2026-12-25-2f38ee5`, plus `-dirty` when there are uncommitted changes. `make docker` tags the image with it and with `latest`; earlier versions keep their tag.
+- The same version is in `tracker --version`, the image's `org.opencontainers.image.version` label and the package's file name. A build outside `docker/build.sh` says `dev` (Docker) or the workspace version (cargo).
+- **Going back:** `TRACKER_VERSION` in `.env` chooses the tag `compose.yaml` runs (default `latest`). Old images are removed by hand (`docker/INSTALL.md`).

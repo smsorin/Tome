@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 IMAGE=${IMAGE:-tracker:test}
 NAME=tracker-test-$$
-docker build -t "$IMAGE" .
+docker build --build-arg "TRACKER_VERSION=$(docker/version.sh)" -t "$IMAGE" .
 
 tmp=$(mktemp -d)
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT

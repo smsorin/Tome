@@ -8,8 +8,9 @@ cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=tracker-test-$$
 export PORT=${PORT:-4751}
 # The settings under test are those in .env, not the caller's.
-unset NOTES UID_GID TZ BIND ANTHROPIC_API_KEY GEMINI_API_KEY
+unset TRACKER_VERSION NOTES UID_GID TZ BIND ANTHROPIC_API_KEY GEMINI_API_KEY
 arch=$(docker image inspect tracker --format '{{.Architecture}}')
+version=$(docker image inspect tracker --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
 tmp=$(mktemp -d)
 cleanup() {
   [[ -f $tmp/tracker/.env ]] && (cd "$tmp/tracker" && docker compose down >/dev/null 2>&1)
@@ -20,7 +21,7 @@ die() { echo "FAIL: $1"; [[ -f .env ]] && docker compose logs; exit 1; }
 
 cp -r tests/fixtures/graph "$tmp/notes"
 (cd "$tmp/notes" && jj git init --colocate --quiet)
-tar -C "$tmp" -xzf "target/tracker-docker-$arch.tar.gz"
+tar -C "$tmp" -xzf "target/tracker-docker-$version-$arch.tar.gz"
 cd "$tmp/tracker"
 docker load -q -i image.tar
 if docker compose up -d >out 2>&1 || ! grep -q "set NOTES" out; then die "started without NOTES"; fi
@@ -72,3 +73,11 @@ wait_up
 save "saved again" >/dev/null || die "save failed in the new container"
 grep -q "saved again" "$file" || die "the second edit isn't in the file"
 echo "ok: a new container keeps the approved device and the notes"
+
+docker compose exec -T tracker tracker --version | grep -qxF "tracker $version" || die "tracker --version isn't $version"
+sed -i "s|^#TRACKER_VERSION=.*|TRACKER_VERSION=$version|" .env
+docker compose up -d 2>/dev/null
+wait_up
+[[ $(docker inspect "$(docker compose ps -q tracker)" --format '{{.Config.Image}}') == "tracker:$version" ]] \
+  || die "TRACKER_VERSION doesn't choose the image"
+echo "ok: runs the version chosen in .env ($version)"

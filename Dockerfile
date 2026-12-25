@@ -1,7 +1,7 @@
 # Tracker as a container image (D-032). The notes are never part of the image:
 # mount them at /notes, or the server refuses to start.
 #
-#   docker build -t tracker .
+#   make docker     (or `docker build -t tracker .`, without a version)
 #   docker run -d -p 4747:4747 -v /path/to/notes:/notes \
 #     --user "$(id -u):$(id -g)" -e TZ=Europe/Zurich tracker
 #
@@ -26,6 +26,8 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 COPY --from=web /src/web/dist/ web/dist/
+# Shown by `tracker --version`; docker/build.sh sets it (D-048).
+ARG TRACKER_VERSION=dev
 RUN cargo build --release --locked -p tracker \
  && cp target/release/tracker /out-tracker
 
@@ -43,6 +45,9 @@ ENV JJ_USER=Tracker \
     JJ_EMAIL=tracker@localhost \
     HOME=/tmp \
     RUST_LOG=info
+
+ARG TRACKER_VERSION=dev
+LABEL org.opencontainers.image.version="${TRACKER_VERSION}"
 
 # No VOLUME: an anonymous volume would let the container start with notes
 # that vanish with it. /notes must be mounted by the user, and

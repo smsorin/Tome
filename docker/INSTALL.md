@@ -22,3 +22,9 @@ you'll keep using: another host name counts as a new device.
 
 **Upgrading:** unpack the new package over this directory (`.env` is kept), then
 repeat steps 1 and 3. Notes and approved devices live in the notes directory.
+If `.env` sets `TRACKER_VERSION`, remove it first, or that version keeps running.
+
+**Going back:** earlier versions stay loaded. List them with `docker image ls tracker`,
+set `TRACKER_VERSION` in `.env` to one of the tags, and repeat step 3.
+`docker compose exec tracker tracker --version` says which one is running.
+Remove one you no longer need with `docker image rm tracker:VERSION`.
