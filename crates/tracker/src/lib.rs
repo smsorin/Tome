@@ -1,5 +1,6 @@
 //! Tracker server: HTTP API + embedded web UI over a LogSeq-style graph.
 
+pub mod ask;
 mod assets;
 pub mod cli;
 pub mod config;
@@ -21,7 +22,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, put},
+    routing::{get, post, put},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -37,7 +38,7 @@ pub struct AppState {
     pub today_override: Option<chrono::NaiveDate>,
     /// Approved devices, with `--approve-devices` (D-034); `None` answers everyone.
     pub devices: Option<devices::Devices>,
-    /// The assistant set up in `.tracker` (D-040). Not used by any route yet.
+    /// The assistant set up in `.tracker` (D-040), to ask about the notes (D-046).
     pub assistant: Option<Box<dyn ai::Assistant>>,
     /// Finds related pages, if embeddings are set up in `.tracker` (D-041).
     pub related: Option<Arc<related::Related>>,
@@ -361,6 +362,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/task-names", get(list_task_names))
         .route("/related", get(related_pages))
         .route("/search", get(search_notes))
+        .route("/similar", get(similar_pages))
+        .route("/ai", get(ai_features))
+        .route("/ask", post(ask_notes))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             approved_devices,
@@ -609,7 +613,7 @@ async fn list_task_names(
     Json(state.graph.task_names(&state.index()))
 }
 
-/// Query string of `/api/related` and `/api/search`.
+/// Query string of `/api/related`, `/api/search` and `/api/similar`.
 #[derive(Debug, Deserialize)]
 struct TextQuery {
     q: String,
@@ -636,6 +640,51 @@ async fn search_notes(
     Query(TextQuery { q }): Query<TextQuery>,
 ) -> Result<Json<search::SearchResults>, ApiError> {
     Ok(Json(search::search(&state.graph, &q).await?))
+}
+
+/// The pages and journals with a sentence close in meaning to `q`, best first
+/// (D-046). Empty if embeddings aren't set up.
+async fn similar_pages(
+    State(state): State<Arc<AppState>>,
+    Query(TextQuery { q }): Query<TextQuery>,
+) -> Result<Json<Vec<related::SimilarPage>>, ApiError> {
+    Ok(Json(match &state.related {
+        Some(related) => related.similar(&q).await?,
+        None => Vec::new(),
+    }))
+}
+
+/// Which AI features are set up in `.tracker`, for the search page.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct AiFeatures {
+    /// `/api/ask` answers questions.
+    pub assistant: bool,
+    /// `/api/similar` finds pages by meaning.
+    pub embeddings: bool,
+}
+
+async fn ai_features(State(state): State<Arc<AppState>>) -> Json<AiFeatures> {
+    Json(AiFeatures {
+        assistant: state.assistant.is_some(),
+        embeddings: state.related.is_some(),
+    })
+}
+
+/// Body of `POST /api/ask`.
+#[derive(Debug, Deserialize, TS)]
+#[ts(export)]
+pub struct AskRequest {
+    pub question: String,
+}
+
+/// Answers a question from all the notes (D-046). A POST with a JSON body, so
+/// that other websites can't make a browser send it: each one costs money.
+async fn ask_notes(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<AskRequest>,
+) -> Result<Json<ask::NotesAnswer>, ApiError> {
+    Ok(Json(ask::ask(&state, &req.question).await?))
 }
 
 #[derive(Debug, thiserror::Error)]

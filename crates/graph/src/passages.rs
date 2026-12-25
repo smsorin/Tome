@@ -25,9 +25,18 @@ const MARKERS: [&str; 8] = [
     "CANCELLED",
 ];
 
-/// Every passage, with the titles of the pages it's about. Those may be
-/// pages that are only linked to and have no file yet, but not journals.
-pub fn passages(index: &Index, config: &Config) -> BTreeMap<String, BTreeSet<String>> {
+/// The titles of the pages a passage belongs to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Titles {
+    /// Pages it's about. They may be only linked to and have no file yet, but
+    /// are never journals.
+    pub about: BTreeSet<String>,
+    /// Pages and journals it's written on, or that it names.
+    pub on: BTreeSet<String>,
+}
+
+/// Every passage, with its pages.
+pub fn passages(index: &Index, config: &Config) -> BTreeMap<String, Titles> {
     // Links to a page without a file may differ in case: use the first.
     let mut unwritten: BTreeMap<String, String> = BTreeMap::new();
     let mut linked_title = |name: &str| match index.resolve(name) {
@@ -39,31 +48,29 @@ pub fn passages(index: &Index, config: &Config) -> BTreeMap<String, BTreeSet<Str
         }
     };
 
-    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut add = |text: &str, title: &str| {
+    let mut out: BTreeMap<String, Titles> = BTreeMap::new();
+    let mut add = |text: &str, about: Option<&String>, on: Option<&String>| {
         if text.contains(char::is_alphabetic) {
-            out.entry(text.to_owned())
-                .or_default()
-                .insert(title.to_owned());
+            let titles = out.entry(text.to_owned()).or_default();
+            titles.about.extend(about.cloned());
+            titles.on.extend(on.cloned());
         }
     };
     for page in index.pages() {
         let own = (page.summary.kind == PageKind::Page).then_some(&page.summary.title);
         if let Some(title) = own {
-            add(title, title);
+            add(title, own, own);
             for alias in &page.aliases {
-                add(alias, title);
+                add(alias, own, own);
             }
         }
         for block in &page.parsed.blocks {
             for sentence in sentences(&block.text) {
-                if let Some(title) = own {
-                    add(&sentence.text, title);
-                }
+                add(&sentence.text, own, Some(&page.summary.title));
                 for name in &sentence.refs {
                     if let Some(title) = linked_title(name) {
-                        add(&title, &title);
-                        add(&sentence.text, &title);
+                        add(&title, Some(&title), None);
+                        add(&sentence.text, Some(&title), None);
                     }
                 }
             }
@@ -237,20 +244,33 @@ mod tests {
             &index,
             &Config::from_edn(r#"{:journal/page-title-format "yyyy/MM/dd"}"#),
         );
-        let found: Vec<(&str, Vec<&str>)> = found
+        fn list(titles: &BTreeSet<String>) -> Vec<&str> {
+            titles.iter().map(String::as_str).collect()
+        }
+        let found: Vec<(&str, Vec<&str>, Vec<&str>)> = found
             .iter()
-            .map(|(text, pages)| (text.as_str(), pages.iter().map(String::as_str).collect()))
+            .map(|(text, titles)| (text.as_str(), list(&titles.about), list(&titles.on)))
             .collect();
+        let journal = "2026/12/24";
         assert_eq!(
             found,
             [
-                ("Anna", vec!["Anna"]),
-                ("Ask Anna.", vec!["Anna", "Christmas"]),
-                ("Buy a tree.", vec!["Christmas"]),
-                ("Christmas", vec!["Christmas"]),
-                ("Saw anna", vec!["Anna"]),
-                ("Wrapped presents for xmas", vec!["Christmas"]),
-                ("Xmas", vec!["Christmas"]),
+                ("Anna", vec!["Anna"], vec![]),
+                ("Ask Anna.", vec!["Anna", "Christmas"], vec!["Christmas"]),
+                ("Buy a tree.", vec!["Christmas"], vec!["Christmas"]),
+                ("Christmas", vec!["Christmas"], vec!["Christmas"]),
+                (
+                    "Rested, see 2026/12/25 and 2026/12/24",
+                    vec![],
+                    vec![journal]
+                ),
+                ("Saw anna", vec!["Anna"], vec![journal]),
+                (
+                    "Wrapped presents for xmas",
+                    vec!["Christmas"],
+                    vec![journal]
+                ),
+                ("Xmas", vec!["Christmas"], vec!["Christmas"]),
             ]
         );
     }

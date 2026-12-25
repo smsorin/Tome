@@ -17,7 +17,7 @@ IDs are for cross-referencing in issues and commits.
 - **B2** List journals in reverse chronological order, with infinite scroll through previous days like LogSeq's journal view.
 - **B3** Open any page or journal by name.
 - **B4** Namespaced pages (`a/b/c`) are shown with their hierarchy.
-- **B5** Search: a **Search** page (`/search`) finds text in all pages, journals and done tasks, and shows the first 10 pages with the matching lines, highlighted. *(Done with grep, D-044.)* Searching by page name (quick switcher), ranking and indexes come later.
+- **B5** Search: a **Search** page (`/search`) finds text in all pages, journals and done tasks, and shows the first 10 pages with the matching lines, highlighted. *(Done with grep, D-044.)* With AI set up, it also finds sentences close in meaning, and answers questions from all the notes. *(Done, D-046.)* Searching by page name (quick switcher), ranking and indexes come later.
 
 ## References
 - **R1** Parse `[[Page Name]]`, `#tag`, and `#[[Multi Word Tag]]` as links to pages. Tags and page links point to the same page namespace (LogSeq semantics).

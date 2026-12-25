@@ -126,6 +126,7 @@ struct Content {
 #[serde(default)]
 struct InteractionUsage {
     total_input_tokens: u64,
+    total_cached_tokens: u64,
     total_output_tokens: u64,
     total_thought_tokens: u64,
 }
@@ -139,9 +140,15 @@ struct InteractionError {
 #[async_trait]
 impl Assistant for Gemini {
     async fn ask(&self, question: &Question) -> Result<Answer> {
+        // Gemini caches the beginning of its input by itself.
+        let mut input = question.context.join("\n\n");
+        if !input.is_empty() {
+            input.push_str("\n\n");
+        }
+        input.push_str(&question.text);
         let mut body = json!({
             "model": self.model,
-            "input": question.text,
+            "input": input,
             // By default Google keeps every request and answer for weeks.
             "store": false,
             "generation_config": {
@@ -175,6 +182,7 @@ impl Assistant for Gemini {
             model: reply.model.unwrap_or_else(|| self.model.clone()),
             usage: Usage {
                 input_tokens: reply.usage.total_input_tokens,
+                cached_tokens: reply.usage.total_cached_tokens,
                 output_tokens: reply.usage.total_output_tokens + reply.usage.total_thought_tokens,
             },
         })
@@ -291,6 +299,7 @@ mod tests {
     fn question() -> Question {
         Question {
             instructions: Some("Be brief.".into()),
+            context: vec![],
             text: "What's next?".into(),
         }
     }
@@ -307,7 +316,7 @@ mod tests {
                     {"type": "text", "text": "milk."}
                 ]}
             ],
-            "usage": {"total_input_tokens": 12, "total_output_tokens": 30, "total_thought_tokens": 4}
+            "usage": {"total_input_tokens": 12, "total_cached_tokens": 5, "total_output_tokens": 30, "total_thought_tokens": 4}
         })
     }
 
@@ -323,6 +332,7 @@ mod tests {
                 model: "gemini-helium".into(),
                 usage: Usage {
                     input_tokens: 12,
+                    cached_tokens: 5,
                     output_tokens: 34
                 },
             }
@@ -350,6 +360,7 @@ mod tests {
         let api = FakeApi::start(200, reply).await;
         let question = Question {
             instructions: None,
+            context: vec!["note 1".into(), "note 2".into()],
             ..question()
         };
         let gemini = gemini(&api, Some("gemini-4-carbon"));
@@ -358,6 +369,7 @@ mod tests {
         assert_eq!(answer.model, "gemini-4-carbon");
         let body = api.request().body;
         assert_eq!(body["model"], "gemini-4-carbon");
+        assert_eq!(body["input"], "note 1\n\nnote 2\n\nWhat's next?");
         assert_eq!(body.get("system_instruction"), None);
     }
 

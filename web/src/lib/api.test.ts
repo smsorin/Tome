@@ -187,6 +187,14 @@ describe('offline', () => {
     connection.online = true
   })
 
+  it('search by meaning needs the server; without it there are no AI features', async () => {
+    down()
+    await expect(api.similar('a & b')).rejects.toThrow("back online")
+    expect(fetch).toHaveBeenCalledWith('/api/similar?q=a%20%26%20b', expect.anything())
+    await expect(api.ai()).resolves.toEqual({ assistant: false, embeddings: false })
+    connection.online = true
+  })
+
   it('marks saves that cannot reach the server as offline', async () => {
     down()
     await expect(api.save('A', 'x', 'v1')).rejects.toThrow('Failed to fetch')
