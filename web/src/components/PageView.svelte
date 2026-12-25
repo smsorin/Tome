@@ -1,8 +1,8 @@
 <script lang="ts">
   // One page: rendered outline with inline block editing (E1, E3), or the
   // whole file in a raw editor (E2). Edits autosave (E5).
-  import { onDestroy } from 'svelte'
-  import { api, OfflineError, rememberPage, type PageData, type SaveResult } from '../lib/api'
+  import { onDestroy, untrack } from 'svelte'
+  import { api, OfflineError, type PageData, type SaveResult } from '../lib/api'
   import {
     appendBlock,
     hasConflict,
@@ -20,7 +20,9 @@
   import { blockKey, privacy, propsKey, rawKey as rawPrivacyKey, veiled } from '../lib/privacy.svelte'
   import { sourceOffset } from '../lib/click'
   import { loadPages, pageList } from '../lib/pages.svelte'
+  import { refresh } from '../lib/changes.svelte'
   import { connection } from '../lib/connection.svelte'
+  import { rememberPage } from '../lib/offline'
   import { pendingFor } from '../lib/outbox.svelte'
   import { Saver } from '../lib/saver.svelte'
   import Backlinks from './Backlinks.svelte'
@@ -65,43 +67,102 @@
   const titles = () => pageList.pages.map((p) => p.title)
   const rawStorageKey = (t: string) => `tracker:raw:${t.toLowerCase()}`
 
-  // App re-creates this component per title ({#key}), so one load suffices.
-  $effect(() => {
-    ;(today ? api.today() : api.page(title)).then(
-      async (p) => {
-        // An edit of this page that hasn't reached the server yet (O5) wins
-        // over what was loaded: it's newer, and it's sent again from its base.
-        const queued = await pendingFor(p.title).catch(() => undefined)
-        page = p
-        content = queued?.content ?? p.content
-        document.title = `${p.title} · Tracker`
-        raw = localStorage.getItem(rawStorageKey(p.title)) === '1'
-        saver = new Saver({ title: p.title, version: queued?.base ?? p.version, content: currentContent, saved, queued: !!queued })
-        saver.retry()
-        if (today && !hasConflict(content)) {
-          raw = false
-          startAppend()
-        }
-      },
-      (e: unknown) => {
-        error = String(e)
-        missing = e instanceof OfflineError
-      },
-    )
-  })
+  const fetchPage = () => (today ? api.today() : api.page(title))
 
+  /** Loads the page and shows it, in place of any other. */
+  function load(): Promise<void> {
+    return fetchPage().then(show, (e: unknown) => {
+      error = String(e)
+      missing = e instanceof OfflineError
+    })
+  }
+
+  async function show(p: PageData) {
+    // An edit of this page that hasn't reached the server yet (O5) wins
+    // over what was loaded: it's newer, and it's sent again from its base.
+    const queued = await pendingFor(p.title).catch(() => undefined)
+    if (destroyed) return
+    error = null
+    missing = false
+    page = p
+    content = queued?.content ?? p.content
+    document.title = `${p.title} · Tracker`
+    raw = localStorage.getItem(rawStorageKey(p.title)) === '1'
+    saver?.dispose()
+    saver = new Saver({ title: p.title, version: queued?.base ?? p.version, content: currentContent, saved, queued })
+    void saver.retry()
+    if (today && !hasConflict(content)) {
+      raw = false
+      startAppend()
+    }
+  }
+
+  // App re-creates this component per title ({#key}).
+  $effect(() => void load())
+
+  let destroyed = false
   const flushOnHide = () => void saver?.flush(true)
+  // Phones often stop an app in the background without a `pagehide`.
+  const flushInBackground = () => {
+    if (document.visibilityState === 'hidden') void saver?.flush()
+  }
   window.addEventListener('pagehide', flushOnHide)
+  document.addEventListener('visibilitychange', flushInBackground)
   onDestroy(() => {
+    destroyed = true
     window.removeEventListener('pagehide', flushOnHide)
+    document.removeEventListener('visibilitychange', flushInBackground)
     flushOnHide()
     saver?.dispose()
   })
 
-  // Back online: send what was kept on this device meanwhile.
+  // Back online, or shown again: send what was kept on this device meanwhile,
+  // and show what changed elsewhere (D-049).
   $effect(() => {
-    if (connection.online) saver?.retry()
+    void refresh.count
+    if (connection.online) untrack(() => void reload())
   })
+
+  /** Something here isn't on the server yet, or is being typed: then it's left alone, and merged when saved. */
+  const busy = () => destroyed || moving || !saver!.clean || (editing !== null && beforeAppend === null)
+
+  let reloading = false
+  async function reload() {
+    if (reloading) return
+    reloading = true
+    try {
+      if (!page) {
+        if (missing) await load()
+        return
+      }
+      await saver!.retry()
+      if (busy()) return
+      const version = saver!.version
+      const p = await fetchPage().catch(() => null)
+      // A copy from this device is no news.
+      if (!p || !connection.online || busy() || saver!.version !== version) return
+      if (p.title !== page.title) {
+        // Today is another day by now.
+        editing = null
+        beforeAppend = null
+        await show(p)
+        return
+      }
+      const appending = beforeAppend !== null
+      const unchanged = p.content === (beforeAppend ?? content)
+      page = p
+      saver!.rebase(p.version)
+      if (unchanged) return
+      content = p.content
+      editing = null
+      beforeAppend = null
+      privacy.open = null // blocks may have moved
+      if (rawView) rawKey++
+      else if (appending) startAppend()
+    } finally {
+      reloading = false
+    }
+  }
 
   /** In privacy mode, what's being edited stays readable: its top-level block, or the page properties. */
   function reveal() {

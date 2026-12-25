@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from '../lib/api'
-  import { changes } from '../lib/changes.svelte'
+  import { changes, refresh } from '../lib/changes.svelte'
   import type { TaskList as Tasks } from '../lib/bindings/TaskList'
   import TaskList from './TaskList.svelte'
 
@@ -10,6 +10,7 @@
   $effect(() => {
     document.title = 'Tasks · Tracker'
     void changes.count // again after each save: the page just left may still be saving
+    void refresh.count
     let current = true
     api.tasks().then(
       (t) => {

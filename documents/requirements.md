@@ -78,7 +78,7 @@ IDs are for cross-referencing in issues and commits.
 - **O2** Installable as a PWA (manifest, icons, service worker). *(Done, D-030.)*
 - **O3** App shell works offline. *(Done, D-030.)*
 - **O4** Locally cache the pages/journals that have been viewed (and maybe the last N days of journals plus the page-name list for autocomplete). *(Done: viewed pages, the last 14 days of journals, the page list and tasks; D-030.)*
-- **O5** Offline edits (journals first and foremost, but any cached page) are queued locally and synced when back online. *(Done, D-031.)*
+- **O5** Offline edits (journals first and foremost, but any cached page) are queued locally and synced when back online, on Android also with the app closed (best effort). *(Done, D-031, D-049.)*
 - **O6** Clear UI indication of the online/offline state and of pending unsynced changes. *(Done, D-030, D-031.)*
 - **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost. *(Done: a notice per conflicted page; D-031.)*
 

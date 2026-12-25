@@ -1,7 +1,10 @@
 // Copies of API responses kept on this device (IndexedDB), so pages that
 // were viewed stay readable offline (O4). Not a mirror of the graph: only
 // what was fetched, pruned to the most recently stored entries.
+// Also used by the service worker, so no Svelte here.
 import { clear, createStore, delMany, entries, get, set, type UseStore } from 'idb-keyval'
+import type { PageData } from './bindings/PageData'
+import type { SaveResult } from './bindings/SaveResult'
 
 type Entry = { data: unknown; at: number }
 
@@ -27,6 +30,27 @@ export async function recall<T>(key: string): Promise<T | undefined> {
   } catch {
     return undefined
   }
+}
+
+// A reverse proxy answers these when the server behind it is down.
+export const UNREACHABLE = new Set([502, 503, 504])
+
+export const pagePath = (title: string) => `/api/pages/${encodeURIComponent(title)}`
+// Page names are case-insensitive.
+export const pageKey = (title: string) => pagePath(title.toLowerCase())
+
+/** Keeps a copy of `page` for reading offline, e.g. after saving it. */
+export async function rememberPage(page: PageData): Promise<void> {
+  await remember(pageKey(page.title), page)
+}
+
+/** Brings the copy of `title` up to date with a save. False if there is none. */
+export async function updateCopy(title: string, r: SaveResult): Promise<boolean> {
+  const copy = await recall<PageData>(pageKey(title))
+  if (!copy) return false
+  const { version, content, path, task, color } = r
+  await rememberPage({ ...copy, version, content, path, task, color })
+  return true
 }
 
 /** Drops all but the `max` most recently stored entries. */
