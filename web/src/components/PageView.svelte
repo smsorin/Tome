@@ -48,7 +48,12 @@
   let moveError = $state<string | null>(null)
   /** Content before an empty block was added for typing into; restored if nothing was typed. */
   let beforeAppend: string | null = null
-  /** The editor's text, when it has changes not yet in `content`. */
+  /**
+   * The editor's text, when it has changes not yet in `content`. They're put
+   * there when the editor is left. Until then autosaves send them, but leave
+   * `content` and the editor alone: what's being typed may not be part of the
+   * edited block yet (a new line, a half-typed property name).
+   */
   let draft: string | null = null
   let keys = 0
 
@@ -85,10 +90,7 @@
     )
   })
 
-  const flushOnHide = () => {
-    commit()
-    void saver?.flush(true)
-  }
+  const flushOnHide = () => void saver?.flush(true)
   window.addEventListener('pagehide', flushOnHide)
   onDestroy(() => {
     window.removeEventListener('pagehide', flushOnHide)
@@ -109,26 +111,20 @@
   }
   $effect.pre(reveal)
 
-  /** Puts the editor's pending text into `content`. */
+  /** Puts the editor's pending text into `content`, when leaving the editor. */
   function commit() {
     if (!editing || draft === null) return
     const text = draft
     draft = null
     content = setSegmentText(content, editing.index, text)
-    // Typing can change the outline (e.g. a line starting with "- " is a new
-    // block): then re-create the editor over what its block now holds.
-    if (segs.length === 0) {
-      editing = null
-      return
-    }
-    const index = Math.min(editing.index, segs.length - 1)
-    const now = segmentText(content, index)
-    if (index !== editing.index || now !== text) editing = { index, cursor: now.length, key: ++keys }
+    // Clearing page properties or text before the first bullet removes that segment.
+    if (segs.length === 0) editing = null
+    else editing.index = Math.min(editing.index, segs.length - 1)
   }
 
+  /** The page with what's been typed so far, for saving. */
   function currentContent() {
-    commit()
-    return content
+    return editing && draft !== null ? setSegmentText(content, editing.index, draft) : content
   }
 
   function saved(result: SaveResult, sent: string, adopt: boolean) {
@@ -156,6 +152,7 @@
     if (!adopt || result.content === sent) return
     // Merged with changes made elsewhere: show the merged file.
     content = result.content
+    draft = null // it's in the merged file
     if (rawView) rawKey++
     else {
       if (editing) editing = editing.index < segs.length ? { ...editing, key: ++keys } : null
@@ -165,7 +162,11 @@
   }
 
   function startEdit(index: number, cursor?: number) {
+    // Cleared page properties or text before the first bullet are gone once left: what's below moves up.
+    if (editing && draft === '' && segs[editing.index].kind !== 'block' && index > editing.index) index--
     commit()
+    // An unclosed code fence takes in the blocks below it.
+    index = Math.min(index, segs.length - 1)
     editing = { index, cursor: cursor ?? segmentText(content, index).length, key: ++keys }
   }
 
@@ -347,7 +348,7 @@
     {#if page.aliases.length}
       <p class="aliases">Also known as {page.aliases.join(', ')}</p>
     {/if}
-    {#if page.task && !(editing?.index === 0 && hasProps)}
+    {#if page.task && editing?.index !== 0}
       <TaskBanner
         task={page.task}
         onedit={hasProps && !rawView ? bannerEdit : undefined}

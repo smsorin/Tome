@@ -518,6 +518,59 @@ describe('PageView editing', () => {
     expect(screen.getByRole('textbox', { name: 'Edit block' })).toBeInTheDocument()
   })
 
+  it('leaves the text being typed alone when autosaving, until the editor is left', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('alias:: X\n\n- a\n- b\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('a')
+    await fireEvent.click(container.querySelector('.page-props')!)
+    const ed = await editor()
+    const autosaved = (n: number) => waitFor(() => expect(puts(fetch)).toBe(n), { timeout: 2500 })
+    const settled = () => waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^Saved$/))
+
+    // A new line isn't part of the properties until something is on it.
+    type(ed, '\n')
+    await autosaved(1)
+    await settled()
+    expect(await editor()).toBe(ed)
+    expect(ed.state.doc.toString()).toBe('alias:: X\n')
+    // Neither is a property whose name is only half typed.
+    type(ed, 'ta')
+    await autosaved(2)
+    await settled()
+    expect(await editor()).toBe(ed)
+    expect(ed.state.doc.toString()).toBe('alias:: X\nta')
+    expect(sent(fetch, 1).content).toBe('alias:: X\nta\n\n- a\n- b\n')
+
+    type(ed, 'gs:: y')
+    await press(ed, 'Escape')
+    await autosaved(3)
+    expect(sent(fetch, 2).content).toBe('alias:: X\ntags:: y\n\n- a\n- b\n')
+    expect(container.querySelector('.page-props')).toHaveTextContent('tags')
+  })
+
+  it('moves down to the next block after the properties are cleared', async () => {
+    mockFetch({ '/api/pages/A': simple('alias:: X\n\n- a\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('a')
+    await fireEvent.click(container.querySelector('.page-props')!)
+    const ed = await editor()
+    ed.dispatch({ changes: { from: 0, to: ed.state.doc.length } })
+    await press(ed, 'ArrowDown')
+    expect((await editor()).state.doc.toString()).toBe('a')
+  })
+
+  it('stays in the block when a code fence typed in it takes in the next one', async () => {
+    mockFetch({ '/api/pages/A': simple('- a\n- b\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('b')
+    await fireEvent.click(blockBody(container, 'a'))
+    const ed = await editor()
+    type(ed, '\n```')
+    await press(ed, 'ArrowDown')
+    expect((await editor()).state.doc.toString()).toContain('```')
+    expect(container.querySelectorAll('.block')).toHaveLength(1)
+  })
+
   it('splits, indents, outdents, merges and moves between blocks with the keyboard', async () => {
     const fetch = mockFetch({ '/api/pages/A': simple('- one\n- two\n'), 'PUT /api/pages/A': accept() })
     const { container } = render(PageView, { title: 'A' })
@@ -728,7 +781,7 @@ describe('PageView editing', () => {
     await fireEvent.click(blockBody(await screen.findByText('Just text').then(() => container), 'Just text'))
     const ed = await editor()
     ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: '' } })
-    window.dispatchEvent(new Event('pagehide'))
+    await press(ed, 'Escape')
     expect(await screen.findByRole('button', { name: /Empty page/ })).toBeInTheDocument()
   })
 
