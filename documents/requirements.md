@@ -41,7 +41,7 @@ IDs are for cross-referencing in issues and commits.
 
 ## Tasks
 - **T1** A page is a **task** when its page properties include `type:: task`. Task pages show a **TASK banner** with the state, the blocker, the next step and the deadline.
-- **T2** `next::` holds what needs to happen next (Markdown, links allowed). `blocker::` holds what stands in the way (Markdown, links allowed). `deadline::` is a date (`YYYY-MM-DD`). All are optional page properties, and a task can have any mix of them.
+- **T2** `next::` holds what needs to happen next (Markdown, links allowed). `blocker::` holds what stands in the way (Markdown, links allowed). `deadline::` is a date, year first (`2026-12-28`) or day first (`28/12/2026`), with `-`, `/` or `.` between the parts (D-047). All are optional page properties, and a task can have any mix of them.
 - **T3** States:
   - **Done:** the file has been moved to `done/` in the graph root.
   - **Needs attention:** open, with an unreadable deadline or one that has passed; or without a blocker and missing a next step or a deadline.
@@ -49,7 +49,7 @@ IDs are for cross-referencing in issues and commits.
   - **Waiting:** any other open task: it has a next step and a deadline of today or later.
 
   All dates are judged by the **server's date** (D-009).
-- **T4** A **Tasks** page (`/tasks`, opened with an icon next to Today) lists open tasks in four groups: **Needs attention**, **Waiting**, **Blocked** and **Sparks** (T8). In each, the most overdue come first, then by deadline, then undated by title.
+- **T4** A **Tasks** page (`/tasks`, opened with an icon next to Today, or the word Tasks in the phone's top bar) lists open tasks in four groups: **Needs attention**, **Waiting**, **Blocked** and **Sparks** (T8). In each, the most overdue come first, then by deadline, then undated by title. The list is loaded again when a save finishes while it's open.
 - **T5** `done/` is **not indexed**: done tasks aren't in the page list or the tasks page, and their own links don't create backlinks. Links *to* a done task, by title or alias, still open it, with a Done banner, and are listed as its linked references.
 - **T6** Clicking the TASK banner edits the task's properties (`type::`, `next::`, `blocker::`, `deadline::`) like a block, with the cursor on the field clicked; the banner updates as soon as the edit is saved. Making a page a task means adding `type:: task` by hand. **Mark done** in the banner moves the task's file to `done/`, and **Reopen** moves it back to `pages/`. Both need the server, so they're greyed out offline.
 - **T7** Links to a task (open or done, by title or alias) carry a small **TASK** badge wherever notes are shown: blocks, properties and linked references. Links to a spark carry a **SPARK** badge.

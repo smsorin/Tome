@@ -1,6 +1,7 @@
 // Typed client for the Tracker API. Types under ./bindings are generated from
 // the Rust structs by ts-rs (`cargo test`); don't edit those by hand.
 import { todayIn } from './calendar'
+import { changes } from './changes.svelte'
 import { connection } from './connection.svelte'
 import { forgetAll, recall, remember } from './offline'
 import type { AiFeatures } from './bindings/AiFeatures'
@@ -203,11 +204,15 @@ export const api = {
   page,
   today,
   todayDate,
-  save: (title: string, content: string, baseVersion: string, keepalive = false) =>
-    sendJson<SaveResult>('PUT', pagePath(title), { content, base_version: baseVersion }, keepalive),
+  save: async (title: string, content: string, baseVersion: string, keepalive = false) => {
+    const r = await sendJson<SaveResult>('PUT', pagePath(title), { content, base_version: baseVersion }, keepalive)
+    changes.count++
+    return r
+  },
   /** Marks a task done, or reopens it (moves its file); returns it as it is then. */
   moveTask: async (title: string, to: 'done' | 'open') => {
     const p = await sendJson<PageData>('PUT', `/api/${to}/${encodeURIComponent(title)}`, null)
+    changes.count++
     await rememberPage(p)
     return p
   },

@@ -75,7 +75,7 @@ Print a hint and never initialise a repo automatically.
 Coverage is measured for Rust (cargo-llvm-cov) and the frontend (Vitest + v8) and must stay above 95% line coverage. The UI has Playwright screenshot-based visual regression tests (desktop + mobile) against the fixture graph. The user reviews UI changes through screenshots rather than code. Details for agents are in `CLAUDE.md`.
 
 ## D-025 — Task pages (2026-12-24, accepted)
-Extended by D-045 (blockers and sparks).
+Extended by D-045 (blockers and sparks) and D-047 (deadline formats).
 - A task is marked by page properties: `type:: task`, `next::`, `deadline:: YYYY-MM-DD`.
 - Waiting = a next step plus a deadline that hasn't passed (today counts). Everything else needs attention, including a next step without a deadline.
 - Done = the file is moved to `done/`, which isn't indexed, but links still open done tasks.
@@ -248,3 +248,7 @@ The user's wish: next to the text search (D-044), search page results from the e
 - **The answer stays** until the next question or a reload, so opening a page it names and coming back doesn't cost anything. It's blurred in privacy mode.
 - **Safety:** the notes are marked as material, not instructions. Answers never show images, as loading one could send notes elsewhere. The request is a POST with JSON, so other websites can't trigger it.
 - Not streamed: the answer appears at once, usually after some seconds up to a minute.
+
+## D-047 — Deadlines day first, and Tasks instead of Tracker in the top bar (2026-12-25, accepted; details proposed)
+- **Deadlines** can also be written day first: `28/12/2026` was shown as "not a date". `-`, `/` and `.` all work, and the year needs four digits. `3/4/2027` is 3 April: month first is never assumed, so `12/28/2026` still isn't a date. The deadline is shown, and kept in the file, as written.
+- **The phone's top bar** says Tasks, and opens the tasks page, where it said Tracker and opened the empty start page (the user's wish: it was mistaken for the tasks). `/` itself still works, but nothing links to it.

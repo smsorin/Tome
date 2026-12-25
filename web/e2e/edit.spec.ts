@@ -186,6 +186,25 @@ test('edit a task from its banner', async ({ page }, info) => {
   expect(saved).toBe('type:: task\nnext:: Book the [[Hotel]]\ndeadline:: 2026-12-01\n\n- Notes\n')
 })
 
+test('a page just made a task is on the tasks page', async ({ page }, info) => {
+  const title = pageName(info, 'New task')
+  await put(page.request, title, 'type:: note\n')
+  await page.goto(url(title))
+  await page.getByText('note', { exact: true }).click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.type('type:: task')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('next:: Call')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('deadline:: 28/12/2026')
+  // Straight on, before it's autosaved.
+  await page.getByRole('link', { name: 'Tasks', exact: true }).filter({ visible: true }).first().click()
+  const item = page.locator('.task-item').filter({ hasText: title })
+  await expect(item).toContainText('28/12/2026 · in 4 days')
+  await page.mouse.move(0, 0)
+  await expect(item).toHaveScreenshot('task-just-added.png')
+})
+
 test('mark a task done and reopen it', async ({ page }, info) => {
   const title = pageName(info, 'Finish task')
   const alias = pageName(info, 'Finish alias')

@@ -125,7 +125,7 @@
   <div class="layout" {onclick} onclickcapture={revealOnClick} onmousedowncapture={holdFocus}>
     <header class="topbar">
       <button class="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>Menu</button>
-      <a class="brand" href="/">Tracker</a>
+      <a class="topbar-tasks" href="/tasks" aria-current={route.name === 'tasks' ? 'page' : undefined}>Tasks</a>
       <div class="nav-buttons">{@render navButtons()}</div>
     </header>
     <nav class={["sidebar", { open: menuOpen }]}>

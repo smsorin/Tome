@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TaskList } from '../lib/api'
+import { api, type TaskList } from '../lib/api'
 import type { TaskInfo } from '../lib/bindings/TaskInfo'
+import { changes } from '../lib/changes.svelte'
 import { mockFetch } from '../test/fetch'
 import TasksPage from './TasksPage.svelte'
 
@@ -90,6 +91,48 @@ describe('TasksPage', () => {
     expect(screen.getByText('No tasks are waiting.')).toBeInTheDocument()
     expect(screen.getByText('No tasks are blocked.')).toBeInTheDocument()
     expect(screen.getByText(/No sparks yet/)).toBeInTheDocument()
+  })
+
+  it('lists a task whose save finishes after the page was opened', async () => {
+    const saved = { version: 'v2', content: '', path: 'pages/Fix bike.md', merged: false, conflict: false, task: null, color: null }
+    const routes: Record<string, unknown> = {
+      '/api/tasks': { ...list, attention: [] },
+      'PUT /api/pages/Fix%20bike': saved,
+    }
+    mockFetch(routes)
+    render(TasksPage)
+    await screen.findByText(/Nothing needs attention/)
+
+    routes['/api/tasks'] = list
+    await api.save('Fix bike', 'type:: task', 'v1')
+    expect(await screen.findByRole('link', { name: 'Fix bike' })).toBeInTheDocument()
+  })
+
+  it('drops a task whose move to done finishes after the page was opened', async () => {
+    const routes: Record<string, unknown> = { '/api/tasks': list, 'PUT /api/done/Fix%20bike': { title: 'Fix bike' } }
+    mockFetch(routes)
+    render(TasksPage)
+    await screen.findByRole('link', { name: 'Fix bike' })
+
+    routes['/api/tasks'] = { ...list, attention: [] }
+    await api.moveTask('Fix bike', 'done')
+    await screen.findByText(/Nothing needs attention/)
+    expect(screen.queryByRole('link', { name: 'Fix bike' })).toBeNull()
+  })
+
+  it('ignores an older answer that arrives after a newer one', async () => {
+    const answers: ((r: Response) => void)[] = []
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => answers.push(resolve)))
+    render(TasksPage)
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    changes.count++
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+
+    answers[1](new Response(JSON.stringify(list)))
+    await screen.findByRole('link', { name: 'Fix bike' })
+    answers[0](new Response(JSON.stringify({ ...list, attention: [] })))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole('link', { name: 'Fix bike' })).toBeInTheDocument()
   })
 
   it('shows loading, then errors', async () => {

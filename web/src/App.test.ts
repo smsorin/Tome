@@ -101,13 +101,16 @@ describe('App', () => {
   it('has a Tasks link that opens the tasks page', async () => {
     mockFetch({ '/api/pages': pages, '/api/tasks': { attention: [], waiting: [] } })
     render(App)
-    const [topbar, link] = screen.getAllByRole('link', { name: 'Tasks' })
-    expect(topbar.closest('.topbar')).not.toBeNull()
+    const [word, icon, link] = screen.getAllByRole('link', { name: 'Tasks' })
+    expect(word).toHaveTextContent('Tasks')
+    for (const a of [word, icon]) expect(a.closest('.topbar')).not.toBeNull()
+    // Nothing links to the empty start page.
+    expect(document.querySelector('a[href="/"]')).toBeNull()
     expect(link).not.toHaveAttribute('aria-current')
     await fireEvent.click(link)
     expect(window.location.pathname).toBe('/tasks')
     expect(await screen.findByRole('heading', { level: 1, name: 'Tasks' })).toBeInTheDocument()
-    expect(link).toHaveAttribute('aria-current', 'page')
+    for (const a of [word, icon, link]) expect(a).toHaveAttribute('aria-current', 'page')
   })
 
   it('searches from the Search links, and comes back to the results', async () => {
