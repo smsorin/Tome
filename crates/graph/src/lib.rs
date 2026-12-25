@@ -9,6 +9,7 @@ mod names;
 pub mod parse;
 pub mod passages;
 pub mod task;
+pub mod todo;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ pub use index::{BacklinkBlock, BacklinkGroup, Index};
 pub use names::{journal_date_from_file_stem, page_file_stem, page_title_from_file_stem};
 pub use parse::Property;
 pub use task::{TaskInfo, TaskKind, TaskList};
+pub use todo::TodoList;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

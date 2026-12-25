@@ -3,6 +3,7 @@
   import { changes, refresh } from '../lib/changes.svelte'
   import type { TaskList as Tasks } from '../lib/bindings/TaskList'
   import TaskList from './TaskList.svelte'
+  import TodoList from './TodoList.svelte'
 
   let tasks = $state<Tasks | null>(null)
   let error = $state<string | null>(null)
@@ -39,6 +40,7 @@
     <TaskList title="Waiting" tasks={tasks.waiting} empty="No tasks are waiting." />
     <TaskList title="Blocked" tasks={tasks.blocked} empty="No tasks are blocked." />
     <TaskList title="Sparks" tasks={tasks.sparks} empty="No sparks yet: give a page “type:: spark” to keep an idea here." />
+    <TodoList />
   {:else}
     <p class="loading">Loading…</p>
   {/if}

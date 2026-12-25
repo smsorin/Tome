@@ -15,6 +15,7 @@ import type { SimilarPage } from './bindings/SimilarPage'
 import type { TaskKind } from './bindings/TaskKind'
 import type { TaskList } from './bindings/TaskList'
 import type { Today } from './bindings/Today'
+import type { TodoList } from './bindings/TodoList'
 import type { JournalDay } from './bindings/JournalDay'
 
 export type {
@@ -29,6 +30,7 @@ export type {
   SimilarPage,
   TaskList,
   Today,
+  TodoList,
 }
 
 /** The server can't be reached, and there's no copy on this device. */
@@ -198,6 +200,8 @@ export const api = {
   },
   // The defaults are for offline copies from before blockers and sparks (D-045).
   tasks: async (): Promise<TaskList> => ({ blocked: [], sparks: [], ...(await getJson<Omit<TaskList, 'blocked' | 'sparks'>>('/api/tasks')) }),
+  /** The `limit` most recent open to-dos (TODO, LATER, ...) in the notes. */
+  todos: (limit: number) => getJson<TodoList>(`/api/todos?limit=${limit}`),
   /** Lowercase names (titles, aliases, done tasks) whose links open a task, and its kind. */
   taskNames: () => getJson<Record<string, TaskKind>>('/api/task-names'),
   /** Titles of pages close in meaning to `text`; none if that can't be found out. */

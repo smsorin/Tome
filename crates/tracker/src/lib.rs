@@ -359,6 +359,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/journals/today", get(today_journal))
         .route("/today", get(today_date))
         .route("/tasks", get(list_tasks))
+        .route("/todos", get(list_todos))
         .route("/task-names", get(list_task_names))
         .route("/related", get(related_pages))
         .route("/search", get(search_notes))
@@ -603,6 +604,24 @@ fn timezone(tz_env: Option<String>, system: impl FnOnce() -> Option<String>) -> 
 
 async fn list_tasks(State(state): State<Arc<AppState>>) -> Json<graph::TaskList> {
     Json(state.index().tasks(state.today()))
+}
+
+/// Query string of `/api/todos`.
+#[derive(Debug, Deserialize)]
+struct TodoQuery {
+    limit: usize,
+}
+
+/// The `limit` most recent open to-dos (`TODO`, `LATER`, ...) in the notes.
+async fn list_todos(
+    State(state): State<Arc<AppState>>,
+    Query(TodoQuery { limit }): Query<TodoQuery>,
+) -> Json<graph::TodoList> {
+    let day_of = |secs| {
+        let time = chrono::DateTime::from_timestamp(secs, 0)?;
+        Some(time.with_timezone(&chrono::Local).date_naive())
+    };
+    Json(graph::TodoList::new(&state.index(), limit, day_of))
 }
 
 /// Lowercase names whose links open a task, and its kind, for the TASK and
