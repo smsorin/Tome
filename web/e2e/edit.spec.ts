@@ -186,6 +186,24 @@ test('edit a task from its banner', async ({ page }, info) => {
   expect(saved).toBe('type:: task\nnext:: Book the [[Hotel]]\ndeadline:: 2026-12-01\n\n- Notes\n')
 })
 
+test('a deadline typed in words becomes a date', async ({ page }, info) => {
+  const title = pageName(info, 'Edit deadline')
+  // A spark: listed last on the tasks page, so it doesn't move the item another test takes a screenshot of.
+  await put(page.request, title, 'type:: spark\nnext:: Book the [[Hotel]]\ndeadline:: \n\n- Notes\n')
+  await page.goto(url(title))
+  const banner = page.getByRole('region', { name: 'Spark' })
+  await banner.getByText('SPARK').click()
+  await page.keyboard.type('in 20 days')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await shot(page, 'edit-deadline-words.png')
+  await page.keyboard.press('Escape')
+  await expect(banner).toContainText('2027-01-13')
+  await page.mouse.move(0, 0)
+  await shot(page, 'edit-deadline-date.png')
+  const saved = (await (await page.request.get(api(title))).json()).content
+  expect(saved).toBe('type:: spark\nnext:: Book the [[Hotel]]\ndeadline:: 2027-01-13\n\n- Notes\n')
+})
+
 test('a page just made a task is on the tasks page', async ({ page }, info) => {
   const title = pageName(info, 'New task')
   await put(page.request, title, 'type:: note\n')

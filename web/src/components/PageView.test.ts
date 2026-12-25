@@ -281,6 +281,67 @@ describe('PageView', () => {
     expect(ed.state.selection.main.head).toBe(ed.state.doc.length)
   })
 
+  describe('a deadline typed in words', () => {
+    const inDays = (days: number) => {
+      const d = new Date()
+      d.setDate(d.getDate() + days)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+    const task: TaskInfo = { kind: 'task', state: 'attention', next: null, blocker: null, deadline: null, days_left: null, reasons: ['no_deadline'] }
+    const open = (content = 'type:: task\ndeadline::\n\n- notes\n') => {
+      const fetch = mockFetch({
+        '/api/pages/T': view({ title: 'T', aliases: [], content, task, backlinks: [] }),
+        'PUT /api/pages/T': (body: unknown) => ({ ...accept('pages/T.md')(body), task }),
+      })
+      render(PageView, { title: 'T' })
+      return fetch
+    }
+
+    it('is saved as a date, while the editor keeps the words until it is left', async () => {
+      const fetch = open()
+      await fireEvent.click((await screen.findByRole('region', { name: 'Task' })).querySelector('dd[data-key="deadline"]')!)
+      let ed = await editor()
+      type(ed, ' in 20 days')
+      await waitFor(() => expect(puts(fetch)).toBe(1), { timeout: 2000 })
+      const saved = `type:: task\ndeadline:: ${inDays(20)}\n\n- notes\n`
+      expect(sent(fetch).content).toBe(saved)
+      expect(ed.state.doc.toString()).toBe('type:: task\ndeadline:: in 20 days')
+
+      await press(ed, 'Escape')
+      await fireEvent.click(screen.getByRole('region', { name: 'Task' }))
+      ed = await editor()
+      expect(ed.state.doc.toString()).toBe(`type:: task\ndeadline:: ${inDays(20)}`)
+      await press(ed, 'Escape')
+      expect(puts(fetch)).toBe(1)
+    })
+
+    it('is saved as a date from the raw view too, and shown as one after it', async () => {
+      const fetch = open()
+      await fireEvent.click(await screen.findByRole('button', { name: 'Raw' }))
+      let ed = await editor('Edit page')
+      cursorTo(ed, 'type:: task\ndeadline::'.length)
+      type(ed, ' tomorrow')
+      await waitFor(() => expect(puts(fetch)).toBe(1), { timeout: 2000 })
+      const saved = `type:: task\ndeadline:: ${inDays(1)}\n\n- notes\n`
+      expect(sent(fetch).content).toBe(saved)
+      expect(ed.state.doc.toString()).toContain('tomorrow')
+      await fireEvent.click(screen.getByRole('button', { name: 'Rendered' }))
+      await fireEvent.click(screen.getByRole('button', { name: 'Raw' }))
+      ed = await editor('Edit page')
+      expect(ed.state.doc.toString()).toBe(saved)
+    })
+
+    it('stays as it is when it was there before and something else is edited', async () => {
+      const fetch = open('type:: task\ndeadline:: next week\n\n- notes\n')
+      await fireEvent.click(await screen.findByText('notes'))
+      const ed = await editor()
+      type(ed, '!')
+      await press(ed, 'Escape')
+      await waitFor(() => expect(puts(fetch)).toBe(1))
+      expect(sent(fetch).content).toMatch(/^type:: task\ndeadline:: next week\n\n- .*!.*\n$/)
+    })
+  })
+
   describe('Mark done and Reopen', () => {
     const content = 'type:: task\n\n- a\n'
     const open: TaskInfo = { kind: 'task', state: 'attention', next: null, blocker: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] }
