@@ -3,9 +3,15 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+/// `DATE-COMMIT` in the Docker image, whose build sets it (D-048).
+const VERSION: &str = match option_env!("TRACKER_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 /// Web UI for a directory of LogSeq-style Markdown notes.
 #[derive(Debug, Parser)]
-#[command(name = "tracker", version, args_conflicts_with_subcommands = true)]
+#[command(name = "tracker", version = VERSION, args_conflicts_with_subcommands = true)]
 pub struct Args {
     #[command(subcommand)]
     pub command: Option<Command>,

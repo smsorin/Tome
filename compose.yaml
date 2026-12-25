@@ -5,7 +5,7 @@
 name: tracker
 services:
   tracker:
-    image: tracker
+    image: "tracker:${TRACKER_VERSION:-latest}"
     pull_policy: never # it's not in any registry
     restart: unless-stopped
     user: "${UID_GID:-1000:1000}"
