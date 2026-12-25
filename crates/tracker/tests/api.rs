@@ -252,6 +252,44 @@ async fn lists_open_tasks_split_by_attention() {
 }
 
 #[tokio::test]
+async fn lists_the_most_recent_open_todos() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let before = get_json(&app, "/api/todos?limit=100").await;
+    let total = before["total"].as_u64().unwrap();
+    let journal = before["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["title"] == "2026/12/24")
+        .unwrap();
+    assert_eq!(journal["blocks"].as_array().unwrap().len(), 2);
+    assert!(!before.to_string().contains("DONE"));
+
+    // A later journal comes first. What's nested says where it is.
+    let version = get_json(&app, "/api/today").await["version"].clone();
+    let content = "- Trip\n\t- TODO pack\n- DONE book\n- LATER read\n";
+    save(&app, "2099%2F01%2F01", content, &version).await;
+    let list = get_json(&app, "/api/todos?limit=1").await;
+    assert_eq!(list["total"], total + 2);
+    assert_eq!(list["groups"].as_array().unwrap().len(), 1);
+    let blocks = &list["groups"][0]["blocks"];
+    assert_eq!(list["groups"][0]["title"], "2099/01/01");
+    assert_eq!(blocks.as_array().unwrap().len(), 1);
+    assert_eq!(blocks[0]["text"], "TODO pack");
+    assert_eq!(blocks[0]["breadcrumbs"], serde_json::json!(["Trip"]));
+
+    // Pages have a date too, from their last edit.
+    save(&app, "Errands", "- TODO shop\n", &version).await;
+    let list = get_json(&app, "/api/todos?limit=100").await;
+    assert_eq!(list["groups"][0]["title"], "2099/01/01");
+    assert!(list.to_string().contains("TODO shop"));
+
+    let (status, _) = get(app, "/api/todos").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn done_task_page_opens_from_done_dir() {
     let dir = common::fixture_repo();
     let (status, body) = get(app(dir.path()), "/api/pages/Buy%20gifts").await;

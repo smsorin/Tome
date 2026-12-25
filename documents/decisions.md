@@ -275,3 +275,9 @@ The user's wish: a deadline typed as "next week" or "in 20 days" should become t
 - **`chrono-node`** (MIT, no dependencies, no network calls, about 14 KB gzipped) reads the words, English only. The Rust crates found (`interim`, `chrono-english`) say they cover only a limited set of patterns, and on the server they'd count from when an edit arrives.
 - **`web/src/lib/deadline.ts`** adds: all of the text must be a date; no ranges or times of day; numeric dates never reach chrono, which would read `12/28/2026` month first; a month from 31 January is 28 February; weeks end on Sunday.
 - **Meanings:** "next week" is 7 days from today, and "next month" the same day next month. "Friday" is the coming one, or today on a Friday; "next Friday" is the one in next week.
+
+## D-051 — To-dos in notes on the Tasks page (2026-12-25, accepted; details proposed)
+The user's wish: a section at the bottom of the Tasks page with the `TODO`s, `LATER`s and variations, most recent first, 15 at first with a way to get more, and no `DONE`s.
+- **Open markers:** `TODO`, `DOING`, `LATER`, `NOW` and `WAITING`. `CANCELED` and `CANCELLED` are left out like `DONE`. `done/` isn't indexed, so nothing in done tasks shows either.
+- **Most recent:** a block has no date of its own. One in a journal counts from the journal's day, and one on a page from the day the file was last edited, so any edit of a page brings its to-dos up. Finding when each line was written (`jj file annotate`) would be too slow for every page. On one page they stay in the order they're written in.
+- **Limited by the server,** which also sends the total, so a long backlog isn't downloaded after each save.

@@ -88,6 +88,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | PUT | `/api/pages/{name}` | `SaveRequest {content, base_version}` → `SaveResult {version, content, path, merged, conflict, task, color}`. Creates the file on first non-empty save (journal titles → `journals/`, others → `pages/`). Stale bases are merged (D-026). 409 for an unknown base version. **Implemented.** |
 | POST | `/api/pages/{name}/append` | Append a block (used by quick-add / offline outbox); idempotency key |
 | GET | `/api/tasks` | `TaskList`: open tasks split into `attention`, `waiting`, `blocked` and `sparks`, each with kind, next step, blocker, deadline, `days_left` and reasons, as of the server's date. `PageView` also carries `task` for task pages. **Implemented.** |
+| GET | `/api/todos?limit=N` | `TodoList`: the N most recent blocks with an open marker (`TODO`, `DOING`, `LATER`, `NOW`, `WAITING`), grouped by page like backlinks, and the `total` (D-051). **Implemented.** |
 | PUT | `/api/done/{name}` | Marks a task done: moves its file from `pages/` to `done/` and returns its `PageData`. Repeating it is harmless. 409 if it isn't a task or the name is taken. **Implemented.** |
 | PUT | `/api/open/{name}` | Reopens a done task: moves its file from `done/` back to `pages/`. Same answers as `/api/done/{name}`. **Implemented.** |
 | GET | `/api/task-names` | Lowercase names whose links open a task, mapped to its kind (`task` or `spark`): titles and aliases of open and done tasks. For the TASK and SPARK badges on links (D-036, D-045). **Implemented.** |

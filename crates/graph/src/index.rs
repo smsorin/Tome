@@ -214,15 +214,7 @@ impl Index {
             let entry = match groups.iter_mut().find(|(i, _)| *i == page_idx) {
                 Some((_, group)) => group,
                 None => {
-                    groups.push((
-                        page_idx,
-                        BacklinkGroup {
-                            title: page.summary.title.clone(),
-                            kind: page.summary.kind,
-                            journal_date: page.summary.journal_date.clone(),
-                            blocks: Vec::new(),
-                        },
-                    ));
+                    groups.push((page_idx, group_of(page, [])));
                     &mut groups.last_mut().expect("just pushed").1
                 }
             };
@@ -236,6 +228,22 @@ impl Index {
             (PageKind::Page, PageKind::Page) => normalize(&a.title).cmp(&normalize(&b.title)),
         });
         groups
+    }
+}
+
+/// Some of a page's blocks (`None`: its properties), to show under its title.
+pub(crate) fn group_of(
+    page: &IndexedPage,
+    blocks: impl IntoIterator<Item = Option<usize>>,
+) -> BacklinkGroup {
+    BacklinkGroup {
+        title: page.summary.title.clone(),
+        kind: page.summary.kind,
+        journal_date: page.summary.journal_date.clone(),
+        blocks: blocks
+            .into_iter()
+            .map(|b| backlink_block(&page.parsed, b))
+            .collect(),
     }
 }
 

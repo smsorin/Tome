@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/svelte'
+import { fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, type TaskList } from '../lib/api'
+import { api, type TaskList, type TodoList } from '../lib/api'
 import type { TaskInfo } from '../lib/bindings/TaskInfo'
 import { changes } from '../lib/changes.svelte'
 import { mockFetch } from '../test/fetch'
@@ -41,6 +41,18 @@ const list: TaskList = {
     { title: 'Treehouse', task: { kind: 'spark', state: 'idea', next: null, blocker: null, deadline: null, days_left: null, reasons: [] } },
   ],
 }
+
+/** `n` to-dos out of `total`, on two pages. */
+const todos = (n: number, total: number): TodoList => ({
+  groups: [
+    { title: '2026/12/24', kind: 'journal', journal_date: '2026-12-24', blocks: [{ line: 1, breadcrumbs: ['Trip'], text: 'LATER pack for [[Rome]]', properties: [] }] },
+    {
+      title: 'Errands', kind: 'page', journal_date: null,
+      blocks: Array.from({ length: n - 1 }, (_, i) => ({ line: i + 1, breadcrumbs: [], text: `TODO errand ${i + 1}`, properties: [] })),
+    },
+  ],
+  total,
+})
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -133,6 +145,62 @@ describe('TasksPage', () => {
     answers[0](new Response(JSON.stringify({ ...list, attention: [] })))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.getByRole('link', { name: 'Fix bike' })).toBeInTheDocument()
+  })
+
+  describe('to-dos in notes', () => {
+    const section = async () => (await screen.findByRole('heading', { name: /To-dos in notes/ })).closest('section')!
+
+    it('lists them under the page they are on, and more on request', async () => {
+      const routes: Record<string, unknown> = { '/api/tasks': list, '/api/todos?limit=15': todos(15, 34) }
+      mockFetch(routes)
+      render(TasksPage)
+      const s = await section()
+      expect(await within(s).findByRole('link', { name: '2026/12/24' })).toHaveAttribute('href', '/page/2026%2F12%2F24')
+      expect(s.querySelector('.count')).toHaveTextContent('34')
+      expect(s.querySelectorAll('.backlink')).toHaveLength(15)
+      expect(s.querySelector('.backlink')).toHaveTextContent(/Trip.*LATER.*pack for Rome/)
+
+      // The ones shown stay when more can't be loaded.
+      await fireEvent.click(within(s).getByRole('button', { name: 'Show 15 more' }))
+      expect(await within(s).findByText(/HTTP 599/)).toBeInTheDocument()
+      expect(s.querySelectorAll('.backlink')).toHaveLength(15)
+
+      // Clicking again retries.
+      routes['/api/todos?limit=30'] = todos(30, 34)
+      await fireEvent.click(within(s).getByRole('button', { name: 'Show 15 more' }))
+      await vi.waitFor(() => expect(s.querySelectorAll('.backlink')).toHaveLength(30))
+      expect(within(s).queryByText(/HTTP 599/)).toBeNull()
+
+      routes['/api/todos?limit=45'] = todos(34, 34)
+      await fireEvent.click(within(s).getByRole('button', { name: 'Show 4 more' }))
+      await vi.waitFor(() => expect(s.querySelectorAll('.backlink')).toHaveLength(34))
+      expect(within(s).queryByRole('button')).toBeNull()
+    })
+
+    it('says so when there are none', async () => {
+      mockFetch({ '/api/tasks': list, '/api/todos?limit=15': { groups: [], total: 0 } })
+      render(TasksPage)
+      expect(await within(await section()).findByText(/No open to-dos/)).toBeInTheDocument()
+    })
+
+    it('ignores an older answer that arrives after a newer one', async () => {
+      const answers: ((r: Response) => void)[] = []
+      vi.stubGlobal('fetch', (url: string) =>
+        url === '/api/tasks'
+          ? Promise.resolve(new Response(JSON.stringify(list)))
+          : new Promise<Response>((resolve) => answers.push(resolve)),
+      )
+      render(TasksPage)
+      await vi.waitFor(() => expect(answers).toHaveLength(1))
+      changes.count++
+      await vi.waitFor(() => expect(answers).toHaveLength(2))
+      const s = await section()
+      answers[1](new Response(JSON.stringify(todos(3, 3))))
+      await vi.waitFor(() => expect(s.querySelectorAll('.backlink')).toHaveLength(3))
+      answers[0](new Response(JSON.stringify(todos(2, 2))))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(s.querySelectorAll('.backlink')).toHaveLength(3)
+    })
   })
 
   it('shows loading, then errors', async () => {
