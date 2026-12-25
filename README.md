@@ -74,3 +74,5 @@ docker exec <container> tracker devices revoke Phone
 Outside Docker, pass `--approve-devices` to get the same (D-034).
 
 The notes are never stored in the container: it refuses to start unless a directory is mounted at `/notes`, is a jj repo and is writable by the container's user (`--user`, default uid 1000). Set `TZ`, because "today" is the server's date. Extra arguments are passed to `tracker` (e.g. `--port 8080`). See `compose.yaml` for Docker Compose and D-032 for details. `make docker-test` builds the image and checks those refusals.
+
+To run it on another machine, `make docker-package` builds and tests `target/tracker-docker-ARCH.tar.gz`: the image, `compose.yaml`, a settings template and the steps ([`docker/INSTALL.md`](docker/INSTALL.md)). Copy it there; that machine needs only Docker with Compose, and the same CPU architecture.

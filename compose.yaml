@@ -1,10 +1,12 @@
-# Example: run Tracker with Docker Compose (D-032).
-#   NOTES=/path/to/notes UID_GID="$(id -u):$(id -g)" TZ=Europe/Zurich docker compose up -d
-# The notes directory must already be a jj repo (`jj git init --colocate`).
+# Run Tracker with Docker Compose (D-032). Settings come from `.env` next to
+# this file (see docker/env.example) or from the environment.
+# The image must exist already: `make docker`, or `docker load` of the package
+# made by `make docker-package`.
+name: tracker
 services:
   tracker:
-    build: .
     image: tracker
+    pull_policy: never # it's not in any registry
     restart: unless-stopped
     user: "${UID_GID:-1000:1000}"
     environment:
@@ -13,7 +15,7 @@ services:
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
     ports:
-      - "127.0.0.1:4747:4747"
+      - "${BIND:-127.0.0.1}:${PORT:-4747}:4747"
     volumes:
       # Required: compose refuses to start without NOTES set.
       - type: bind
