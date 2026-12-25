@@ -17,7 +17,7 @@ IDs are for cross-referencing in issues and commits.
 - **B2** List journals in reverse chronological order, with infinite scroll through previous days like LogSeq's journal view.
 - **B3** Open any page or journal by name.
 - **B4** Namespaced pages (`a/b/c`) are shown with their hierarchy.
-- **B5** Search: page-name search (quick switcher) for the MVP. Full-text search and indexes come later, as a separate feature.
+- **B5** Search: a **Search** page (`/search`) finds text in all pages, journals and done tasks, and shows the first 10 pages with the matching lines, highlighted. *(Done with grep, D-044.)* Searching by page name (quick switcher), ranking and indexes come later.
 
 ## References
 - **R1** Parse `[[Page Name]]`, `#tag`, and `#[[Multi Word Tag]]` as links to pages. Tags and page links point to the same page namespace (LogSeq semantics).
@@ -99,6 +99,6 @@ IDs are for cross-referencing in issues and commits.
 
 ## UI
 - **U1** Small, efficient visuals: minimal chrome, small bundle, fast first paint. No heavy UI framework or component library.
-- **U2** Desktop: a sidebar with navigation (Today, journals, pages, search). Mobile: a compact header with the same controls. Today, Tasks and Privacy are icon buttons in one row (D-043).
+- **U2** Desktop: a sidebar with navigation (Today, journals, pages, search). Mobile: a compact header with the same controls. Today, Tasks, Search and Privacy are icon buttons in one row (D-043).
 - **U3** Detailed UI design happens per feature, as we get to it.
 - **U4** **Privacy mode:** a **Privacy** button that's always in view (sidebar on desktop, header on mobile) blurs a page's notes so they can't be read at a glance. Only the current **root** stays readable: the first-level bullet being worked in, with everything under it. Pressing something blurred makes it the current one, and blurs the one before. *(Done, D-038.)*

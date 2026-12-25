@@ -7,11 +7,12 @@ import type { PageData } from './bindings/PageData'
 import type { PageSummary } from './bindings/PageSummary'
 import type { PageView } from './bindings/PageView'
 import type { SaveResult } from './bindings/SaveResult'
+import type { SearchResults } from './bindings/SearchResults'
 import type { TaskList } from './bindings/TaskList'
 import type { Today } from './bindings/Today'
 import type { JournalDay } from './bindings/JournalDay'
 
-export type { JournalDay, PageData, PageSummary, PageView, SaveResult, TaskList, Today }
+export type { JournalDay, PageData, PageSummary, PageView, SaveResult, SearchResults, TaskList, Today }
 
 /** The server can't be reached, and there's no copy on this device. */
 export class OfflineError extends Error {
@@ -202,6 +203,12 @@ export const api = {
     if (!connection.online) return []
     const path = `/api/related?q=${encodeURIComponent(text)}`
     return (await fetchJson<string[]>(path).catch(() => null)) ?? []
+  },
+  /** The first pages whose text contains `text`. Needs the server. */
+  search: async (text: string): Promise<SearchResults> => {
+    const found = await fetchJson<SearchResults>(`/api/search?q=${encodeURIComponent(text)}`)
+    if (found === null) throw new OfflineError()
+    return found
   },
   /** Resolves whether or not the server answers; updates `connection`. */
   ping: () => fetchJson('/api/health').then(() => {}),

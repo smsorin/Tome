@@ -353,6 +353,25 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .task-next { font-size: 0.9rem; }
 .task-reasons { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
 
+/* Search */
+.search-box {
+  width: 100%;
+  margin: 0.25rem 0 1rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--soft);
+  color: inherit;
+  font: inherit;
+}
+.search-box:focus { outline: none; border-color: var(--accent); }
+.search-results { list-style: none; margin: 0; padding: 0; }
+.search-hit { display: block; margin-bottom: 0.4rem; padding: 0.4rem 0.6rem; border-radius: 6px; background: var(--soft); }
+.search-hit:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
+.search-title { font-weight: 600; }
+.search-line { display: block; color: var(--fg); font-size: 0.9rem; overflow-wrap: anywhere; }
+.search-line mark { border-radius: 2px; background: color-mix(in srgb, #facc15 45%, var(--bg)); color: inherit; }
+
 /* Links to tasks. Generated content, so it isn't part of the text that
    clicks are matched against (lib/click.ts) or that gets copied. */
 .to-task::after {

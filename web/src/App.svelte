@@ -14,6 +14,7 @@
   import Calendar from './components/Calendar.svelte'
   import Icon from './components/Icon.svelte'
   import PageView from './components/PageView.svelte'
+  import SearchPage from './components/SearchPage.svelte'
   import TasksPage from './components/TasksPage.svelte'
 
   let menuOpen = $state(false)
@@ -55,7 +56,7 @@
 
   const pages = $derived(pageList.pages)
   const error = $derived(pageList.error)
-  const route = $derived(parseRoute(location.path))
+  const route = $derived(parseRoute(location.path, location.search))
   // Journals are in the calendar; ones without a date (odd file names) are listed with the pages.
   const journals = $derived(pages.filter((p) => p.journal_date !== null))
   const others = $derived.by(() => {
@@ -93,6 +94,13 @@
     aria-label="Tasks"
     title="Tasks"
     aria-current={route.name === 'tasks' ? 'page' : undefined}><Icon name="tasks" /></a
+  >
+  <a
+    class="icon-button"
+    href="/search"
+    aria-label="Search"
+    title="Search the notes"
+    aria-current={route.name === 'search' ? 'page' : undefined}><Icon name="search" /></a
   >
   <!-- mousedown is cancelled so that the cursor stays in the block being edited. -->
   <button
@@ -168,6 +176,8 @@
         <PageView today />
       {:else if route.name === 'tasks'}
         <TasksPage />
+      {:else if route.name === 'search'}
+        <SearchPage query={route.query} />
       {:else if route.name === 'page'}
         {#key route.title}
           <PageView title={route.title} />

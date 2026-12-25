@@ -53,4 +53,5 @@ export const propsKey = (page: string) => `${page}#props`
 export const rawKey = (page: string) => `${page}#raw`
 /** `root`: index of a top-level block (see `rootBlock` in lib/outline.ts). */
 export const blockKey = (page: string, root: number) => `${page}#${root}`
+export const searchKey = (page: string) => `search:${page}`
 export const referenceKey = (page: string, line: number) => `reference:${page}#${line}`

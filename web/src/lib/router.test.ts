@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { interceptLinkClick, location, navigate, pageHref, parseRoute } from './router.svelte'
+import { interceptLinkClick, location, navigate, pageHref, parseRoute, setQuery } from './router.svelte'
 
 beforeEach(() => {
   history.replaceState({}, '', '/')
   location.path = '/'
+  location.search = ''
 })
 afterEach(() => document.body.replaceChildren())
 
@@ -16,6 +17,8 @@ describe('routes', () => {
     expect(parseRoute('/tasks')).toEqual({ name: 'tasks' })
     expect(parseRoute('/today')).toEqual({ name: 'today' })
     expect(parseRoute('/page/')).toEqual({ name: 'home' })
+    expect(parseRoute('/search')).toEqual({ name: 'search', query: '' })
+    expect(parseRoute('/search', '?q=a%26b')).toEqual({ name: 'search', query: 'a&b' })
   })
 
   it('navigates with history and follows back/forward', () => {
@@ -29,6 +32,26 @@ describe('routes', () => {
     history.replaceState({}, '', '/page/B')
     window.dispatchEvent(new PopStateEvent('popstate'))
     expect(location.path).toBe('/page/B')
+  })
+})
+
+describe('setQuery', () => {
+  it('keeps the query in the URL without adding history, and leaving clears it', () => {
+    navigate('/search')
+    const length = history.length
+    setQuery('a & b')
+    expect(window.location.search).toBe('?q=a%20%26%20b')
+    expect(parseRoute(location.path, location.search)).toEqual({ name: 'search', query: 'a & b' })
+    expect(history.length).toBe(length)
+    navigate('/search') // the Search link starts over
+    expect(location.search).toBe('')
+    expect(window.location.search).toBe('')
+
+    history.replaceState({}, '', '/search?q=back')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    expect(location.search).toBe('?q=back')
+    setQuery('')
+    expect(window.location.search).toBe('')
   })
 })
 

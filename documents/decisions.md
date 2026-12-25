@@ -219,4 +219,12 @@ The wish: ask questions about the notes in a normal Claude or Gemini chat, witho
 - Today (calendar), Tasks (checklist) and Privacy (eye) are icons in one row, at the top of the sidebar and in the phone's top bar, to be more compact (the user's choice). Tasks is therefore reachable on phones without opening the menu.
 - The eye is open while the notes are readable, and crossed out on a filled button while they're blurred. Every icon has a tooltip and a label for screen readers.
 - The icons are a few Lucide paths copied into `Icon.svelte` (ISC license): no dependency, nothing to load.
-- Planned: a search button in the same row, once there is a search (B5).
+- Search joined the row with D-044.
+
+## D-044 — Search with grep (2026-12-25, accepted)
+- The user's choice for now: `GET /api/search` runs `grep` over `pages/`, `journals/` and `done/`. No index to build or keep current, so files changed outside Tracker are found too. An index stays for later (D-015).
+- The query is plain text, not a pattern, and case is ignored. Only the text is searched, not page titles.
+- **The first 10 pages in grep's order**, with up to 3 matching lines each; grep is stopped once an 11th is found. No ranking. `pages/` comes before `journals/`, so a common word may show no journals.
+- **UI:** a Search icon next to Today and Tasks opens `/search`, which searches 200 ms after typing pauses. The matches are highlighted in the raw line, and long lines are cut around the first one. The text is in the URL (`?q=`), so going back from a result shows the list again.
+- In privacy mode (D-038) the lines are blurred, but not the titles. Pressing them makes that page's lines readable.
+- It needs the server, so it doesn't work offline. `grep` must be installed; the Docker image has it.
