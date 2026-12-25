@@ -11,14 +11,15 @@ describe('markdown rendering', () => {
     )
   })
 
-  it('marks links to tasks, by any casing, without adding text', () => {
-    pageList.tasks = new Set(['fix bike', 'chore'])
-    expect(md.renderInline('[[Fix Bike]] #chore [[Other]]')).toBe(
+  it('marks links to tasks and sparks, by any casing, without adding text', () => {
+    pageList.tasks = new Map([['fix bike', 'task'], ['chore', 'task'], ['moon', 'spark']])
+    expect(md.renderInline('[[Fix Bike]] #chore [[Moon]] [[Other]]')).toBe(
       '<a class="ref to-task" href="/page/Fix%20Bike">Fix Bike</a> ' +
         '<a class="ref tag to-task" href="/page/chore">#chore</a> ' +
+        '<a class="ref to-spark" href="/page/Moon">Moon</a> ' +
         '<a class="ref" href="/page/Other">Other</a>',
     )
-    pageList.tasks = new Set()
+    pageList.tasks = new Map()
   })
 
   it('leaves non-references as text', () => {

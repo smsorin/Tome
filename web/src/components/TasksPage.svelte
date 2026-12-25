@@ -23,9 +23,11 @@
     <TaskList
       title="Needs attention"
       tasks={tasks.attention}
-      empty="Nothing needs attention: every open task has a next step and a deadline."
+      empty="Nothing needs attention: every open task has a next step and a deadline, or a blocker."
     />
     <TaskList title="Waiting" tasks={tasks.waiting} empty="No tasks are waiting." />
+    <TaskList title="Blocked" tasks={tasks.blocked} empty="No tasks are blocked." />
+    <TaskList title="Sparks" tasks={tasks.sparks} empty="No sparks yet: give a page “type:: spark” to keep an idea here." />
   {:else}
     <p class="loading">Loading…</p>
   {/if}

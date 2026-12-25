@@ -6,7 +6,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::parse::{ParsedPage, Property, aliases, parse_page};
-use crate::task::{Task, TaskList, TaskSummary};
+use crate::task::{Task, TaskKind, TaskList, TaskSummary};
 use crate::{PageKind, PageSummary};
 use chrono::NaiveDate;
 
@@ -167,12 +167,12 @@ impl Index {
         }))
     }
 
-    /// Normalized names (titles and aliases) that lead to an indexed task.
-    pub fn task_names(&self) -> impl Iterator<Item = &str> {
+    /// Normalized names (titles and aliases) that lead to an indexed task,
+    /// and its kind.
+    pub fn task_names(&self) -> impl Iterator<Item = (&str, TaskKind)> {
         self.by_name
             .iter()
-            .filter(|&(_, &i)| self.pages[i].task.is_some())
-            .map(|(name, _)| name.as_str())
+            .filter_map(|(name, &i)| Some((name.as_str(), self.pages[i].task.as_ref()?.kind)))
     }
 
     /// Finds a page by name or alias (case-insensitive).

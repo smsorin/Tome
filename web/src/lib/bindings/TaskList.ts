@@ -2,14 +2,6 @@
 import type { TaskSummary } from "./TaskSummary";
 
 /**
- * Open tasks, split for the tasks page.
+ * Open tasks and sparks, split by state for the tasks page.
  */
-export type TaskList = { 
-/**
- * Overdue first (most overdue first), then by deadline, then undated.
- */
-attention: Array<TaskSummary>, 
-/**
- * Soonest deadline first.
- */
-waiting: Array<TaskSummary>, };
+export type TaskList = { attention: Array<TaskSummary>, waiting: Array<TaskSummary>, blocked: Array<TaskSummary>, sparks: Array<TaskSummary>, };

@@ -3,7 +3,7 @@
   // reload and is still there when coming back from a result.
   import { api, OfflineError, type SearchResults } from '../lib/api'
   import { connection } from '../lib/connection.svelte'
-  import { isTask } from '../lib/pages.svelte'
+  import { badgeClass } from '../lib/pages.svelte'
   import { searchKey, veiled } from '../lib/privacy.svelte'
   import { pageHref, setQuery } from '../lib/router.svelte'
   import { snippet } from '../lib/snippet'
@@ -75,7 +75,7 @@
       {#each found.results.pages as hit (hit.title)}
         <li>
           <a class="search-hit" href={pageHref(hit.title)}>
-            <span class={['search-title', { 'to-task': isTask(hit.title) }]}>{hit.title}</span>
+            <span class={['search-title', badgeClass(hit.title)]}>{hit.title}</span>
             <span data-veiled={veiled(searchKey(hit.title))}>
               {#each hit.lines as { line, text } (line)}
                 <span class="search-line"

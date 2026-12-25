@@ -20,7 +20,7 @@ path: string | null, journal_date: string | null,
  */
 color: string | null, aliases: Array<string>, 
 /**
- * Set for task pages (`type:: task`).
+ * Set for task pages (`type:: task` or `type:: spark`).
  */
 task: TaskInfo | null, 
 /**

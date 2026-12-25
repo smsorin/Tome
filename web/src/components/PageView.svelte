@@ -29,7 +29,7 @@
   import TaskBanner from './TaskBanner.svelte'
 
   // Shown in the task banner instead of as page properties.
-  const TASK_KEYS = ['type', 'next', 'deadline']
+  const TASK_KEYS = ['type', 'next', 'blocker', 'deadline']
 
   /** `today`: open today's journal (server date) with the cursor in a new block at the end (J1). */
   let { title = '', today = false }: { title?: string; today?: boolean } = $props()
@@ -128,7 +128,7 @@
   }
 
   function saved(result: SaveResult, sent: string, adopt: boolean) {
-    const becameTask = !!page && !page.task !== !result.task
+    const kindChanged = !!page && page.task?.kind !== result.task?.kind
     if (page) {
       page.task = result.task
       page.color = result.color
@@ -143,8 +143,8 @@
     if (page && page.path === null && result.path !== null) {
       page.path = result.path
       void loadPages()
-    } else if (becameTask) {
-      // Or stopped being one: links to it gain or lose their TASK badge.
+    } else if (kindChanged) {
+      // Became a task or spark, or stopped being one: the badge on links to it changes.
       void loadPages()
     }
     // The offline copy: what the server now has, at the version it has it.

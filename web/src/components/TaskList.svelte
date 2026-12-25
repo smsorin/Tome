@@ -17,10 +17,14 @@
         <li class="task-item state-{t.task.state}">
           <div class="task-line">
             <a class="task-title" href={pageHref(t.title)}>{t.title}</a>
+            {#if t.task.kind === 'spark' && t.task.state !== 'idea'}<span class="task-label">SPARK</span>{/if}
             {#if t.task.deadline}
               <span class="task-deadline">{[t.task.deadline, relativeDeadline(t.task)].filter(Boolean).join(' · ')}</span>
             {/if}
           </div>
+          {#if t.task.blocker}
+            <div class="task-next"><span class="task-key">Blocked by</span> {@html md.renderInline(t.task.blocker)}</div>
+          {/if}
           {#if t.task.next}<div class="task-next">{@html md.renderInline(t.task.next)}</div>{/if}
           {#if t.task.reasons.length}
             <div class="task-reasons">

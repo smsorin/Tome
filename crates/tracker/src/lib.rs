@@ -10,6 +10,7 @@ pub mod search;
 mod store;
 pub mod write;
 
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -600,8 +601,11 @@ async fn list_tasks(State(state): State<Arc<AppState>>) -> Json<graph::TaskList>
     Json(state.index().tasks(state.today()))
 }
 
-/// Lowercase names whose links open a task, for the TASK badge on links.
-async fn list_task_names(State(state): State<Arc<AppState>>) -> Json<Vec<String>> {
+/// Lowercase names whose links open a task, and its kind, for the TASK and
+/// SPARK badges on links.
+async fn list_task_names(
+    State(state): State<Arc<AppState>>,
+) -> Json<BTreeMap<String, graph::TaskKind>> {
     Json(state.graph.task_names(&state.index()))
 }
 

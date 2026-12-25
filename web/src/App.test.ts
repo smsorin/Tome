@@ -396,7 +396,7 @@ describe('Privacy mode', () => {
     const { container } = await open('/page/Alpha', {
       ...page,
       content: 'type:: task\nnext:: call\n\n- one\n',
-      task: { state: 'attention', next: 'call', deadline: null, days_left: null, reasons: [] },
+      task: { kind: 'task', state: 'attention', next: 'call', blocker: null, deadline: null, days_left: null, reasons: [] },
     })
     await fireEvent.click(button())
     const fields = container.querySelector('.task-fields')!

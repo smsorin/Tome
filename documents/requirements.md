@@ -40,20 +40,20 @@ IDs are for cross-referencing in issues and commits.
 - **J7** A journal's `color:: <CSS color>` page property (`#rgb`, `#rrggbb`, with optional alpha, or a color name such as `teal`) is its **day color**: its header becomes a banner in that color, and its day in the calendar is filled with it. Other values are ignored (shown as a plain property). Pages other than journals have no day color.
 
 ## Tasks
-- **T1** A page is a **task** when its page properties include `type:: task`. Task pages show a **TASK banner** with the state, the next step and the deadline.
-- **T2** `next::` holds what needs to happen next (Markdown, links allowed). `deadline::` is a date (`YYYY-MM-DD`). Both are optional page properties.
+- **T1** A page is a **task** when its page properties include `type:: task`. Task pages show a **TASK banner** with the state, the blocker, the next step and the deadline.
+- **T2** `next::` holds what needs to happen next (Markdown, links allowed). `blocker::` holds what stands in the way (Markdown, links allowed). `deadline::` is a date (`YYYY-MM-DD`). All are optional page properties, and a task can have any mix of them.
 - **T3** States:
   - **Done:** the file has been moved to `done/` in the graph root.
-  - **Waiting:** open, with a next step and a deadline of today or later.
-  - **Needs attention:** open, with no next step, or no deadline, or an unreadable deadline, or a deadline that has passed.
+  - **Needs attention:** open, with an unreadable deadline or one that has passed; or without a blocker and missing a next step or a deadline.
+  - **Blocked:** any other open task with a blocker. It needs neither a next step nor a deadline.
+  - **Waiting:** any other open task: it has a next step and a deadline of today or later.
 
   All dates are judged by the **server's date** (D-009).
-- **T4** A **Tasks** page (`/tasks`, opened with an icon next to Today) lists open tasks in two groups:
-  - **Needs attention:** most overdue first, then by deadline, then undated.
-  - **Waiting:** soonest deadline first.
+- **T4** A **Tasks** page (`/tasks`, opened with an icon next to Today) lists open tasks in four groups: **Needs attention**, **Waiting**, **Blocked** and **Sparks** (T8). In each, the most overdue come first, then by deadline, then undated by title.
 - **T5** `done/` is **not indexed**: done tasks aren't in the page list or the tasks page, and their own links don't create backlinks. Links *to* a done task, by title or alias, still open it, with a Done banner, and are listed as its linked references.
-- **T6** Clicking the TASK banner edits the task's properties (`type::`, `next::`, `deadline::`) like a block, with the cursor on the field clicked; the banner updates as soon as the edit is saved. Making a page a task means adding `type:: task` by hand. **Mark done** in the banner moves the task's file to `done/`, and **Reopen** moves it back to `pages/`. Both need the server, so they're greyed out offline.
-- **T7** Links to a task (open or done, by title or alias) carry a small **TASK** badge wherever notes are shown: blocks, properties and linked references.
+- **T6** Clicking the TASK banner edits the task's properties (`type::`, `next::`, `blocker::`, `deadline::`) like a block, with the cursor on the field clicked; the banner updates as soon as the edit is saved. Making a page a task means adding `type:: task` by hand. **Mark done** in the banner moves the task's file to `done/`, and **Reopen** moves it back to `pages/`. Both need the server, so they're greyed out offline.
+- **T7** Links to a task (open or done, by title or alias) carry a small **TASK** badge wherever notes are shown: blocks, properties and linked references. Links to a spark carry a **SPARK** badge.
+- **T8** A **spark** (`type:: spark`) is an idea to keep, which the user might otherwise forget. It has the same properties as a task and is marked done the same way, but requires none of them. Its state is **Idea**, unless it has a deadline that is unreadable or has passed: then it needs attention like a task. Its banner says SPARK.
 
 ## Editing
 - **E1** Editing is **block-based and inline**. The block (bullet/paragraph) under the cursor is shown as **raw text**, and everything else on the page stays **rendered**. Moving the cursor or focus to another block switches which one is raw. This is LogSeq's model.

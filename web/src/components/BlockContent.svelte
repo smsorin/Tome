@@ -4,7 +4,7 @@
   import type { Property } from '../lib/bindings/Property'
   import { md } from '../lib/markdown'
   import { splitMarker, switchedMarker } from '../lib/outline'
-  import { isTask } from '../lib/pages.svelte'
+  import { badgeClass } from '../lib/pages.svelte'
   import { pageHref } from '../lib/router.svelte'
 
   let {
@@ -40,7 +40,7 @@
         <span class="prop-key">{key}</span>
         <span class="prop-value">
           {#if isList(key)}
-            {#each names(value) as name, j (j)}<a class={['ref', { 'to-task': isTask(name) }]} href={pageHref(name)}>{name}</a>{/each}
+            {#each names(value) as name, j (j)}<a class={['ref', badgeClass(name)]} href={pageHref(name)}>{name}</a>{/each}
           {:else}
             {@html md.renderInline(value)}
           {/if}

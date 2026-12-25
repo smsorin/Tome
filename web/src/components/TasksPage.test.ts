@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TaskList } from '../lib/api'
+import type { TaskInfo } from '../lib/bindings/TaskInfo'
 import { mockFetch } from '../test/fetch'
 import TasksPage from './TasksPage.svelte'
 
@@ -9,8 +10,10 @@ const list: TaskList = {
     {
       title: 'Renew passport',
       task: {
+        kind: 'task',
         state: 'attention',
         next: 'Book at [[City Hall]]',
+        blocker: null,
         deadline: '2026-12-20',
         days_left: -4,
         reasons: ['deadline_passed'],
@@ -18,14 +21,23 @@ const list: TaskList = {
     },
     {
       title: 'Fix bike',
-      task: { state: 'attention', next: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] },
+      task: { kind: 'task', state: 'attention', next: null, blocker: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] },
     },
   ],
   waiting: [
     {
       title: 'Plan trip',
-      task: { state: 'waiting', next: 'Wait for Bob', deadline: '2027-01-10', days_left: 17, reasons: [] },
+      task: { kind: 'task', state: 'waiting', next: 'Wait for Bob', blocker: null, deadline: '2027-01-10', days_left: 17, reasons: [] },
     },
+  ],
+  blocked: [
+    {
+      title: 'Paint',
+      task: { kind: 'task', state: 'blocked', next: 'Pick a color', blocker: '[[Bob]] has the ladder', deadline: null, days_left: null, reasons: [] },
+    },
+  ],
+  sparks: [
+    { title: 'Treehouse', task: { kind: 'spark', state: 'idea', next: null, blocker: null, deadline: null, days_left: null, reasons: [] } },
   ],
 }
 
@@ -50,14 +62,34 @@ describe('TasksPage', () => {
 
     const waiting = screen.getByRole('heading', { name: /Waiting/ }).closest('section')!
     expect(waiting.querySelector('.task-deadline')).toHaveTextContent('2027-01-10 · in 17 days')
+
+    const blocked = screen.getByRole('heading', { name: /Blocked/ }).closest('section')!
+    expect(blocked).toHaveTextContent('Blocked by Bob has the ladder')
+    expect(blocked).toHaveTextContent('Pick a color')
+    expect(within(blocked).getByRole('link', { name: 'Bob' })).toBeInTheDocument()
+
+    const sparks = screen.getByRole('heading', { name: /Sparks/ }).closest('section')!
+    expect(within(sparks).getByRole('link', { name: 'Treehouse' })).toBeInTheDocument()
+    expect(within(sparks).queryByText('SPARK')).toBeNull()
     expect(document.title).toBe('Tasks · Tracker')
   })
 
+  it('labels sparks listed among the tasks that need attention', async () => {
+    const late: TaskInfo = { ...list.sparks[0].task, state: 'attention', deadline: '2026-12-20', days_left: -4, reasons: ['deadline_passed'] }
+    mockFetch({ '/api/tasks': { ...list, attention: [{ title: 'Treehouse', task: late }], sparks: [] } })
+    render(TasksPage)
+    const attention = (await screen.findByRole('heading', { name: /Needs attention/ })).closest('section')!
+    expect(within(attention).getByText('SPARK')).toBeInTheDocument()
+  })
+
   it('shows friendly empty states', async () => {
+    // As in offline copies from before there were blockers and sparks.
     mockFetch({ '/api/tasks': { attention: [], waiting: [] } })
     render(TasksPage)
     expect(await screen.findByText(/Nothing needs attention/)).toBeInTheDocument()
     expect(screen.getByText('No tasks are waiting.')).toBeInTheDocument()
+    expect(screen.getByText('No tasks are blocked.')).toBeInTheDocument()
+    expect(screen.getByText(/No sparks yet/)).toBeInTheDocument()
   })
 
   it('shows loading, then errors', async () => {
