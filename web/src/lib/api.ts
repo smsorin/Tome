@@ -8,6 +8,7 @@ import type { PageSummary } from './bindings/PageSummary'
 import type { PageView } from './bindings/PageView'
 import type { SaveResult } from './bindings/SaveResult'
 import type { SearchResults } from './bindings/SearchResults'
+import type { TaskKind } from './bindings/TaskKind'
 import type { TaskList } from './bindings/TaskList'
 import type { Today } from './bindings/Today'
 import type { JournalDay } from './bindings/JournalDay'
@@ -195,9 +196,10 @@ export const api = {
     await rememberPage(p)
     return p
   },
-  tasks: () => getJson<TaskList>('/api/tasks'),
-  /** Lowercase names (titles, aliases, done tasks) whose links open a task. */
-  taskNames: () => getJson<string[]>('/api/task-names'),
+  // The defaults are for offline copies from before blockers and sparks (D-045).
+  tasks: async (): Promise<TaskList> => ({ blocked: [], sparks: [], ...(await getJson<Omit<TaskList, 'blocked' | 'sparks'>>('/api/tasks')) }),
+  /** Lowercase names (titles, aliases, done tasks) whose links open a task, and its kind. */
+  taskNames: () => getJson<Record<string, TaskKind>>('/api/task-names'),
   /** Titles of pages close in meaning to `text`; none if that can't be found out. */
   related: async (text: string): Promise<string[]> => {
     if (!connection.online) return []

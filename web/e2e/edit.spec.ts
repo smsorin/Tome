@@ -224,9 +224,10 @@ test('links to tasks have a badge', async ({ page }, info) => {
   await put(
     page.request,
     title,
-    'tags:: Tax return, errands\n\n- Blocked by [[Plan trip]] and [[Project Alpha]]\n\t- DONE wrap up [[Buy gifts]] for the party\n- Ask about #[[Renew passport]], then **call**\n',
+    'tags:: Tax return, errands\n\n- Blocked by [[Plan trip]] and [[Project Alpha]]\n\t- DONE wrap up [[Buy gifts]] for the party\n- Ask about #[[Renew passport]], then **call**\n- Some day: [[Build a treehouse]]\n',
   )
   await page.goto(url(title))
+  await expect(page.locator('main .to-spark')).toHaveText(['Build a treehouse'])
   await expect(page.locator('main .to-task')).toHaveText(['Tax return', 'Plan trip', 'Buy gifts', '#Renew passport'])
   await shot(page, 'task-links.png')
 

@@ -75,6 +75,7 @@ Print a hint and never initialise a repo automatically.
 Coverage is measured for Rust (cargo-llvm-cov) and the frontend (Vitest + v8) and must stay above 95% line coverage. The UI has Playwright screenshot-based visual regression tests (desktop + mobile) against the fixture graph. The user reviews UI changes through screenshots rather than code. Details for agents are in `CLAUDE.md`.
 
 ## D-025 — Task pages (2026-12-24, accepted)
+Extended by D-045 (blockers and sparks).
 - A task is marked by page properties: `type:: task`, `next::`, `deadline:: YYYY-MM-DD`.
 - Waiting = a next step plus a deadline that hasn't passed (today counts). Everything else needs attention, including a next step without a deadline.
 - Done = the file is moved to `done/`, which isn't indexed, but links still open done tasks.
@@ -228,3 +229,12 @@ The wish: ask questions about the notes in a normal Claude or Gemini chat, witho
 - **UI:** a Search icon next to Today and Tasks opens `/search`, which searches 200 ms after typing pauses. The matches are highlighted in the raw line, and long lines are cut around the first one. The text is in the URL (`?q=`), so going back from a result shows the list again.
 - In privacy mode (D-038) the lines are blurred, but not the titles. Pressing them makes that page's lines readable.
 - It needs the server, so it doesn't work offline. `grep` must be installed; the Docker image has it.
+
+## D-045 — Blockers and sparks (2026-12-25, accepted)
+The user's wish: a task can have a blocker, and then needs no deadline; and sparks, for ideas they might forget they ever had.
+- **`blocker::`** is free text, like `next::`. With one, neither a next step nor a deadline is required, but both are allowed. Such a task is **Blocked**, a state and a group of its own on the Tasks page, so that undated blocked tasks don't hide among those waiting for a date.
+- **`type:: spark`** is a second kind of task, with the same properties, Mark done and Reopen. None of the properties is required.
+- **A deadline that is set still counts:** if it has passed or can't be read, a blocked task or a spark needs attention too.
+- **Missing fields** are shown as "—" in the banner only when they're required.
+- Sparks are listed last on the Tasks page, so they're seen in passing without asking for anything. Tracker doesn't bring them up otherwise.
+- `GET /api/task-names` now maps each name to its kind, for the SPARK badge.

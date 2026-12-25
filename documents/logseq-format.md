@@ -38,7 +38,7 @@ The graph is small today. The design target is **at least 10–100× this size**
   assets/          images and attachments
   logseq/          config.edn, custom.css, bak/ (LogSeq internals: ignore)
   .tracker         Tracker's settings (TOML, optional; D-040)
-  done/            done task pages (Tracker-specific; not indexed, see requirements T1–T6)
+  done/            done task pages (Tracker-specific; not indexed, see requirements T1–T8)
 ```
 - Page title = filename (decoded), unless there's a `title::` property.
 - Ignore `logseq/bak/`, `logseq/.recycle/`, and hidden dirs (`.jj`, `.git`).

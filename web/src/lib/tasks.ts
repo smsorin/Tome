@@ -1,11 +1,16 @@
 // Display helpers for task pages (see crates/graph/src/task.rs).
 import type { AttentionReason } from './bindings/AttentionReason'
 import type { TaskInfo } from './bindings/TaskInfo'
+import type { TaskKind } from './bindings/TaskKind'
 import type { TaskState } from './bindings/TaskState'
+
+export const KIND_LABEL: Record<TaskKind, string> = { task: 'Task', spark: 'Spark' }
 
 export const STATE_LABEL: Record<TaskState, string> = {
   attention: 'Needs attention',
   waiting: 'Waiting',
+  blocked: 'Blocked',
+  idea: 'Idea',
   done: 'Done',
 }
 

@@ -113,7 +113,9 @@ async fn lists_pages() {
         titles,
         [
             "Books/Fiction",
+            "Build a treehouse",
             "Fix bike",
+            "Paint the fence",
             "Plan trip",
             "Project Alpha",
             "Q&A",
@@ -200,18 +202,20 @@ async fn lists_names_that_open_a_task() {
     let dir = common::fixture_repo();
     let (status, body) = get(app(dir.path()), "/api/task-names").await;
     assert_eq!(status, StatusCode::OK);
-    let names: Vec<String> = serde_json::from_slice(&body).unwrap();
+    let names: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(
         names,
-        [
-            "buy gifts",
-            "fix bike",
-            "plan trip",
-            "presents",
-            "renew passport",
-            "tax return",
-            "write report"
-        ]
+        serde_json::json!({
+            "build a treehouse": "spark",
+            "buy gifts": "task",
+            "fix bike": "task",
+            "paint the fence": "task",
+            "plan trip": "task",
+            "presents": "task",
+            "renew passport": "task",
+            "tax return": "task",
+            "write report": "task",
+        })
     );
 }
 
@@ -234,6 +238,12 @@ async fn lists_open_tasks_split_by_attention() {
         ["Renew passport", "Fix bike", "Tax return"]
     );
     assert_eq!(titles("waiting"), ["Write report", "Plan trip"]);
+    assert_eq!(titles("blocked"), ["Paint the fence"]);
+    assert_eq!(titles("sparks"), ["Build a treehouse"]);
+    assert_eq!(
+        tasks["blocked"][0]["task"]["blocker"],
+        "[[Bob]] still has the ladder"
+    );
     assert_eq!(
         tasks["attention"][0]["task"]["reasons"],
         serde_json::json!(["deadline_passed"])

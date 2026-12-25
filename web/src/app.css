@@ -304,12 +304,15 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 }
 .state-attention { --state: #c2410c; }
 .state-waiting { --state: var(--accent); }
+.state-blocked { --state: var(--muted); }
+.state-idea { --state: var(--tag); }
 .state-done { --state: #15803d; }
 @media (prefers-color-scheme: dark) {
   .state-attention { --state: #fb923c; }
   .state-done { --state: #4ade80; }
 }
 .task-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem; }
+.task-head:last-child { margin-bottom: 0; }
 .task-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
 .task-state { font-weight: 600; color: var(--state); }
 .task-reason {
@@ -351,6 +354,7 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .task-deadline { font-size: 0.8rem; color: var(--muted); }
 .state-attention .task-deadline { color: var(--state); }
 .task-next { font-size: 0.9rem; }
+.task-key { color: var(--muted); }
 .task-reasons { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
 
 /* Search */
@@ -372,10 +376,11 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .search-line { display: block; color: var(--fg); font-size: 0.9rem; overflow-wrap: anywhere; }
 .search-line mark { border-radius: 2px; background: color-mix(in srgb, #facc15 45%, var(--bg)); color: inherit; }
 
-/* Links to tasks. Generated content, so it isn't part of the text that
+/* Links to tasks and sparks. Generated content, so it isn't part of the text that
    clicks are matched against (lib/click.ts) or that gets copied. */
-.to-task::after {
-  content: 'TASK';
+.to-task::after { content: 'TASK'; }
+.to-spark::after { content: 'SPARK'; }
+.to-task::after, .to-spark::after {
   display: inline-block; /* not struck through or underlined with the link */
   margin-left: 0.3rem;
   padding: 0 0.3rem;

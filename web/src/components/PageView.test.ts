@@ -165,7 +165,7 @@ describe('PageView', () => {
         title: 'T',
         aliases: [],
         content: 'type:: task\nnext:: call [[Bob]]\ndeadline:: 2026-12-31\ncolor:: red\n\n- notes\n',
-        task: { state: 'waiting', next: 'call [[Bob]]', deadline: '2026-12-31', days_left: 7, reasons: [] },
+        task: { kind: 'task', state: 'waiting', next: 'call [[Bob]]', blocker: null, deadline: '2026-12-31', days_left: 7, reasons: [] },
         backlinks: [],
       }),
     })
@@ -208,7 +208,7 @@ describe('PageView', () => {
   })
 
   it('badges links to tasks as soon as the task names are known', async () => {
-    mockFetch({ '/api/pages/Project%20Alpha': view(), '/api/pages': [], '/api/task-names': ['other', 'project', '2026/12/24'] })
+    mockFetch({ '/api/pages/Project%20Alpha': view(), '/api/pages': [], '/api/task-names': { other: 'task', project: 'task', '2026/12/24': 'task' } })
     const { container } = render(PageView, { title: 'Project Alpha' })
     await screen.findByRole('heading', { level: 1 })
     const badged = () => [...container.querySelectorAll('.to-task')].map((a) => a.textContent)
@@ -216,16 +216,16 @@ describe('PageView', () => {
     await loadPages()
     // A page property, a link in a block, and a linked reference's page.
     await waitFor(() => expect(badged()).toEqual(['project', 'Other', '2026/12/24']))
-    pageList.tasks = new Set()
+    pageList.tasks = new Map()
   })
 
   it('reloads the task names when a page becomes a task', async () => {
-    const task: TaskInfo = { state: 'attention', next: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] }
+    const task: TaskInfo = { kind: 'task', state: 'attention', next: null, blocker: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] }
     const fetch = mockFetch({
       '/api/pages/A': view({ title: 'A', aliases: [], content: 'type:: x\n\n- see [[A]]\n', backlinks: [] }),
       'PUT /api/pages/A': (body: unknown) => ({ ...accept('pages/A.md')(body), task }),
       '/api/pages': [],
-      '/api/task-names': ['a'],
+      '/api/task-names': { a: 'task' },
     })
     const { container } = render(PageView, { title: 'A' })
     await screen.findByRole('heading', { level: 1 })
@@ -235,17 +235,17 @@ describe('PageView', () => {
     await press(ed, 'Escape')
     await waitFor(() => expect(container.querySelector('.to-task')).toHaveTextContent('A'))
     expect(fetch.mock.calls.filter(([url]) => url === '/api/task-names')).toHaveLength(1)
-    pageList.tasks = new Set()
+    pageList.tasks = new Map()
   })
 
   it('edits the task from its banner and updates the banner on save', async () => {
     const content = 'type:: task\nnext:: call [[Bob]]\ndeadline:: 2026-12-31\n\n- notes\n'
-    const waiting: TaskInfo = { state: 'waiting', next: 'call [[Bob]]', deadline: '2026-12-31', days_left: 7, reasons: [] }
+    const waiting: TaskInfo = { kind: 'task', state: 'waiting', next: 'call [[Bob]]', blocker: null, deadline: '2026-12-31', days_left: 7, reasons: [] }
     const fetch = mockFetch({
       '/api/pages/T': view({ title: 'T', aliases: [], content, task: waiting, backlinks: [] }),
       'PUT /api/pages/T': (body: unknown) => ({
         ...accept('pages/T.md')(body),
-        task: { state: 'attention', next: null, deadline: '2026-12-31', days_left: 7, reasons: ['no_next_step'] },
+        task: { kind: 'task', state: 'attention', next: null, blocker: null, deadline: '2026-12-31', days_left: 7, reasons: ['no_next_step'] },
       }),
     })
     render(PageView, { title: 'T' })
@@ -282,14 +282,14 @@ describe('PageView', () => {
 
   describe('Mark done and Reopen', () => {
     const content = 'type:: task\n\n- a\n'
-    const open: TaskInfo = { state: 'attention', next: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] }
+    const open: TaskInfo = { kind: 'task', state: 'attention', next: null, blocker: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] }
     const task = view({ title: 'T', path: 'pages/T.md', aliases: [], content, task: open, backlinks: [] })
     const moved = { ...task, version: 'v3', path: 'done/T.md', task: { ...open, state: 'done', reasons: [] } }
     const save = (body: unknown) => ({ ...accept('pages/T.md')(body), task: open })
     const button = () => screen.findByRole('button', { name: 'Mark done' })
 
     it('saves what is being typed, then moves the task', async () => {
-      const fetch = mockFetch({ '/api/pages/T': task, 'PUT /api/pages/T': save, 'PUT /api/done/T': moved, '/api/pages': [], '/api/task-names': [] })
+      const fetch = mockFetch({ '/api/pages/T': task, 'PUT /api/pages/T': save, 'PUT /api/done/T': moved, '/api/pages': [], '/api/task-names': {} })
       const { container } = render(PageView, { title: 'T' })
       await screen.findByText('a')
       await fireEvent.click(blockBody(container, 'a'))
@@ -306,7 +306,7 @@ describe('PageView', () => {
     })
 
     it('reopens a done task, or says why not', async () => {
-      const routes: Record<string, unknown> = { '/api/pages/T': moved, 'PUT /api/open/T': 409, '/api/pages': [], '/api/task-names': [] }
+      const routes: Record<string, unknown> = { '/api/pages/T': moved, 'PUT /api/open/T': 409, '/api/pages': [], '/api/task-names': {} }
       mockFetch(routes)
       render(PageView, { title: 'T' })
       const reopen = await screen.findByRole('button', { name: 'Reopen' })
@@ -348,7 +348,7 @@ describe('PageView', () => {
       '/api/pages/T': view({
         title: 'T', aliases: [], backlinks: [],
         content: 'type:: task\n\n- notes\n',
-        task: { state: 'attention', next: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] },
+        task: { kind: 'task', state: 'attention', next: null, blocker: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] },
       }),
     })
     render(PageView, { title: 'T' })
@@ -368,14 +368,14 @@ describe('PageView', () => {
         title: 'T',
         aliases: [],
         content: 'type:: task\ndeadline:: soon\n\n- x\n',
-        task: { state: 'attention', next: null, deadline: 'soon', days_left: null, reasons: ['no_next_step', 'invalid_deadline'] },
+        task: { kind: 'task', state: 'attention', next: null, blocker: null, deadline: 'soon', days_left: null, reasons: ['no_next_step', 'invalid_deadline'] },
         backlinks: [],
       }),
       '/api/pages/D': view({
         title: 'D',
         aliases: [],
         content: 'type:: task\n\n- x\n',
-        task: { state: 'done', next: null, deadline: null, days_left: null, reasons: [] },
+        task: { kind: 'task', state: 'done', next: null, blocker: null, deadline: null, days_left: null, reasons: [] },
         backlinks: [],
       }),
     })
@@ -393,6 +393,69 @@ describe('PageView', () => {
     expect(doneBanner).toHaveClass('state-done')
     expect(doneBanner.querySelectorAll('.missing')).toHaveLength(2)
     expect(done.container.querySelector('.page-props')).toBeNull()
+  })
+
+  const withTask = (title: string, properties: string, task: TaskInfo) =>
+    view({ title, aliases: [], backlinks: [], content: `${properties}\n\n- x\n`, task })
+
+  it('shows what blocks a task, and not that the rest is missing', async () => {
+    const task: TaskInfo = { kind: 'task', state: 'blocked', next: null, blocker: '[[Bob]] is away', deadline: null, days_left: null, reasons: [] }
+    mockFetch({ '/api/pages/T': withTask('T', 'type:: task\nblocker:: [[Bob]] is away\ncolor:: red', task) })
+    const { container } = render(PageView, { title: 'T' })
+    const banner = await screen.findByRole('region', { name: 'Task' })
+    expect(banner).toHaveClass('state-blocked')
+    expect(banner).toHaveTextContent('Blocked')
+    expect(screen.getByRole('link', { name: 'Bob' })).toBeInTheDocument()
+    expect([...banner.querySelectorAll('dt')].map((e) => e.textContent)).toEqual(['Blocker'])
+    expect(container.querySelector('.page-props')).not.toHaveTextContent('blocker')
+
+    await fireEvent.click(banner.querySelector('dd[data-key="blocker"]')!)
+    expect((await editor()).state.selection.main.head).toBe('type:: task\nblocker:: [[Bob]] is away'.length)
+  })
+
+  it('shows a blocker together with a next step and a deadline', async () => {
+    const task: TaskInfo = { kind: 'task', state: 'blocked', next: 'call', blocker: 'Bob', deadline: '2026-12-31', days_left: 7, reasons: [] }
+    mockFetch({ '/api/pages/T': withTask('T', 'type:: task', task) })
+    render(PageView, { title: 'T' })
+    const banner = await screen.findByRole('region', { name: 'Task' })
+    expect([...banner.querySelectorAll('dt')].map((e) => e.textContent)).toEqual(['Blocker', 'Next', 'Deadline'])
+    expect(banner).toHaveTextContent('in 7 days')
+  })
+
+  it('shows a spark without asking for anything', async () => {
+    const task: TaskInfo = { kind: 'spark', state: 'idea', next: null, blocker: null, deadline: null, days_left: null, reasons: [] }
+    mockFetch({ '/api/pages/S': withTask('S', 'type:: spark', task) })
+    render(PageView, { title: 'S' })
+    const banner = await screen.findByRole('region', { name: 'Spark' })
+    expect(banner).toHaveTextContent('SPARK')
+    expect(banner).toHaveTextContent('Idea')
+    expect(banner.querySelector('dl')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Mark done' })).toBeInTheDocument()
+  })
+
+  it('changes the badge on links when a task becomes a spark', async () => {
+    const task: TaskInfo = { kind: 'task', state: 'blocked', next: null, blocker: 'x', deadline: null, days_left: null, reasons: [] }
+    const names: Record<string, string> = { a: 'task' }
+    mockFetch({
+      '/api/pages/A': view({ title: 'A', aliases: [], content: 'type:: task\n\n- see [[A]]\n', task, backlinks: [] }),
+      'PUT /api/pages/A': (body: unknown) => {
+        names.a = 'spark'
+        return { ...accept('pages/A.md')(body), task: { ...task, kind: 'spark', state: 'idea' } }
+      },
+      '/api/pages': [],
+      '/api/task-names': names,
+    })
+    await loadPages()
+    const { container } = render(PageView, { title: 'A' })
+    const banner = await screen.findByRole('region', { name: 'Task' })
+    expect(container.querySelector('.to-task')).toHaveTextContent('A')
+    await fireEvent.click(banner)
+    const ed = await editor()
+    ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: 'type:: spark' } })
+    await press(ed, 'Escape')
+    await waitFor(() => expect(container.querySelector('.to-spark')).toHaveTextContent('A'))
+    expect(container.querySelector('.to-task')).toBeNull()
+    pageList.tasks = new Map()
   })
 
   it('shows loading, then errors', async () => {

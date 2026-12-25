@@ -43,6 +43,8 @@ test('pages sort by recent edits and journal mentions, or by name', async ({ pag
     'Project Alpha',
     'Fix bike',
     'Write report',
+    'Build a treehouse',
+    'Paint the fence',
     'Plan trip',
     'Q&A',
     'Renew passport',
@@ -52,7 +54,9 @@ test('pages sort by recent edits and journal mentions, or by name', async ({ pag
   await nav.getByRole('button', { name: 'Recent' }).click()
   await expect(names).toHaveText([
     'Books/Fiction',
+    'Build a treehouse',
     'Fix bike',
+    'Paint the fence',
     'Plan trip',
     'Project Alpha',
     'Q&A',

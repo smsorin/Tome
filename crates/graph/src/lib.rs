@@ -21,7 +21,7 @@ pub use config::Config;
 pub use index::{BacklinkBlock, BacklinkGroup, Index};
 pub use names::{journal_date_from_file_stem, page_file_stem, page_title_from_file_stem};
 pub use parse::Property;
-pub use task::{TaskInfo, TaskList};
+pub use task::{TaskInfo, TaskKind, TaskList};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -80,7 +80,7 @@ pub struct PageView {
     /// The journal's day color, see [`day_color`].
     pub color: Option<String>,
     pub aliases: Vec<String>,
-    /// Set for task pages (`type:: task`).
+    /// Set for task pages (`type:: task` or `type:: spark`).
     pub task: Option<TaskInfo>,
     /// Raw file content, exactly as on disk.
     pub content: String,
@@ -279,38 +279,33 @@ impl Graph {
         })
     }
 
-    /// Normalized names whose links open a task, sorted: titles and aliases
-    /// of open tasks and of tasks in `done/`.
-    pub fn task_names(&self, index: &Index) -> Vec<String> {
+    /// Normalized names whose links open a task, and its kind: titles and
+    /// aliases of open tasks and of tasks in `done/`.
+    pub fn task_names(&self, index: &Index) -> BTreeMap<String, TaskKind> {
         let done: Vec<_> = self
             .done_files()
             .unwrap_or_default()
             .into_iter()
             .filter_map(|(title, path)| Some((title, self.properties(&path)?)))
             .collect();
+        let kind = |props: &[Property]| task::Task::from_properties(props).map(|t| t.kind);
         // Which page a name opens: as in `find_done`, titles before aliases.
-        let mut opens_task = BTreeMap::new();
+        let mut opens = BTreeMap::new();
         for (title, props) in &done {
-            let is_task = task::Task::from_properties(props).is_some();
-            opens_task.entry(index::normalize(title)).or_insert(is_task);
+            opens.entry(index::normalize(title)).or_insert(kind(props));
         }
         for (_, props) in &done {
-            let is_task = task::Task::from_properties(props).is_some();
             for alias in parse::aliases(props) {
-                opens_task
-                    .entry(index::normalize(&alias))
-                    .or_insert(is_task);
+                opens.entry(index::normalize(&alias)).or_insert(kind(props));
             }
         }
         // An indexed page of the same name is what the link opens.
-        let mut names: Vec<String> = opens_task
+        opens
             .into_iter()
-            .filter(|(name, is_task)| *is_task && index.resolve(name).is_none())
-            .map(|(name, _)| name)
-            .chain(index.task_names().map(str::to_owned))
-            .collect();
-        names.sort();
-        names
+            .filter(|(name, _)| index.resolve(name).is_none())
+            .filter_map(|(name, kind)| Some((name, kind?)))
+            .chain(index.task_names().map(|(n, kind)| (n.to_owned(), kind)))
+            .collect()
     }
 
     /// The page properties of a file; `None` if it can't be read.
@@ -617,13 +612,26 @@ mod tests {
             "alias:: Ancient, Plain, Just a page\ntype:: task\n",
         );
         write("done/Reused.md", "type:: task\n");
+        write("pages/Moon.md", "alias:: Luna\ntype:: spark\n");
+        write("done/Tried.md", "type:: spark\n");
         write("done/Just a page.md", "- x\n");
         write("done/notes.txt", "type:: task\n");
         write("done/Dir.md/x", "type:: task\n");
         let index = graph.build_index().unwrap();
         assert_eq!(
             graph.task_names(&index),
-            ["ancient", "bicycle", "fix bike", "old/task"]
+            BTreeMap::from(
+                [
+                    ("ancient", TaskKind::Task),
+                    ("bicycle", TaskKind::Task),
+                    ("fix bike", TaskKind::Task),
+                    ("luna", TaskKind::Spark),
+                    ("moon", TaskKind::Spark),
+                    ("old/task", TaskKind::Task),
+                    ("tried", TaskKind::Spark),
+                ]
+                .map(|(name, kind)| (name.to_owned(), kind))
+            )
         );
     }
 

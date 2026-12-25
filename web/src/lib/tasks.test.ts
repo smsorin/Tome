@@ -3,8 +3,10 @@ import type { TaskInfo } from './bindings/TaskInfo'
 import { relativeDeadline } from './tasks'
 
 const task = (days_left: number | null): TaskInfo => ({
+  kind: 'task',
   state: 'waiting',
   next: 'x',
+  blocker: null,
   deadline: '2026-12-24',
   days_left,
   reasons: [],
