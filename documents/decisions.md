@@ -254,6 +254,7 @@ The user's wish: next to the text search (D-044), search page results from the e
 - **The phone's top bar** says Tasks, and opens the tasks page, where it said Tracker and opened the empty start page (the user's wish: it was mistaken for the tasks). `/` itself still works, but nothing links to it.
 
 ## D-048 — Docker images are versioned by commit (2026-12-25, accepted; details proposed)
-- **Nothing to increment:** `docker/version.sh` makes the version from the last jj commit's date and id, e.g. `2026-12-25-2f38ee5`, plus `-dirty` when there are uncommitted changes. `make docker` tags the image with it and with `latest`; earlier versions keep their tag.
+- **Nothing to increment between releases:** `docker/version.sh` makes the version from the release in `Cargo.toml` and the last jj commit's date and id, e.g. `v0.0.1-2026-12-25-2f38ee5`, plus `-dirty` when there are uncommitted changes. `make docker` tags the image with it and with `latest`; earlier versions keep their tag.
 - The same version is in `tracker --version`, the image's `org.opencontainers.image.version` label and the package's file name. A build outside `docker/build.sh` says `dev` (Docker) or the workspace version (cargo).
+- **Releases** are jj tags `vX.Y.Z` on a commit whose `Cargo.toml` says `X.Y.Z` (steps in `CLAUDE.md`). Building an image fails, and so does `make test`, when `Cargo.toml` is behind the last tag.
 - **Going back:** `TRACKER_VERSION` in `.env` chooses the tag `compose.yaml` runs (default `latest`). Old images are removed by hand (`docker/INSTALL.md`).

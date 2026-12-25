@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
-/// `DATE-COMMIT` in the Docker image, whose build sets it (D-048).
+/// `vRELEASE-DATE-COMMIT` in the Docker image, whose build sets it (D-048).
 const VERSION: &str = match option_env!("TRACKER_VERSION") {
     Some(version) => version,
     None => env!("CARGO_PKG_VERSION"),

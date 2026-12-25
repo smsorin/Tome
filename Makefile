@@ -14,7 +14,7 @@ help:
 	@echo "make check       - everything: tests, coverage, visual, clippy, rustfmt"
 	@echo "make dev-server  - run the server (debug) against a scratch copy of the fixture graph"
 	@echo "make dev-web     - Vite dev server with hot reload, proxies /api to dev-server"
-	@echo "make docker      - build the container image (tracker:DATE-COMMIT and tracker:latest; notes are mounted at /notes)"
+	@echo "make docker      - build the container image (tracker:vRELEASE-DATE-COMMIT and tracker:latest; notes are mounted at /notes)"
 	@echo "make docker-test - build the image and check it refuses to start without a proper notes mount"
 	@echo "make docker-package - pack the image for another machine (target/tracker-docker-VERSION-ARCH.tar.gz) and test it"
 	@echo "make dev-graph   - (re)create the scratch graph at $(DEV_GRAPH)"
@@ -32,6 +32,7 @@ build: web
 test: web/node_modules
 	cargo test
 	docker/test-version.sh
+	docker/version.sh
 	cd web && npm test
 	cd web && npm run check
 

@@ -40,6 +40,12 @@ See the `Makefile` and `README.md`. Rust lives in `~/.cargo/bin` (the Makefile a
 - `make check`: everything above plus clippy and rustfmt.
 - `make dev-server` / `make dev-web`: run locally against a scratch copy of the fixture graph.
 
+## Releases
+The version in the root `Cargo.toml` (`[workspace.package]`) and the `vX.Y.Z` tags must stay in sync: a tag `vX.Y.Z` only goes on a commit whose `Cargo.toml` says `X.Y.Z`. Images are versioned `vX.Y.Z-DATE-COMMIT` from it (D-048), so other commits need no version change. Only release when the user asks:
+1. Set the version in `Cargo.toml`, and run `cargo update --workspace --offline` to update `Cargo.lock`.
+2. Run `make check`, then `jj commit -m "Release vX.Y.Z"`.
+3. Tag that commit: `jj tag set vX.Y.Z -r @-`. Never tag without step 1, and don't move an existing tag without the user's OK.
+
 ## Conventions
 - Rust 2024 edition, `clippy -D warnings`, `rustfmt`. Keep `crates/graph` pure (no I/O beyond reading the graph, no HTTP, no VCS).
 - API types are defined in Rust and exported to TypeScript via ts-rs. Commit the regenerated `web/src/lib/bindings/`.
