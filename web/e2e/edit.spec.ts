@@ -168,6 +168,12 @@ test('edit a task from its banner', async ({ page }, info) => {
   await expect(editor(page)).toBeFocused()
   await shot(page, 'edit-task-banner.png')
 
+  // Autosaving leaves a new line alone while the editor is open.
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await shot(page, 'edit-task-new-line.png')
+  await page.keyboard.press('Backspace')
+
   for (let i = 0; i < '2027-01-10'.length; i++) await page.keyboard.press('Backspace')
   await page.keyboard.type('2026-12-01')
   await page.keyboard.press('Escape')
