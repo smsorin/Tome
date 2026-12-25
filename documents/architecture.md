@@ -8,7 +8,7 @@
 │   ├─ Markdown renderer (markdown-it + LogSeq plugins: [[ ]], #tag)    │
 │   ├─ Block editor: rendered blocks + CodeMirror 6 on the focused block│
 │   ├─ IndexedDB cache (pages, journals, page list) + outbox of saves   │
-│   └─ Service worker (app-shell precache; Workbox via vite-plugin-pwa) │
+│   └─ Service worker (app shell, background sync; vite-plugin-pwa)     │
 └───────────────────────────────▲───────────────────────────────────────┘
                                 │ HTTP JSON API (+ SSE/WebSocket for change events)
 ┌───────────────────────────────┴─────────── tracker (Rust binary) ─────┐

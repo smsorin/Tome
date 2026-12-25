@@ -3,7 +3,7 @@
 import { todayIn } from './calendar'
 import { changes } from './changes.svelte'
 import { connection } from './connection.svelte'
-import { forgetAll, recall, remember } from './offline'
+import { forgetAll, pageKey, pagePath, recall, remember, rememberPage, UNREACHABLE } from './offline'
 import type { AiFeatures } from './bindings/AiFeatures'
 import type { NotesAnswer } from './bindings/NotesAnswer'
 import type { PageData } from './bindings/PageData'
@@ -69,9 +69,6 @@ async function checkDenied(resp: Response): Promise<void> {
   throw new DeniedError(body.code)
 }
 
-// A reverse proxy answers these when the server behind it is down.
-const UNREACHABLE = new Set([502, 503, 504])
-
 /** GETs JSON; `null` if the server can't be reached. Keeps `connection` up to date. */
 async function fetchJson<T>(path: string): Promise<T | null> {
   let resp: Response
@@ -126,27 +123,10 @@ async function sendJson<T>(method: 'PUT' | 'POST', path: string, body: unknown, 
   return resp.json() as Promise<T>
 }
 
-const pagePath = (title: string) => `/api/pages/${encodeURIComponent(title)}`
-// Page names are case-insensitive.
-const pageKey = (title: string) => pagePath(title.toLowerCase())
 /** Which page was today's journal, and for which date. */
 const TODAY_KEY = 'today-journal'
 /** The last answer of `/api/today`: time zone, version and journal titles, for offline use. */
 const TODAY_INFO_KEY = 'today-info'
-
-/** Keeps a copy of `page` for reading offline, e.g. after saving it. */
-export async function rememberPage(page: PageData): Promise<void> {
-  await remember(pageKey(page.title), page)
-}
-
-/** Brings the copy of `title` (if there is one) up to date with a save. */
-export async function updateCopy(title: string, r: SaveResult): Promise<void> {
-  const copy = await recall<PageData>(pageKey(title))
-  if (copy) {
-    const { version, content, path, task, color } = r
-    await rememberPage({ ...copy, version, content, path, task, color })
-  }
-}
 
 async function page(title: string): Promise<PageData> {
   const p = await fetchJson<PageData>(pagePath(title))

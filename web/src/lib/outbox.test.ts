@@ -24,7 +24,7 @@ describe('outbox', () => {
     const second = await queue('plan', '- a\n- b\n', 'v1')
     expect(second).toBeGreaterThan(first)
     expect(sync.pending).toBe(1)
-    expect(await pendingFor('PLAN')).toEqual({ title: 'plan', content: '- a\n- b\n', base: 'v1', at: second })
+    expect(await pendingFor('PLAN')).toEqual({ title: 'plan', content: '- a\n- b\n', base: 'v1', at: second, lineage: second })
 
     // The first save's acknowledgement doesn't drop the newer one.
     await done('Plan', first)

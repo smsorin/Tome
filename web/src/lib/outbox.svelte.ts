@@ -6,12 +6,13 @@
 // version, so content it already has merges to itself.
 // One entry per page (the latest content and the base it was edited from):
 // a later save replaces an earlier one, since it contains it.
-import { createStore, del, get, keys, set, values, type UseStore } from 'idb-keyval'
-import { api, updateCopy } from './api'
+import { api } from './api'
 import { connection } from './connection.svelte'
 import { track } from './inflight'
+import { updateCopy } from './offline'
+import { acknowledge, allPending, locked, newConflicts, pageId, pendingFor, putPending, resetOutboxStore } from './outbox-store'
 
-export type Pending = { title: string; content: string; base: string; at: number }
+export { pendingFor }
 
 /** For the UI: pages waiting to sync, and problems from background syncs. */
 export const sync = $state({
@@ -25,18 +26,17 @@ export const sync = $state({
 /** Pages open in an editor: their Saver sends their entry. */
 export const openPages = new Set<string>()
 
-// Separate database: idb-keyval keeps one store per database.
-let store: UseStore | null = null
-const db = () => (store ??= createStore('tracker-outbox', 'outbox'))
-const key = (title: string) => title.toLowerCase()
 let last = 0
 let persisted = false
 
-/** Keeps `content` of `title`, edited from `base`. Returns the entry's id, for `done`. */
-export async function queue(title: string, content: string, base: string): Promise<number> {
+/**
+ * Keeps `content` of `title`, edited from `base`. Returns the entry's id, for
+ * `done`. `lineage`: the id of the editor's first save from `base`, if this isn't it.
+ */
+export async function queue(title: string, content: string, base: string, lineage?: number): Promise<number> {
   const at = Math.max(Date.now(), last + 1)
   last = at
-  await set(key(title), { title, content, base, at } satisfies Pending, db())
+  await putPending({ title, content, base, at, lineage: lineage ?? at })
   if (!persisted) {
     persisted = true
     // Ask the browser not to evict our storage (best effort).
@@ -46,16 +46,14 @@ export async function queue(title: string, content: string, base: string): Promi
   return at
 }
 
-export const pendingFor = (title: string) => get<Pending>(key(title), db())
-
 /** The save `at` was acknowledged: drop its entry, unless a later save replaced it. */
 export async function done(title: string, at: number): Promise<void> {
-  if ((await pendingFor(title))?.at === at) await del(key(title), db())
+  await acknowledge({ title, at })
   await count()
 }
 
 export async function count(): Promise<void> {
-  sync.pending = (await keys(db())).length
+  sync.pending = (await allPending()).length
 }
 
 let running: Promise<number> | null = null
@@ -67,30 +65,44 @@ export function syncAll(): Promise<number> {
 }
 
 async function sendAll(): Promise<number> {
-  const entries = (await values<Pending>(db())).sort((a, b) => a.at - b.at)
   let synced = 0
-  for (const e of entries) {
-    if (openPages.has(key(e.title))) continue
+  for (const { title } of await allPending()) {
+    if (openPages.has(pageId(title))) continue
     if (!connection.online) break
     try {
-      const result = await api.save(e.title, e.content, e.base)
-      await done(e.title, e.at)
-      await updateCopy(e.title, result)
-      if (result.conflict && !sync.conflicts.includes(e.title)) sync.conflicts.push(e.title)
-      synced++
+      if (await locked(title, () => send(title))) synced++
     } catch (err) {
       if (!connection.online) break
       const error = err instanceof Error ? err.message : String(err)
-      sync.failed = [...sync.failed.filter((f) => f.title !== e.title), { title: e.title, error }]
+      sync.failed = [...sync.failed.filter((f) => f.title !== title), { title, error }]
     }
   }
   await count()
   return synced
 }
 
+async function send(title: string): Promise<boolean> {
+  const e = await pendingFor(title)
+  if (!e) return false // the service worker just sent it
+  const result = await api.save(e.title, e.content, e.base)
+  await done(e.title, e.at)
+  await updateCopy(e.title, result)
+  if (result.conflict) reportConflict(e.title)
+  return true
+}
+
+function reportConflict(title: string) {
+  if (!sync.conflicts.includes(title)) sync.conflicts.push(title)
+}
+
+/** Reports conflicts in what the service worker sent while the app was in the background. */
+export async function reportBackground(): Promise<void> {
+  for (const title of await newConflicts((id) => openPages.has(id))) reportConflict(title)
+}
+
 /** Forgets the open store and all state, so the next call opens the store again (tests). */
 export function resetOutbox(): void {
-  store = null
+  resetOutboxStore()
   openPages.clear()
   Object.assign(sync, { pending: 0, conflicts: [], failed: [] })
 }

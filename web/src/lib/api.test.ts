@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, DeniedError, OfflineError, rememberPage, updateCopy, type PageData } from './api'
-import { recall, remember } from './offline'
+import { api, DeniedError, OfflineError, type PageData } from './api'
+import { recall, remember, rememberPage, updateCopy } from './offline'
 import { connection } from './connection.svelte'
 
 afterEach(() => vi.unstubAllGlobals())

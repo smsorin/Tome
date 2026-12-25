@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type SaveResult } from './api'
 import { connection } from './connection.svelte'
 import * as outbox from './outbox.svelte'
+import { takeReceipt, type Receipt } from './outbox-store'
 import { Saver } from './saver.svelte'
 
 // An in-memory outbox: IndexedDB doesn't run under fake timers. The real one
@@ -15,6 +16,11 @@ vi.mock('./outbox.svelte', () => {
     resetOutbox: () => {}, // used by test-setup.ts
   }
 })
+
+vi.mock('./outbox-store', () => ({
+  takeReceipt: vi.fn(async () => undefined),
+  locked: (_: string, work: () => Promise<unknown>) => work(),
+}))
 
 /** Lets pending promises (the outbox write before each request) settle. */
 const settle = () => vi.advanceTimersByTimeAsync(0)
@@ -141,7 +147,7 @@ describe('Saver', () => {
     expect(outbox.openPages.has('a')).toBe(true)
     saver.change()
     await saver.flush()
-    expect(outbox.queue).toHaveBeenCalledWith('A', 'c1', 'v1')
+    expect(outbox.queue).toHaveBeenCalledWith('A', 'c1', 'v1', undefined)
     const at = await vi.mocked(outbox.queue).mock.results[0].value
     expect(outbox.done).toHaveBeenCalledWith('A', at)
     saver.dispose()
@@ -167,7 +173,8 @@ describe('Saver', () => {
     saver.change()
     await saver.flush()
     expect(save).toHaveBeenCalledTimes(1)
-    expect(outbox.queue).toHaveBeenLastCalledWith('A', 'c2', 'v1')
+    // Of the same lineage as the first.
+    expect(outbox.queue).toHaveBeenLastCalledWith('A', 'c2', 'v1', await vi.mocked(outbox.queue).mock.results[0].value)
     expect(saver.status).toBe('queued')
 
     // Back online.
@@ -191,5 +198,74 @@ describe('Saver', () => {
     await saver.flush()
     expect(saver.error).toBe("can't keep it on this device (odd)")
     expect(save).not.toHaveBeenCalled()
+  })
+
+  describe('when the service worker sent a save in the background', () => {
+    const receipt = (content: string, over: Partial<SaveResult> = {}): Receipt => ({ title: 'A', content, at: 1, lineage: 1, result: result({ content, ...over }), reported: false })
+    /** A saver with 'c1' waiting, from offline. */
+    async function waiting() {
+      let text = 'c1'
+      connection.online = false
+      const s = setup(() => text)
+      s.saver.change()
+      await s.saver.flush()
+      expect(s.saver.status).toBe('queued')
+      expect(s.saver.clean).toBe(false)
+      return { ...s, edit: (t: string) => ((text = t), s.saver.change()) }
+    }
+
+    it('takes its result instead of sending again', async () => {
+      const save = vi.spyOn(api, 'save')
+      const { saver, saved } = await waiting()
+      vi.mocked(takeReceipt).mockResolvedValueOnce(receipt('c1'))
+      connection.online = true
+      await saver.retry()
+      expect(save).not.toHaveBeenCalled()
+      expect(saver.status).toBe('saved')
+      expect(saver.version).toBe('v2')
+      expect(saver.clean).toBe(true)
+      expect(saved).toHaveBeenCalledWith(result(), 'c1', true)
+    })
+
+    it('sends later edits from the version it saved, not from the old one', async () => {
+      const save = vi.spyOn(api, 'save').mockResolvedValue(result({ version: 'v3', content: 'c2' }))
+      const { saver, edit } = await waiting()
+      vi.mocked(takeReceipt).mockResolvedValueOnce(receipt('c1'))
+      connection.online = true
+      edit('c2')
+      await saver.flush()
+      expect(save.mock.calls).toEqual([['A', 'c2', 'v2', false]])
+      // The entry in the outbox has the new base too.
+      expect(vi.mocked(outbox.queue).mock.lastCall!.slice(0, 3)).toEqual(['A', 'c2', 'v2'])
+      expect(saver.version).toBe('v3')
+    })
+
+    it('keeps the old base for later edits if the worker\'s save was merged', async () => {
+      const save = vi.spyOn(api, 'save').mockResolvedValue(result({ version: 'v3' }))
+      const { saver, edit } = await waiting()
+      vi.mocked(takeReceipt).mockResolvedValueOnce({ ...receipt('c1'), result: result({ content: 'c1+theirs', merged: true }) })
+      connection.online = true
+      edit('c2')
+      await saver.flush()
+      expect(save.mock.calls).toEqual([['A', 'c2', 'v1', false]])
+    })
+  })
+
+  it('asks for a background sync when saving while hidden', async () => {
+    const register = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { serviceWorker: { ready: Promise.resolve({ sync: { register } }) } })
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    vi.spyOn(api, 'save').mockResolvedValue(result())
+    const { saver } = setup()
+    saver.change()
+    await saver.flush()
+    await settle()
+    expect(register).toHaveBeenCalledTimes(1)
+    hidden.mockReturnValue('visible')
+    saver.change()
+    await saver.flush()
+    await settle()
+    expect(register).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
   })
 })

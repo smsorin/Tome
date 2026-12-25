@@ -26,12 +26,11 @@ const pwa = VitePWA({
       { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   },
-  workbox: {
-    globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-    navigateFallback: '/index.html',
-    navigateFallbackDenylist: [/^\/api\//],
-    cleanupOutdatedCaches: true,
-  },
+  // The worker is src/sw.ts, which also sends waiting edits (D-049).
+  strategies: 'injectManifest',
+  srcDir: 'src',
+  filename: 'sw.ts',
+  injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
 })
 
 // Dev: `npm run dev` serves the UI with hot reload and proxies the API to the

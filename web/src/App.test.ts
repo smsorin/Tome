@@ -7,6 +7,8 @@ import { privacy } from './lib/privacy.svelte'
 import { location } from './lib/router.svelte'
 import { update } from './lib/update.svelte'
 import { queue, sync } from './lib/outbox.svelte'
+import { allSettled } from './lib/inflight'
+import { putReceipt } from './lib/outbox-store'
 import { mockFetch } from './test/fetch'
 
 const summary = (title: string, kind: 'page' | 'journal', date: string | null = null): PageSummary => ({
@@ -258,6 +260,49 @@ describe('App', () => {
     await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === '/api/pages')).toHaveLength(2))
     expect(sync.pending).toBe(0)
     expect(screen.queryByText(/waiting to sync/)).toBeNull()
+  })
+
+  it('refreshes and syncs when shown again', async () => {
+    mockFetch({ '/api/pages': pages, '/api/today': { date: '2026-12-24' } })
+    render(App)
+    await screen.findByText('Alpha')
+    await waitFor(() => expect(screen.getByText('December 2026')).toBeInTheDocument())
+    await allSettled()
+
+    // Meanwhile: a new day, a new page, an edit still here, and one the
+    // service worker sent, which conflicted.
+    await queue('Alpha', '- waiting\n', 'v1')
+    const saved = (content: string, conflict: boolean) => ({ version: 'v2', content, path: 'pages/x.md', merged: conflict, conflict, task: null, color: null })
+    await putReceipt({ title: 'Beta', content: '- b\n', at: Date.now(), lineage: 1, result: saved('- b\n', true), reported: false })
+    const fetch = mockFetch({
+      '/api/pages': [...pages, summary('Gamma', 'page'), summary('2027/01/01', 'journal', '2027-01-01')],
+      '/api/today': { date: '2027-01-01' },
+      'PUT /api/pages/Alpha': (b: { content: string }) => saved(b.content, false),
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(await screen.findByText('Gamma')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your offline edit of Beta conflicted')
+    await allSettled()
+    expect(sync.pending).toBe(0)
+    // The new day's journals are kept for offline reading.
+    expect(fetch.mock.calls.map(([url]) => url)).toContain('/api/pages/2027%2F01%2F01')
+  })
+
+  it('has the service worker take over when it goes to the background with edits waiting', async () => {
+    const register = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { serviceWorker: { ready: Promise.resolve({ sync: { register } }) } })
+    mockFetch({ '/api/pages': pages, 'PUT /api/pages/Alpha': 409 })
+    render(App)
+    await screen.findByText('Alpha')
+    await allSettled()
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((r) => setTimeout(r))
+    expect(register).not.toHaveBeenCalled() // nothing waits
+    await queue('Alpha', '- waiting\n', 'v1')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => expect(register).toHaveBeenCalledWith('tracker-outbox'))
+    hidden.mockRestore()
   })
 
   it('offers to reload when a new version is ready', async () => {

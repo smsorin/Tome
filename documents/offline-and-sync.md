@@ -36,10 +36,22 @@ The response is `{version, content, path, merged, conflict}`, where `content` is
 ### Offline edits (D-031)
 Every save goes into an IndexedDB **outbox** first (`web/src/lib/outbox.svelte.ts`), then to the server. There's one entry per page: `{title, content, base, at}`, the latest full content and the version it was edited from. A later save of the page replaces the entry, since it contains the earlier one. An entry is deleted only when the server has acknowledged that exact save (`at` matches), so text survives a closed tab, a crash or a lost connection (N2).
 - Offline, nothing is sent: the save status says "Saved on this device" and the offline notice counts the pages waiting.
-- Back online, an open page re-sends its own entry; `syncAll` sends the others, oldest first, at app start and on reconnect. Pages opened while they have an entry show the entry's content, edited from its base.
+- Back online, an open page re-sends its own entry; `syncAll` sends the others, oldest first, at app start, on reconnect and when the app is shown again. Pages opened while they have an entry show the entry's content, edited from its base.
 - No idempotency key is needed: a save is the full content plus its base, so sending it twice merges to the same file (base B, ours X, theirs X → X).
 - A conflict in a background sync shows a notice linking to the page; a refused save (e.g. an unknown base version) shows the server's reason and stays in the outbox.
+- With the app closed or in the background, the service worker sends the entries when the browser wakes it (below).
 - Today offline without a copy opens an empty journal (J3): its title comes from the last `/api/today` (titles for yesterday to a month ahead), its date from the server's time zone, and its base is the repo version of that answer. If the journal was also written elsewhere meanwhile, the merge of two additions to an empty file conflicts; both versions are kept.
+
+### Background sync (D-049)
+Chrome, also on Android, can wake the service worker (`web/src/sw.ts`, `web/src/lib/background.ts`) while the app is closed:
+- **Background Sync:** when the app goes to the background with entries waiting, it registers a one-off sync. Chrome runs it once there's *a* connection, which doesn't mean the server is reachable (it may need a VPN). If it isn't, Chrome tries again a few times and then gives up.
+- **Periodic Background Sync:** a fallback for that, in the installed app only. Chrome decides when, at most every 12 hours. With nothing waiting, it uses no network.
+- Entries stay in the outbox until acknowledged, so a failed sync loses nothing: the app sends them when it's next shown.
+
+The app may only be suspended, with an editor still based on the old version. So for each save, the worker leaves a **receipt** (`web/src/lib/outbox-store.ts`), and the editor goes on from its version; from the old one, further typing would conflict with what the worker sent. A lock per page (Web Locks) keeps the app and the worker from sending the same page at once, and the worker does nothing while the app is on screen. Conflicts are reported when the app is next shown.
+
+### Shown again (D-049)
+When the app is shown again or reconnects, it sends what's waiting and reloads the page list, today's date, and the page or task list on screen. A page with unsaved text or a block being edited is left alone; its next save merges. Today moves on to the new day's journal.
 
 ### Merge path (D-026)
 Given `base_version` B, the client's content for file F, and the current file on disk:
@@ -76,4 +88,4 @@ The user may also edit files or run `jj` directly. The file watcher picks up cha
 - The last `/api/today` answer (time zone, version, upcoming journal titles) is kept for offline dates and an empty Today page.
 
 ## Platform caveats
-- iOS Safari has no Background Sync, so the client syncs on app open/focus/`online` events. Storage may be evicted if the PWA isn't installed to the home screen.
+- iOS Safari (and Firefox) have no Background Sync, so there the client only syncs on app open, when shown again, and on `online` events. Storage may be evicted if the PWA isn't installed to the home screen.

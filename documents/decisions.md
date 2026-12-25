@@ -258,3 +258,12 @@ The user's wish: next to the text search (D-044), search page results from the e
 - The same version is in `tracker --version`, the image's `org.opencontainers.image.version` label and the package's file name. A build outside `docker/build.sh` says `dev` (Docker) or the workspace version (cargo).
 - **Releases** are jj tags `vX.Y.Z` on a commit whose `Cargo.toml` says `X.Y.Z` (steps in `CLAUDE.md`). Changing the version always comes with a new tag, and tags never move. The release shows at a glance how old an image is; the commit is there for debugging. `v0.0.1` itself is on the commit before `Cargo.toml` was set to `0.0.1`, and stays there. Building an image fails, and so does `make test`, when `Cargo.toml` is behind the last tag.
 - **Going back:** `TRACKER_VERSION` in `.env` chooses the tag `compose.yaml` runs (default `latest`). Old images are removed by hand (`docker/INSTALL.md`).
+
+## D-049 — Background sync, and a refresh when shown again (2026-12-25, accepted; details proposed)
+The user's wish: edits made offline on an Android phone should sync without opening the app. The server is mostly reached over a VPN that is normally off.
+- **The service worker sends the outbox** when Chrome wakes it: with Background Sync once there's a connection, and with Periodic Background Sync (at most every 12 hours, installed app only) for when the server couldn't be reached then. Neither can wait for the VPN or the home network, so this is best effort; opening the app always syncs.
+- **Battery:** the one-off sync is only requested when the app goes to the background with edits waiting, not for each save. Requests time out after 10 s. The periodic one uses no network when nothing waits.
+- **Receipts and locks** let a suspended editor go on after the worker sent its text, without conflicting with itself (offline-and-sync.md).
+- **Shown again, the app refreshes** what's on screen. Before, an app left open showed old text until the page was opened again.
+- **Own worker file:** `web/src/sw.ts` (`injectManifest`) replaces the generated one of D-030, with the same precache and update behaviour. `workbox-precaching` and `workbox-routing`, already used by the generated worker, are now direct dependencies.
+- Not chosen: push messages, as Chrome's go through Google's servers (D-014), and a native Android app, which could react to joining the home Wi-Fi.

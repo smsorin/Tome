@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageData as View, SaveResult } from '../lib/api'
 import type { TaskInfo } from '../lib/bindings/TaskInfo'
+import { refresh } from '../lib/changes.svelte'
 import { connection } from '../lib/connection.svelte'
 import { recall } from '../lib/offline'
 import { pendingFor, queue } from '../lib/outbox.svelte'
@@ -906,6 +907,125 @@ describe('PageView editing', () => {
     unmount()
     await waitFor(() => expect(puts(fetch)).toBe(2))
     expect(sent(fetch, 1).content).toBe('- a12\n')
+  })
+
+  describe('shown again', () => {
+    const shown = () => void refresh.count++
+    const gets = (fetch: ReturnType<typeof mockFetch>) => fetch.mock.calls.filter(([, init]) => init?.method !== 'PUT').length
+
+    it('shows what changed elsewhere, and saves from that version', async () => {
+      mockFetch({ '/api/pages/A': simple('- a\n') })
+      const { container } = render(PageView, { title: 'A' })
+      await screen.findByText('a')
+      const fetch = mockFetch({ '/api/pages/A': { ...simple('- a\n- elsewhere\n'), version: 'v5' }, 'PUT /api/pages/A': accept() })
+      shown()
+      await fireEvent.click((await screen.findByText('elsewhere')).closest('.block-body')!)
+      type(await editor(), '!')
+      await press(await editor(), 'Escape')
+      await waitFor(() => expect(puts(fetch)).toBe(1))
+      expect(sent(fetch)).toEqual({ content: '- a\n- elsewhere!\n', base_version: 'v5' })
+      expect(container.querySelectorAll('.block')).toHaveLength(2)
+    })
+
+    it('leaves a block being edited alone', async () => {
+      mockFetch({ '/api/pages/A': simple('- a\n') })
+      const { container } = render(PageView, { title: 'A' })
+      await screen.findByText('a')
+      await fireEvent.click(blockBody(container, 'a'))
+      const ed = await editor()
+      const fetch = mockFetch({ '/api/pages/A': simple('- elsewhere\n') })
+      shown()
+      await new Promise((r) => setTimeout(r, 30))
+      expect(gets(fetch)).toBe(0)
+      expect(await editor()).toBe(ed)
+    })
+
+    it('ignores the answer if editing started meanwhile', async () => {
+      mockFetch({ '/api/pages/A': simple('- a\n') })
+      const { container } = render(PageView, { title: 'A' })
+      await screen.findByText('a')
+      let answer!: (r: Response) => void
+      const fetch = vi.fn(() => new Promise<Response>((r) => (answer = r)))
+      vi.stubGlobal('fetch', fetch)
+      shown()
+      await waitFor(() => expect(fetch).toHaveBeenCalled())
+      shown() // already on it
+      await fireEvent.click(blockBody(container, 'a'))
+      answer(new Response(JSON.stringify(simple('- elsewhere\n'))))
+      await new Promise((r) => setTimeout(r, 30))
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect((await editor()).state.doc.toString()).toBe('a')
+    })
+
+    it('reloads the raw view', async () => {
+      localStorage.setItem('tracker:raw:a', '1')
+      mockFetch({ '/api/pages/A': simple('- a\n') })
+      render(PageView, { title: 'A' })
+      await editor('Edit page')
+      mockFetch({ '/api/pages/A': simple('- elsewhere\n') })
+      shown()
+      await waitFor(async () => expect((await editor('Edit page')).state.doc.toString()).toBe('- elsewhere\n'))
+    })
+
+    it('loads a page that was missing on this device', async () => {
+      connection.online = false
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+      render(PageView, { title: 'A' })
+      await screen.findByText(/isn't saved on this device yet/)
+      mockFetch({ '/api/pages/A': simple('- a\n') })
+      connection.online = true
+      expect(await screen.findByText('a')).toBeInTheDocument()
+      expect(screen.queryByText(/isn't saved on this device yet/)).toBeNull()
+    })
+
+    it('keeps the page when it cannot be loaded again', async () => {
+      mockFetch({ '/api/pages/A': simple('- a\n') })
+      render(PageView, { title: 'A' })
+      await screen.findByText('a')
+      const fetch = mockFetch({ '/api/pages/A': 500 })
+      shown()
+      await waitFor(() => expect(gets(fetch)).toBe(1))
+      expect(screen.getByText('a')).toBeInTheDocument()
+    })
+
+    it("on Today, keeps the cursor in the empty block, and moves on to a new day's journal", async () => {
+      const day = (title: string, content: string) => ({ ...simple(content), title, kind: 'journal' as const })
+      mockFetch({ '/api/journals/today': day('2026/12/24', '- morning\n') })
+      render(PageView, { today: true })
+      const ed = await editor()
+      const fetch = mockFetch({ '/api/journals/today': day('2026/12/24', '- morning\n') })
+      shown()
+      await waitFor(() => expect(gets(fetch)).toBe(1))
+      expect(await editor()).toBe(ed) // nothing changed
+
+      mockFetch({ '/api/journals/today': day('2026/12/24', '- morning\n- noon\n') })
+      shown()
+      await screen.findByText('noon')
+      expect((await editor()).state.doc.toString()).toBe('')
+
+      const next = mockFetch({ '/api/journals/today': day('2026/12/25', ''), 'PUT /api/pages/2026%2F12%2F25': accept() })
+      shown()
+      await screen.findByRole('heading', { level: 1, name: '2026/12/25' })
+      type(await editor(), 'presents')
+      await press(await editor(), 'Escape')
+      await waitFor(() => expect(puts(next)).toBe(1))
+      expect(sent(next).content).toBe('- presents\n')
+    })
+
+    it('saves what was typed when it goes to the background', async () => {
+      const fetch = mockFetch({ '/api/pages/A': simple('- a\n'), 'PUT /api/pages/A': accept() })
+      const { container } = render(PageView, { title: 'A' })
+      await screen.findByText('a')
+      await fireEvent.click(blockBody(container, 'a'))
+      type(await editor(), '1')
+      document.dispatchEvent(new Event('visibilitychange')) // still visible: no hurry
+      expect(await screen.findByRole('status')).toHaveTextContent('Unsaved')
+      expect(puts(fetch)).toBe(0)
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      hidden.mockRestore()
+      await waitFor(() => expect(puts(fetch)).toBe(1), { timeout: 500 }) // before the pause of a second
+    })
   })
 
   it('in privacy mode, a merge blurs everything unless a block is being edited', async () => {

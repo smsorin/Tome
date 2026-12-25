@@ -83,6 +83,41 @@ test.describe('offline edits', () => {
     await expect(page.locator('.offline-bar')).toHaveCount(0)
   })
 
+  test('are sent by the service worker when the browser wakes it, with the app closed', async ({ page, context, baseURL }, info) => {
+    const title = `Background sync (${info.project.name})`
+    await page.goto(`/page/${encodeURIComponent(title)}`)
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.waitForLoadState('networkidle')
+    await context.setOffline(true)
+    await page.getByText('Click to start writing').click()
+    await page.keyboard.type('Written on the train')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.save-status')).toHaveText('Saved on this device')
+
+    // Close the app; the browser then wakes the worker, as Chrome does on Android.
+    const cdp = await context.newCDPSession(page)
+    const registration = new Promise<string>((resolve) =>
+      cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+        const ours = registrations.find((r) => r.scopeURL.startsWith(baseURL!))
+        if (ours) resolve(ours.registrationId)
+      }),
+    )
+    await cdp.send('ServiceWorker.enable')
+    const registrationId = await registration
+    await page.goto('about:blank')
+    await context.setOffline(false)
+    const url = `${baseURL}${api(title)}`
+    const onServer = async () => (await (await context.request.get(url)).json()).content
+    expect(await onServer()).toBe('')
+    await cdp.send('ServiceWorker.dispatchSyncEvent', { origin: baseURL!, registrationId, tag: 'tracker-outbox', lastChance: false })
+    await expect.poll(onServer).toBe('- Written on the train\n')
+
+    // Opened again, there's nothing left to send, and the edit is there.
+    await page.goto(`/page/${encodeURIComponent(title)}`)
+    await expect(page.locator('.block-body').filter({ hasText: 'Written on the train' })).toBeVisible()
+    await expect(page.locator('.save-status')).toHaveCount(0)
+  })
+
   test("today's journal can be started offline", async ({ page, context }, info) => {
     // A day of its own per project, with no journal yet.
     const day = 25 + PROJECTS.indexOf(info.project.name)
@@ -99,6 +134,10 @@ test.describe('offline edits', () => {
     await expect(page.locator('.save-status')).toHaveText('Saved on this device')
     await expect(page.locator('main')).toHaveScreenshot('offline-today.png')
 
+    // The server runs on the real date, and Today follows the server's: have it agree with the test's.
+    await page.route('**/api/journals/today', async (route) =>
+      route.fulfill({ response: await page.request.get(api(`2026/12/${day}`)) }),
+    )
     await context.setOffline(false)
     await expect.poll(() => serverContent(page, `2026/12/${day}`)).toBe('- Started offline\n')
     await expect(page.locator('.save-status')).toHaveText('Saved')

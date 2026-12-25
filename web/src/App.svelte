@@ -1,10 +1,12 @@
 <script lang="ts">
   import { api } from './lib/api'
   import { localToday } from './lib/calendar'
+  import { requestPeriodicSync, requestSync } from './lib/background'
+  import { refresh } from './lib/changes.svelte'
   import { connection, retryWhileOffline } from './lib/connection.svelte'
   import { track } from './lib/inflight'
   import { prune } from './lib/offline'
-  import { count, sync, syncAll } from './lib/outbox.svelte'
+  import { count, reportBackground, sync, syncAll } from './lib/outbox.svelte'
   import { prefetchJournals } from './lib/prefetch'
   import { loadPages, pageList } from './lib/pages.svelte'
   import { byRecency } from './lib/recency'
@@ -24,10 +26,13 @@
   // The server's date (D-009); the browser's until it arrives.
   let today = $state(localToday())
 
-  const dated = api.todayDate().then(
-    (t) => void (today = t.date),
-    () => {},
-  )
+  const loadToday = () =>
+    api.todayDate().then(
+      (t) => void (today = t.date),
+      () => {},
+    )
+  const dated = loadToday()
+  void requestPeriodicSync()
   void count()
   // Tracked, so tests can wait for it (lib/inflight.ts).
   void track(
@@ -38,6 +43,7 @@
 
   /** Sends edits kept on this device (O5); pages may have been created. */
   async function syncQueued() {
+    await reportBackground()
     if (await syncAll()) await loadPages()
   }
 
@@ -46,10 +52,28 @@
   $effect(() => {
     const online = connection.online
     if (online && !wasOnline) {
-      void track(Promise.all([syncQueued(), loadPages().then(() => prefetchJournals(pageList.pages, today))]))
+      refresh.count++
+      void track(Promise.all([syncQueued(), Promise.all([loadPages(), loadToday()]).then(() => prefetchJournals(pageList.pages, today))]))
     }
     wasOnline = online
   })
+
+  // Going to the background, the browser may stop the app: have the service
+  // worker send what's waiting. Shown again, what's on screen may be old
+  // (D-049). If it was offline, `retryWhileOffline` checks the connection first.
+  function onvisibilitychange() {
+    if (document.visibilityState === 'hidden') {
+      if (sync.pending) void requestSync()
+    } else if (connection.online) {
+      refresh.count++
+      const day = today
+      void track(
+        Promise.all([syncQueued(), loadPages(), loadToday()]).then(() =>
+          today === day ? undefined : prefetchJournals(pageList.pages, today),
+        ),
+      )
+    }
+  }
 
   const waiting = $derived(sync.pending === 1 ? '1 page is waiting to sync.' : `${sync.pending} pages are waiting to sync.`)
   $effect(() => retryWhileOffline(api.ping))
@@ -79,6 +103,8 @@
     if (interceptLinkClick(event)) menuOpen = false
   }
 </script>
+
+<svelte:document {onvisibilitychange} />
 
 {#snippet navButtons()}
   <a
