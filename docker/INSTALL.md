@@ -16,7 +16,8 @@ Needs Docker with Compose. Run everything in this directory.
 
 Installing the app on a phone and working offline need HTTPS, from a reverse
 proxy that serves Tracker at the root of its own host name and sends
-`X-Forwarded-Proto` and `X-Forwarded-For`. Approve devices at the address
+`X-Forwarded-Proto` and `X-Forwarded-For`. For Traefik in another container,
+uncomment the last section of `.env`; Traefik needs its Docker provider on. Approve devices at the address
 you'll keep using: another host name counts as a new device.
 
 **Upgrading:** unpack the new package over this directory (`.env` is kept), then
