@@ -60,6 +60,7 @@ describe('App', () => {
     expect(links).toEqual([
       ['Today', '/today'],
       ['Tasks', '/tasks'],
+      ['Search', '/search'],
       ['2026/12/20', '/page/2026%2F12%2F20'],
       ['2026/12/24', '/page/2026%2F12%2F24'],
       // A journal whose file name isn't a date can't go in the calendar.
@@ -107,6 +108,26 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/tasks')
     expect(await screen.findByRole('heading', { level: 1, name: 'Tasks' })).toBeInTheDocument()
     expect(link).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('searches from the Search links, and comes back to the results', async () => {
+    const found = { pages: [{ title: 'Alpha', lines: [{ line: 1, text: '- hello' }] }], more: false }
+    mockFetch({ '/api/pages': pages, '/api/search?q=hello': found, '/api/pages/Alpha': alphaView })
+    render(App)
+    const [topbar, sidebar] = screen.getAllByRole('link', { name: 'Search' })
+    expect(topbar.closest('.topbar')).not.toBeNull()
+    await fireEvent.click(sidebar)
+    expect(sidebar).toHaveAttribute('aria-current', 'page')
+    const box = screen.getByRole('searchbox', { name: 'Search the notes' })
+    expect(box).toHaveFocus()
+    await fireEvent.input(box, { target: { value: 'hello' } })
+    const main = within(screen.getByRole('main'))
+    await fireEvent.click(await main.findByRole('link', { name: /Alpha/ }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Alpha' })).toBeInTheDocument()
+
+    history.back()
+    expect(await screen.findByRole('searchbox')).toHaveValue('hello')
+    expect(await main.findByRole('link', { name: /Alpha/ })).toBeInTheDocument()
   })
 
   it("opens today's journal from the Today links", async () => {

@@ -34,7 +34,7 @@
 - **Static assets:** `rust-embed` (or `include_dir`) to bake the built frontend into the binary.
 - **Markdown parsing (indexing):** `pulldown-cmark` for structure, plus a small custom pass for LogSeq specifics (outline blocks, `key:: value` properties, `[[ ]]`, `#tag`, `#[[ ]]`). Rendering is client-side, so the server only needs to *parse*, not render.
 - **File watching:** `notify` (+ debouncer).
-- **Search (later):** `tantivy` for full-text search, or a plain in-memory index to start.
+- **Search:** `grep` for now (D-044). Later: `tantivy` for full-text search, or a plain in-memory index.
 - **jj integration:** shell out to the `jj` CLI first, since it's simple and stable for our needs. Using `jj-lib` directly is an option later, but its API is less stable.
 - **CLI:** `clap`. **Logging:** `tracing`.
 
@@ -96,7 +96,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |
 | GET | `/api/journals/today` | Today's journal per **server** date, as `PageData` (path null if it doesn't exist yet). **Implemented.** |
 | GET | `/api/today` | `Today {date, timezone, version, journals}`: the **server** date for the calendar, plus its time zone, the repo version and journal titles from yesterday to a month ahead, so today's journal can be started offline (D-031). **Implemented.** |
-| GET | `/api/search?q=` | Name (and later full-text) search |
+| GET | `/api/search?q=` | `SearchResults`: the first 10 pages whose text contains `q`, each with up to 3 matching lines, and whether there are `more` (D-044). **Implemented.** |
 | GET | `/api/events` | SSE stream: page changed/created/deleted, conflicts |
 | GET | `/assets/*` | Files from the graph's `assets/` dir |
 | GET | `/api/conflicts` | Outstanding unresolved conflicts |

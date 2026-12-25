@@ -981,3 +981,84 @@ async fn the_page_itself_hands_out_the_device_cookie() {
     let (_, none, _) = device_get(&app_on(dir.path(), 24), "/", None, &[], None).await;
     assert_eq!(none, None);
 }
+
+async fn search(app: &axum::Router, query: &str) -> serde_json::Value {
+    get_json(app, &format!("/api/search?q={query}")).await
+}
+
+fn titles(results: &serde_json::Value) -> Vec<&str> {
+    let pages = results["pages"].as_array().unwrap().iter();
+    pages.map(|p| p["title"].as_str().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn search_finds_lines_in_pages_journals_and_done_tasks() {
+    let dir = common::fixture_repo();
+    let pages = dir.path().join("pages");
+    std::fs::write(
+        pages.join("Zoë.md"),
+        "- first ÉCLAIR\r\n- none\n\t- an éclair: a.c\n- éclair\n- éclair\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("done/Old.md"), "- Éclair\n").unwrap();
+    std::fs::write(dir.path().join("journals/2026_12_01.md"), "- éclair\n").unwrap();
+    // Not pages.
+    std::fs::write(dir.path().join("logseq/x.md"), "- éclair\n").unwrap();
+    std::fs::write(pages.join("x.txt"), "éclair\n").unwrap();
+    std::fs::create_dir(pages.join("sub")).unwrap();
+    std::fs::write(pages.join("sub/x.md"), "- éclair\n").unwrap();
+    let app = app(dir.path());
+
+    let found = search(&app, "%20%C3%A9clair%0A").await;
+    assert_eq!(titles(&found), ["Zoë", "2026/12/01", "Old"]);
+    assert_eq!(found["more"], false);
+    // The first three lines, raw.
+    assert_eq!(
+        found["pages"][0]["lines"],
+        serde_json::json!([
+            { "line": 1, "text": "- first ÉCLAIR" },
+            { "line": 3, "text": "\t- an éclair: a.c" },
+            { "line": 4, "text": "- éclair" },
+        ])
+    );
+
+    // Not a pattern, and never an option.
+    assert_eq!(titles(&search(&app, "a.c").await), ["Zoë"]);
+    assert!(titles(&search(&app, "%C3%A9.lair").await).is_empty());
+    assert!(titles(&search(&app, "--version").await).is_empty());
+    assert!(titles(&search(&app, "%20").await).is_empty());
+}
+
+#[tokio::test]
+async fn search_stops_after_ten_pages() {
+    let dir = common::fixture_repo();
+    for i in 0..10 {
+        let file = dir.path().join(format!("pages/N{i}.md"));
+        std::fs::write(file, "- needle\n- needle\n").unwrap();
+    }
+    let app = app(dir.path());
+    let found = search(&app, "needle").await;
+    assert_eq!((titles(&found).len(), &found["more"]), (10, &false.into()));
+    std::fs::write(dir.path().join("journals/2026_12_01.md"), "- needle\n").unwrap();
+    let found = search(&app, "needle").await;
+    assert_eq!((titles(&found).len(), &found["more"]), (10, &true.into()));
+}
+
+#[tokio::test]
+async fn search_without_readable_notes() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let only = dir.path().join("pages/Secret.md");
+    std::fs::write(&only, "- needle\n").unwrap();
+    std::fs::set_permissions(&only, PermissionsExt::from_mode(0o000)).unwrap();
+    let (status, _) = get(app.clone(), "/api/search?q=needle").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    // What can be read is still found.
+    assert!(!titles(&search(&app, "Bob").await).is_empty());
+
+    for sub in ["pages", "journals", "done"] {
+        std::fs::remove_dir_all(dir.path().join(sub)).unwrap();
+    }
+    assert!(titles(&search(&app, "needle").await).is_empty());
+}

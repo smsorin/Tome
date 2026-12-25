@@ -174,6 +174,15 @@ impl Graph {
         })
     }
 
+    /// The title of the page in `rel_path`, also for done tasks. `None` if
+    /// the file isn't a page.
+    pub fn title_of(&self, rel_path: &str) -> Option<String> {
+        let (dir, file_name) = rel_path.split_once('/')?;
+        let dir = if dir == DONE_DIR { "pages" } else { dir };
+        let summary = self.summarize(&format!("{dir}/{file_name}"))?;
+        Some(summary.title)
+    }
+
     /// The file's modification time in Unix seconds (`None` if unreadable).
     fn modified(&self, rel_path: &str) -> Option<i64> {
         let time = std::fs::metadata(self.root.join(rel_path))
@@ -540,6 +549,12 @@ mod tests {
         ] {
             assert_eq!(graph.summarize(other), None, "{other}");
         }
+        let title = |path| graph.title_of(path);
+        assert_eq!(title("done/Buy gifts.md").as_deref(), Some("Buy gifts"));
+        let journal = title("journals/2026_12_25.md");
+        assert_eq!(journal.as_deref(), Some("2026/12/25"));
+        assert_eq!(title("done/notes.txt"), None);
+        assert_eq!(title("done"), None);
     }
 
     #[test]

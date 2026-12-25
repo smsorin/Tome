@@ -6,6 +6,7 @@ pub mod config;
 pub mod devices;
 pub mod mount;
 pub mod related;
+pub mod search;
 mod store;
 pub mod write;
 
@@ -358,6 +359,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/tasks", get(list_tasks))
         .route("/task-names", get(list_task_names))
         .route("/related", get(related_pages))
+        .route("/search", get(search_notes))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             approved_devices,
@@ -603,8 +605,9 @@ async fn list_task_names(State(state): State<Arc<AppState>>) -> Json<Vec<String>
     Json(state.graph.task_names(&state.index()))
 }
 
+/// Query string of `/api/related` and `/api/search`.
 #[derive(Debug, Deserialize)]
-struct RelatedQuery {
+struct TextQuery {
     q: String,
 }
 
@@ -612,7 +615,7 @@ struct RelatedQuery {
 /// aren't set up, or if the provider fails: these are only suggestions.
 async fn related_pages(
     State(state): State<Arc<AppState>>,
-    Query(RelatedQuery { q }): Query<RelatedQuery>,
+    Query(TextQuery { q }): Query<TextQuery>,
 ) -> Json<Vec<String>> {
     let Some(related) = &state.related else {
         return Json(Vec::new());
@@ -621,6 +624,14 @@ async fn related_pages(
         tracing::warn!("finding related pages failed: {e:#}");
         Vec::new()
     }))
+}
+
+/// The first pages whose text contains `q` (D-044).
+async fn search_notes(
+    State(state): State<Arc<AppState>>,
+    Query(TextQuery { q }): Query<TextQuery>,
+) -> Result<Json<search::SearchResults>, ApiError> {
+    Ok(Json(search::search(&state.graph, &q).await?))
 }
 
 #[derive(Debug, thiserror::Error)]
