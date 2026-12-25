@@ -65,6 +65,7 @@ docker-test:
 docker-package:
 	docker/package.sh
 	docker/test-package.sh
+	docker/test-traefik.sh
 
 # A throwaway jj repo with a copy of the fixture graph. Never point dev tools at real notes.
 $(DEV_GRAPH):

@@ -12,7 +12,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/tracker"
 docker save -o "$tmp/tracker/image.tar" tracker:latest
 chmod 644 "$tmp/tracker/image.tar"
-cp compose.yaml docker/INSTALL.md "$tmp/tracker/"
+cp compose.yaml compose.traefik.yaml docker/INSTALL.md "$tmp/tracker/"
 cp docker/env.example "$tmp/tracker/.env.example"
 mkdir -p target
 tar -C "$tmp" --owner=0 --group=0 -czf "$out" tracker

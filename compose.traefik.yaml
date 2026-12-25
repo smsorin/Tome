@@ -1,0 +1,18 @@
+# Added to compose.yaml to serve Tracker over HTTPS through a Traefik that runs
+# in another container and uses its Docker provider (D-032). Enabled by
+# COMPOSE_FILE in `.env`; see docker/env.example for the settings.
+services:
+  tracker:
+    networks: [default, traefik]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:?set TRAEFIK_NETWORK to the Docker network Traefik is on}"
+      - "traefik.http.routers.tracker.rule=Host(`${TRAEFIK_HOST:?set TRAEFIK_HOST to the host name for Tracker}`)"
+      - "traefik.http.routers.tracker.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.tracker.tls=true"
+      - "traefik.http.routers.tracker.tls.certresolver=${TRAEFIK_CERTRESOLVER:-}"
+      - "traefik.http.services.tracker.loadbalancer.server.port=4747"
+networks:
+  traefik:
+    external: true
+    name: "${TRAEFIK_NETWORK}"
