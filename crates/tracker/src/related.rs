@@ -1,5 +1,6 @@
-//! Pages related to what's being typed, by meaning (D-041): `#gifts` finds
-//! [[Christmas]].
+//! Finds pages by meaning: those related to what's being typed (D-041), where
+//! `#gifts` finds [[Christmas]], and those with a sentence close to a search
+//! (D-046).
 //!
 //! Every passage of the notes (see [`graph::passages`]) is embedded once, in
 //! the background, by the provider set in `.tracker`. The vectors are kept in
@@ -11,15 +12,20 @@ use std::time::Duration;
 
 use ai::{Embedder, Purpose};
 use anyhow::Context;
+use graph::passages::Titles;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::Notify;
+use ts_rs::TS;
 use usearch::{Index, IndexOptions, MetricKind, ScalarKind};
 
 use crate::AppState;
 use crate::store::{Key, Store};
 
-/// The most pages suggested.
+/// The most pages suggested while typing.
 const MAX_PAGES: usize = 5;
+/// The most pages found by a search.
+const MAX_SIMILAR: usize = 10;
 /// How many passages to look at to find them: many can be about one page.
 const MAX_PASSAGES: usize = 100;
 /// Pages less similar than this aren't suggested (cosine similarity), unless
@@ -28,12 +34,14 @@ const MAX_PASSAGES: usize = 100;
 pub const MIN_SIMILARITY: f32 = 0.5;
 /// Nobody waits longer than this for suggestions.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(3);
+/// The same for a search, which has nothing else to show.
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(15);
 /// Texts per request, so that progress is stored regularly.
 const EMBED_BATCH: usize = 100;
 const LOAD_BATCH: usize = 500;
 /// Rough memory for a passage on top of its vector: links between vectors
-/// (about 900 bytes, measured), keys and page titles.
-const OVERHEAD: u64 = 1200;
+/// (about 900 bytes, measured), keys, page titles and its text.
+const OVERHEAD: u64 = 1400;
 const MAX_RETRY: Duration = Duration::from_secs(3600);
 
 pub struct Related {
@@ -55,14 +63,23 @@ pub struct Related {
 struct Live {
     vectors: Index,
     ids: HashMap<Key, u64>,
-    pages: HashMap<u64, BTreeSet<String>>,
+    passages: HashMap<u64, Passage>,
     next_id: u64,
 }
 
-/// A passage to have in memory.
-struct Wanted {
+#[derive(Debug, Clone)]
+struct Passage {
     text: String,
-    pages: BTreeSet<String>,
+    titles: Titles,
+}
+
+/// A page with a sentence close in meaning to a search.
+#[derive(Debug, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct SimilarPage {
+    pub title: String,
+    /// The closest sentence, as plain text. Can also be the page's name or alias.
+    pub text: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -89,12 +106,12 @@ impl Live {
         Ok(Self {
             vectors,
             ids: HashMap::new(),
-            pages: HashMap::new(),
+            passages: HashMap::new(),
             next_id: 0,
         })
     }
 
-    fn add(&mut self, key: Key, vector: &[i8], pages: BTreeSet<String>) -> anyhow::Result<()> {
+    fn add(&mut self, key: Key, vector: &[i8], passage: Passage) -> anyhow::Result<()> {
         if self.vectors.size() == self.vectors.capacity() {
             self.vectors
                 .reserve((self.vectors.capacity() * 2).max(1024))?;
@@ -103,49 +120,58 @@ impl Live {
         self.vectors.add(id, vector)?;
         self.next_id += 1;
         self.ids.insert(key, id);
-        self.pages.insert(id, pages);
+        self.passages.insert(id, passage);
         Ok(())
     }
 
     /// Drops the passages that are gone, and updates what the others are about.
-    fn sync(&mut self, wanted: &HashMap<Key, Wanted>) -> anyhow::Result<()> {
+    fn sync(&mut self, wanted: &HashMap<Key, Passage>) -> anyhow::Result<()> {
         let gone: Vec<_> = self
             .ids
             .extract_if(|key, _| !wanted.contains_key(key))
             .collect();
         for (_, id) in gone {
             self.vectors.remove(id)?;
-            self.pages.remove(&id);
+            self.passages.remove(&id);
         }
         for (key, id) in &self.ids {
-            self.pages.insert(*id, wanted[key].pages.clone());
+            self.passages.insert(*id, wanted[key].clone());
         }
         Ok(())
     }
 
-    /// The most similar pages, best first. A page is as similar as its most
-    /// similar passage.
-    fn search(&self, query: &str, vector: &[i8], min: f32) -> anyhow::Result<Vec<(String, f32)>> {
-        let mut found: Vec<(String, f32)> = Vec::new();
-        if self.pages.is_empty() {
+    /// The most similar pages, best first, each with its most similar passage.
+    /// `titles` picks the pages that a passage counts for.
+    fn search(
+        &self,
+        vector: &[i8],
+        min: f32,
+        titles: fn(&Titles) -> &BTreeSet<String>,
+    ) -> anyhow::Result<Vec<(SimilarPage, f32)>> {
+        let mut found: Vec<(SimilarPage, f32)> = Vec::new();
+        if self.passages.is_empty() {
             return Ok(found);
         }
-        let matches = self.vectors.search(vector, MAX_PASSAGES)?;
+        let counts = |id| {
+            let passage = self.passages.get(&id);
+            passage.is_some_and(|p| !titles(&p.titles).is_empty())
+        };
+        let matches = self.vectors.filtered_search(vector, MAX_PASSAGES, counts)?;
         for (id, distance) in matches.keys.iter().zip(&matches.distances) {
             let similarity = 1.0 - distance;
             if similarity < min {
                 break;
             }
-            for page in &self.pages[id] {
-                let known = found.iter().any(|(p, _)| p == page);
-                if !known && page.to_lowercase() != query.to_lowercase() {
-                    found.push((page.clone(), similarity));
+            let passage = &self.passages[id];
+            for title in titles(&passage.titles) {
+                if !found.iter().any(|(page, _)| page.title == *title) {
+                    let (title, text) = (title.clone(), passage.text.clone());
+                    found.push((SimilarPage { title, text }, similarity));
                 }
             }
         }
         // In a fixed order also when equally similar.
-        found.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        found.truncate(MAX_PAGES);
+        found.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.title.cmp(&b.0.title)));
         Ok(found)
     }
 }
@@ -169,22 +195,46 @@ impl Related {
         self.changed.notify_one();
     }
 
-    /// Titles of the pages closest in meaning to `query`, best first.
+    /// Titles of the pages closest in meaning to `query`, best first, but not
+    /// of the page called that. No journals.
     pub async fn search(&self, query: &str) -> anyhow::Result<Vec<String>> {
+        let found = self.closest(query, QUERY_TIMEOUT, |t| &t.about).await?;
+        let typed = query.trim().to_lowercase();
+        let titles = found.into_iter().map(|page| page.title);
+        Ok(titles
+            .filter(|title| title.to_lowercase() != typed)
+            .take(MAX_PAGES)
+            .collect())
+    }
+
+    /// The pages and journals with the sentences closest in meaning to
+    /// `query`, best first.
+    pub async fn similar(&self, query: &str) -> anyhow::Result<Vec<SimilarPage>> {
+        let mut found = self.closest(query, SEARCH_TIMEOUT, |t| &t.on).await?;
+        found.truncate(MAX_SIMILAR);
+        Ok(found)
+    }
+
+    async fn closest(
+        &self,
+        query: &str,
+        timeout: Duration,
+        titles: fn(&Titles) -> &BTreeSet<String>,
+    ) -> anyhow::Result<Vec<SimilarPage>> {
         let query = query.trim();
         // Not worth a request while there's nothing to find.
-        let empty = self.live.read().expect("lock poisoned").pages.is_empty();
+        let empty = self.live.read().expect("lock poisoned").passages.is_empty();
         if query.is_empty() || empty {
             return Ok(Vec::new());
         }
         let texts = [query.to_owned()];
         let request = self.embedder.embed(&texts, Purpose::Query);
-        let vectors = tokio::time::timeout(QUERY_TIMEOUT, request)
+        let vectors = tokio::time::timeout(timeout, request)
             .await
             .context("the AI provider is too slow")??;
         let vector = quantize(vectors.first().context("no vector")?);
         let live = self.live.read().expect("lock poisoned");
-        let found = live.search(query, &vector, self.min_similarity)?;
+        let found = live.search(&vector, self.min_similarity, titles)?;
         tracing::debug!(query, ?found, "related pages");
         Ok(found.into_iter().map(|(page, _)| page).collect())
     }
@@ -203,10 +253,10 @@ impl Related {
         state: &AppState,
         store: &Arc<Store>,
     ) -> Result<(), RefreshError> {
-        let wanted: HashMap<Key, Wanted> =
+        let wanted: HashMap<Key, Passage> =
             graph::passages::passages(&state.index(), state.graph.config())
                 .into_iter()
-                .map(|(text, pages)| (self.key(&text), Wanted { text, pages }))
+                .map(|(text, titles)| (self.key(&text), Passage { text, titles }))
                 .collect();
         let wanted = Arc::new(wanted);
         let new: Vec<Key> = {
@@ -234,7 +284,7 @@ impl Related {
                 let mut not_stored = Vec::new();
                 for (key, vector) in keys.into_iter().zip(stored) {
                     match vector {
-                        Some(vector) => live.add(key, &vector, wanted[&key].pages.clone())?,
+                        Some(vector) => live.add(key, &vector, wanted[&key].clone())?,
                         None => not_stored.push(key),
                     }
                 }
@@ -253,7 +303,7 @@ impl Related {
                 store.put(&entries)?;
                 let mut live = this.live.write().expect("lock poisoned");
                 for (key, vector) in entries {
-                    live.add(key, &vector, wanted[&key].pages.clone())?;
+                    live.add(key, &vector, wanted[&key].clone())?;
                 }
                 Ok(())
             })
@@ -362,44 +412,72 @@ mod tests {
         assert!(free_memory() > 0);
     }
 
+    fn passage(text: &str, about: &[&str], on: &[&str]) -> Passage {
+        let set = |titles: &[&str]| titles.iter().map(|t| t.to_string()).collect();
+        let titles = Titles {
+            about: set(about),
+            on: set(on),
+        };
+        let text = text.into();
+        Passage { text, titles }
+    }
+
     #[test]
     fn finds_pages_by_their_best_passage() {
         let mut live = Live::new(2).unwrap();
-        assert_eq!(live.search("q", &[127, 0], 0.5).unwrap(), []);
-        let pages = |titles: &[&str]| titles.iter().map(|t| t.to_string()).collect();
-        live.add([1; 32], &[127, 0], pages(&["Best", "Query"]))
+        assert_eq!(live.search(&[127, 0], 0.5, |t| &t.about).unwrap(), []);
+        live.add([1; 32], &[127, 0], passage("a", &["Best"], &["Journal"]))
             .unwrap();
-        live.add([2; 32], &[127, 60], pages(&["Best", "Good"]))
+        live.add([2; 32], &[127, 60], passage("b", &["Best", "Good"], &[]))
             .unwrap();
-        live.add([3; 32], &[0, 127], pages(&["Unrelated"])).unwrap();
-        let titles = |live: &Live, min: f32| -> Vec<String> {
-            let found = live.search("query", &[127, 0], min).unwrap();
-            found.into_iter().map(|(title, _)| title).collect()
+        live.add([3; 32], &[0, 127], passage("c", &["Unrelated"], &["Best"]))
+            .unwrap();
+        let find = |live: &Live, min, titles: fn(&Titles) -> &BTreeSet<String>| -> Vec<String> {
+            let found = live.search(&[127, 0], min, titles).unwrap();
+            let pages = found.into_iter().map(|(page, _)| page);
+            pages.map(|p| format!("{}: {}", p.title, p.text)).collect()
         };
-        // Not the page that's being typed itself.
-        assert_eq!(titles(&live, 0.5), ["Best", "Good"]);
-        assert_eq!(titles(&live, 0.95), ["Best"]);
-        assert_eq!(titles(&live, 0.0), ["Best", "Good", "Unrelated"]);
+        assert_eq!(find(&live, 0.5, |t| &t.about), ["Best: a", "Good: b"]);
+        assert_eq!(find(&live, 0.95, |t| &t.about), ["Best: a"]);
+        assert_eq!(
+            find(&live, 0.0, |t| &t.about),
+            ["Best: a", "Good: b", "Unrelated: c"]
+        );
+        assert_eq!(find(&live, 0.0, |t| &t.on), ["Journal: a", "Best: c"]);
 
-        let text = String::new();
-        let renamed = Wanted {
-            text,
-            pages: pages(&["Renamed"]),
-        };
+        let renamed = passage("b", &["Renamed"], &[]);
         live.sync(&HashMap::from([([2; 32], renamed)])).unwrap();
-        assert_eq!(titles(&live, 0.5), ["Renamed"]);
+        assert_eq!(find(&live, 0.5, |t| &t.about), ["Renamed: b"]);
         assert_eq!(live.vectors.size(), 1);
     }
 
     #[test]
-    fn grows_and_limits_the_suggestions() {
-        let mut live = Live::new(2).unwrap();
+    fn grows_and_is_not_crowded_out_by_journals() {
+        const SIZE: usize = 32;
+        let mut live = Live::new(SIZE).unwrap();
+        let mut random = 1_u32;
+        let mut noise = |max: u32| {
+            random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((random >> 16) % (2 * max + 1)) as i8 - max as i8
+        };
         for i in 0..1500_u32 {
             let mut key = [0; 32];
             key[..4].copy_from_slice(&i.to_le_bytes());
-            let page = BTreeSet::from([format!("Page {}", i % 50)]);
-            live.add(key, &[127, (i % 100) as i8], page).unwrap();
+            // The closest are all on journals only.
+            let page = format!("Page {i}");
+            let (about, spread): (&[&str], u32) = if i % 15 > 0 {
+                (&[], 20)
+            } else {
+                (&[&page], 40)
+            };
+            let vector: Vec<i8> = (0..SIZE).map(|_| 60 + noise(spread)).collect();
+            live.add(key, &vector, passage("x", about, &["Journal"]))
+                .unwrap();
         }
-        assert_eq!(live.search("q", &[127, 0], 0.5).unwrap().len(), MAX_PAGES);
+        let query = [60; SIZE];
+        let journals = live.search(&query, 0.5, |t| &t.on).unwrap();
+        assert_eq!(journals.len(), 1);
+        let found = live.search(&query, 0.5, |t| &t.about).unwrap();
+        assert!(found.len() > 90, "{} of 100", found.len());
     }
 }

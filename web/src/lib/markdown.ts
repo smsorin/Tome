@@ -57,6 +57,12 @@ export function createMarkdown(): MarkdownIt {
 
 export const md = createMarkdown()
 
+/**
+ * For AI answers. Without images: a note could trick the model into writing one
+ * whose address holds other notes, and loading it would send them there.
+ */
+export const answerMd = createMarkdown().disable('image')
+
 /** Page references as the renderer sees them (for conformance tests). */
 export function renderedRefs(text: string): string[] {
   const out: string[] = []

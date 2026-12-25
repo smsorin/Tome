@@ -55,7 +55,7 @@ Today drops the user into today's journal with the cursor ready. Offline with no
 Small, efficient visuals. Detailed UI is decided per feature.
 
 ## D-018 — AI: provider-agnostic, Claude and Gemini (2026-12-24, accepted)
-Server-side only. Sending notes (or parts) to the provider for AI requests is accepted. Amended by D-041: with embeddings turned on, all notes are sent, not just those needed for a request.
+Server-side only. Sending notes (or parts) to the provider for AI requests is accepted. Amended by D-041: with embeddings turned on, all notes are sent, not just those needed for a request. Amended by D-046: a question to the assistant sends all notes.
 
 ## D-019 — Project name stays "Tracker" (2026-12-24, accepted)
 
@@ -238,3 +238,13 @@ The user's wish: a task can have a blocker, and then needs no deadline; and spar
 - **Missing fields** are shown as "—" in the banner only when they're required.
 - Sparks are listed last on the Tasks page, so they're seen in passing without asking for anything. Tracker doesn't bring them up otherwise.
 - `GET /api/task-names` now maps each name to its kind, for the SPARK badge.
+
+## D-046 — Search by meaning, and asking the AI (2026-12-25, accepted; details proposed)
+The user's wish: next to the text search (D-044), search page results from the embeddings, and an answer from an LLM that gets all the notes. All in parallel: three separate requests, each shown when it's there, and one failing doesn't affect the others.
+- **By meaning:** `GET /api/similar` uses the embeddings of D-041 and shows up to 10 pages, each with its closest sentence. Unlike the suggestions, it finds journals too, and shows a sentence where it's written, not on the pages it links to. For that, sentences of journals that link to nothing are now embedded as well. Done tasks aren't, as they aren't in the index. `min_similarity` applies.
+- **Asking:** `POST /api/ask` sends the complete text of all pages, journals and done tasks to `[ai.assistant]`, then the question. No retrieval: the reference graph (800 KB) fits the models' 1M-token context. If the notes ever don't fit, the provider's error is shown; nothing is left out silently.
+- **Order for caching** (the user's idea): from the least to the most recently modified file, with the date and the question at the end. Providers charge about a twentieth (Claude Opus 5.6) for a beginning they have seen in the last minutes, and an edit only changes the end. Gemini does this by itself. Claude needs marks, at most 4: after the last note, and 4, 16 and 64 notes before it, so that the beginning is still found after some notes were edited. They last 5 minutes from the last use; an hour would cost 60% more to write.
+- **Only on Enter or "Ask AI"** (proposed), while the other two search as you type: each request costs up to about $1 for the reference graph, and half-typed questions would too.
+- **The answer stays** until the next question or a reload, so opening a page it names and coming back doesn't cost anything. It's blurred in privacy mode.
+- **Safety:** the notes are marked as material, not instructions. Answers never show images, as loading one could send notes elsewhere. The request is a POST with JSON, so other websites can't trigger it.
+- Not streamed: the answer appears at once, usually after some seconds up to a minute.

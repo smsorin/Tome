@@ -46,18 +46,20 @@ The notes directory must be a jj repository root (`jj git init --colocate`).
 ### Settings
 Settings of a notes directory live in an optional TOML file named `.tracker` in its root. It's read at startup.
 ```toml
-[ai.assistant]                     # answers questions; off without this section
+[ai.assistant]                     # answers questions about the notes; off without this section
 provider = "claude"                # claude or gemini
 model = "claude-opus-5-6"          # optional: the provider's default (gemini: gemini-helium)
 
-[ai.embeddings]                    # suggests related pages; off without this section
+[ai.embeddings]                    # finds pages by meaning; off without this section
 provider = "gemini"                # only gemini has embeddings
 model = "gemini-embedding-2"       # optional
 min_similarity = 0.5               # optional, 0 to 1: raise it if suggestions are too far-fetched
 ```
-API keys don't go in this file, because it's versioned with the notes. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in the server's environment (in Docker: `-e ANTHROPIC_API_KEY`). Nothing uses the assistant yet.
+API keys don't go in this file, because it's versioned with the notes. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in the server's environment (in Docker: `-e ANTHROPIC_API_KEY`).
 
-**With embeddings on, all your notes are sent to that provider**, sentence by sentence (without code and URLs), along with what you type after `#` or `[[`. In return, the autocomplete also suggests pages by meaning, on a purple background (D-041). The results are kept in `.jj/tracker/embeddings.redb`, which can be deleted at any time.
+**With an assistant, each question sends all your notes to that provider**, complete, with code, URLs and done tasks. That only happens when you press Enter or "Ask AI" on the Search page, never while typing (D-046). A question can cost a lot more than usual if the provider hasn't seen the notes in the last few minutes: with Claude Opus 5.6, 800 KB of notes come to very roughly $1, and a few cents for further questions within 5 minutes.
+
+**With embeddings on, all your notes are sent to that provider**, sentence by sentence (without code and URLs), along with what you type after `#` or `[[`. In return, the autocomplete also suggests pages by meaning, on a purple background (D-041), and the Search page finds sentences by meaning, for which it sends what you type there (D-046). The results are kept in `.jj/tracker/embeddings.redb`, which can be deleted at any time.
 
 ### Docker
 ```sh

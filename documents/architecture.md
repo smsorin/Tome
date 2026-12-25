@@ -97,6 +97,9 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/api/journals/today` | Today's journal per **server** date, as `PageData` (path null if it doesn't exist yet). **Implemented.** |
 | GET | `/api/today` | `Today {date, timezone, version, journals}`: the **server** date for the calendar, plus its time zone, the repo version and journal titles from yesterday to a month ahead, so today's journal can be started offline (D-031). **Implemented.** |
 | GET | `/api/search?q=` | `SearchResults`: the first 10 pages whose text contains `q`, each with up to 3 matching lines, and whether there are `more` (D-044). **Implemented.** |
+| GET | `/api/similar?q=` | `SimilarPage[] {title, text}`: up to 10 pages and journals, best first, each with its sentence closest in meaning to `q`; empty if embeddings are off, 500 if they fail (D-046). **Implemented.** |
+| GET | `/api/ai` | `AiFeatures {assistant, embeddings}`: what's set up in `.tracker`, for the search page (D-046). **Implemented.** |
+| POST | `/api/ask` | `AskRequest {question}` → `NotesAnswer {text, truncated, model}`: the assistant's answer from all the notes; 500 with the reason if there's none (D-046). **Implemented.** |
 | GET | `/api/events` | SSE stream: page changed/created/deleted, conflicts |
 | GET | `/assets/*` | Files from the graph's `assets/` dir |
 | GET | `/api/conflicts` | Outstanding unresolved conflicts |

@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -15,6 +16,11 @@ use tokio::task::JoinHandle;
 use tower::ServiceExt;
 use tracker::AppState;
 use tracker::related::{self, Related};
+
+/// Numbers in a vector that tell the texts about none of these apart. Real ones
+/// differ too, and the index can lose track of the vectors around a large group
+/// of identical ones.
+const NOISE: usize = 16;
 
 const TOPICS: [&[&str]; 3] = [
     &["zoo", "giraffe", "elephant"],
@@ -35,7 +41,7 @@ impl Embedder for Provider {
         "fake"
     }
     fn dimensions(&self) -> usize {
-        TOPICS.len() + 1
+        TOPICS.len() + 1 + NOISE
     }
     async fn embed(&self, texts: &[String], purpose: Purpose) -> ai::Result<Vec<Vec<f32>>> {
         if self.down.load(Ordering::SeqCst) {
@@ -53,7 +59,12 @@ impl Embedder for Provider {
                 .iter()
                 .map(|words| words.iter().any(|w| text.contains(w)) as u8 as f32)
                 .collect();
-            v.push(if v.contains(&1.0) { 0.0 } else { 1.0 });
+            let unrelated = !v.contains(&1.0);
+            v.push(unrelated as u8 as f32);
+            let mut hash = DefaultHasher::new();
+            text.hash(&mut hash);
+            let bits = if unrelated { hash.finish() } else { 0 };
+            v.extend((0..NOISE).map(|i| (bits >> (4 * i) & 15) as f32 / 150.0));
             v
         };
         Ok(texts.iter().map(vector).collect())
@@ -151,6 +162,44 @@ async fn finds_related_pages_and_follows_edits() {
 }
 
 #[tokio::test]
+async fn searches_by_meaning_in_pages_and_journals() {
+    let dir = notes();
+    std::fs::write(
+        dir.path().join("journals/2026_12_01.md"),
+        "- Fed an **elephant** for #Anna\n- Rested\n",
+    )
+    .unwrap();
+    let provider = Provider::default();
+    let server = start(dir.path(), &provider, PLENTY);
+    server.wait_for("giraffe", &["Anna", "Zoo"]).await;
+    let similar = async |q: &str| {
+        let request = Request::get(format!("/api/similar?q={q}")).body(Body::empty());
+        let request = request.unwrap();
+        server.app.clone().oneshot(request).await.unwrap()
+    };
+    let json = async |response: axum::response::Response| -> serde_json::Value {
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        serde_json::from_slice(&body).unwrap()
+    };
+    // Where it's written, not the pages it links to.
+    let expected = serde_json::json!([
+        {"title": "2026/12/01", "text": "Fed an elephant for Anna"},
+        {"title": "Zoo", "text": "Zoo"},
+    ]);
+    assert_eq!(json(similar("giraffe").await).await, expected);
+    // Also a page that's called just that.
+    assert_eq!(json(similar("zoo").await).await, expected);
+
+    // Unlike the suggestions, it says when it fails.
+    provider.down.store(true, Ordering::SeqCst);
+    let response = similar("giraffe").await;
+    assert_eq!(response.status(), 500);
+    let error = json(response).await["error"].to_string();
+    assert!(error.contains("rate limit"), "{error}");
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn embeds_each_sentence_only_once() {
     let dir = notes();
     let provider = Provider::default();
@@ -209,4 +258,6 @@ async fn is_off_by_default() {
         task: tokio::spawn(async {}),
     };
     assert_eq!(server.related("giraffe").await, [""; 0]);
+    let request = Request::get("/api/similar?q=giraffe").body(Body::empty());
+    assert_eq!(server.send(request.unwrap()).await, serde_json::json!([]));
 }

@@ -3,17 +3,32 @@
 import { todayIn } from './calendar'
 import { connection } from './connection.svelte'
 import { forgetAll, recall, remember } from './offline'
+import type { AiFeatures } from './bindings/AiFeatures'
+import type { NotesAnswer } from './bindings/NotesAnswer'
 import type { PageData } from './bindings/PageData'
 import type { PageSummary } from './bindings/PageSummary'
 import type { PageView } from './bindings/PageView'
 import type { SaveResult } from './bindings/SaveResult'
 import type { SearchResults } from './bindings/SearchResults'
+import type { SimilarPage } from './bindings/SimilarPage'
 import type { TaskKind } from './bindings/TaskKind'
 import type { TaskList } from './bindings/TaskList'
 import type { Today } from './bindings/Today'
 import type { JournalDay } from './bindings/JournalDay'
 
-export type { JournalDay, PageData, PageSummary, PageView, SaveResult, SearchResults, TaskList, Today }
+export type {
+  AiFeatures,
+  JournalDay,
+  NotesAnswer,
+  PageData,
+  PageSummary,
+  PageView,
+  SaveResult,
+  SearchResults,
+  SimilarPage,
+  TaskList,
+  Today,
+}
 
 /** The server can't be reached, and there's no copy on this device. */
 export class OfflineError extends Error {
@@ -85,11 +100,11 @@ async function getJson<T>(path: string): Promise<T> {
   return data
 }
 
-async function putJson<T>(path: string, body: unknown, keepalive = false): Promise<T> {
+async function sendJson<T>(method: 'PUT' | 'POST', path: string, body: unknown, keepalive = false): Promise<T> {
   let resp: Response
   try {
     resp = await fetch(path, {
-      method: 'PUT',
+      method,
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       keepalive,
@@ -189,10 +204,10 @@ export const api = {
   today,
   todayDate,
   save: (title: string, content: string, baseVersion: string, keepalive = false) =>
-    putJson<SaveResult>(pagePath(title), { content, base_version: baseVersion }, keepalive),
+    sendJson<SaveResult>('PUT', pagePath(title), { content, base_version: baseVersion }, keepalive),
   /** Marks a task done, or reopens it (moves its file); returns it as it is then. */
   moveTask: async (title: string, to: 'done' | 'open') => {
-    const p = await putJson<PageData>(`/api/${to}/${encodeURIComponent(title)}`, null)
+    const p = await sendJson<PageData>('PUT', `/api/${to}/${encodeURIComponent(title)}`, null)
     await rememberPage(p)
     return p
   },
@@ -212,6 +227,17 @@ export const api = {
     if (found === null) throw new OfflineError()
     return found
   },
+  /** The pages and journals with a sentence close in meaning to `text`. Needs the server. */
+  similar: async (text: string): Promise<SimilarPage[]> => {
+    const found = await fetchJson<SimilarPage[]>(`/api/similar?q=${encodeURIComponent(text)}`)
+    if (found === null) throw new OfflineError()
+    return found
+  },
+  /** Which AI features are set up; none if that can't be found out. */
+  ai: async (): Promise<AiFeatures> =>
+    (await fetchJson<AiFeatures>('/api/ai').catch(() => null)) ?? { assistant: false, embeddings: false },
+  /** Has the AI answer a question from all the notes. Takes a while, and costs money. */
+  ask: (question: string) => sendJson<NotesAnswer>('POST', '/api/ask', { question }),
   /** Resolves whether or not the server answers; updates `connection`. */
   ping: () => fetchJson('/api/health').then(() => {}),
 }

@@ -41,9 +41,13 @@ pub trait Assistant: Send + Sync {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Question {
     /// How to answer: role, tone, format. Written by Tracker. Notes belong in
-    /// `text`, so that text in a note isn't taken for Tracker's instructions.
+    /// `context`, so that text in a note isn't taken for Tracker's instructions.
     pub instructions: Option<String>,
-    /// The question, together with any notes needed to answer it.
+    /// What to answer from, such as notes, in parts. Sent before the question.
+    /// Providers charge much less for a beginning they've seen shortly before,
+    /// up to the first difference: put the parts that change most often last.
+    pub context: Vec<String>,
+    /// The question.
     pub text: String,
 }
 
@@ -61,7 +65,11 @@ pub struct Answer {
 /// Billed tokens. Output includes the model's thinking.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Usage {
+    /// Includes `cached_tokens`.
     pub input_tokens: u64,
+    /// Input that the provider still had from an earlier request, for a
+    /// fraction of the price.
+    pub cached_tokens: u64,
     pub output_tokens: u64,
 }
 

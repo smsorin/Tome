@@ -1,8 +1,8 @@
 //! Anthropic Claude, through the official SDK.
 
 use anthropic::types::beta::messages::{
-    BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, BetaStopReason,
-    MessageCreateParams,
+    BetaCacheControl, BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam,
+    BetaOutputConfig, BetaStopReason, BetaTextBlockParam, MessageCreateParams,
 };
 use anthropic::{CallError, Client, ClientBuilder};
 use async_trait::async_trait;
@@ -12,6 +12,10 @@ use crate::{Answer, Assistant, Error, Question, Result, Usage};
 const DEFAULT_MODEL: &str = "claude-opus-5-6";
 /// Limit for thinking plus answer; about the most that works unstreamed.
 const MAX_TOKENS: i64 = 16_000;
+/// Where Claude is told to cache the context, in parts from its end. It only
+/// looks for what it has at these places and up to 19 parts before each. The
+/// ones further back are for when some of the last parts have changed.
+const CACHE_POINTS: [usize; 4] = [0, 4, 16, 64];
 
 pub struct Claude {
     client: Client,
@@ -36,7 +40,7 @@ impl Assistant for Claude {
     async fn ask(&self, question: &Question) -> Result<Answer> {
         let mut params = MessageCreateParams::new(
             self.model.as_str(),
-            [BetaMessageParam::user(question.text.as_str())],
+            [BetaMessageParam::user(content(question))],
             MAX_TOKENS,
         )
         .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
@@ -59,6 +63,9 @@ impl Assistant for Claude {
                 message.stop_reason
             )));
         }
+        let tokens = |count: Option<i64>| count.unwrap_or(0) as u64;
+        let cached_tokens = tokens(message.usage.cache_read_input_tokens);
+        let newly_cached = tokens(message.usage.cache_creation_input_tokens);
         Ok(Answer {
             text,
             truncated: matches!(
@@ -67,11 +74,30 @@ impl Assistant for Claude {
             ),
             model: message.model.to_string(),
             usage: Usage {
-                input_tokens: message.usage.input_tokens as u64,
+                // Anthropic counts only what comes after the last cache point.
+                input_tokens: message.usage.input_tokens as u64 + cached_tokens + newly_cached,
+                cached_tokens,
                 output_tokens: message.usage.output_tokens as u64,
             },
         })
     }
+}
+
+/// The context and then the question, as one block each.
+fn content(question: &Question) -> Vec<BetaContentBlockParam> {
+    let parts = question.context.len();
+    let context = question.context.iter().enumerate().map(|(i, part)| {
+        let block = BetaTextBlockParam::new(part.as_str());
+        if CACHE_POINTS.contains(&(parts - 1 - i)) {
+            block.cache_control(BetaCacheControl::ephemeral())
+        } else {
+            block
+        }
+    });
+    context
+        .chain([BetaTextBlockParam::new(question.text.as_str())])
+        .map(Into::into)
+        .collect()
 }
 
 impl From<CallError> for Error {
@@ -112,13 +138,17 @@ mod tests {
             "id": "msg_1", "type": "message", "role": "assistant",
             "model": "claude-opus-5-6", "content": content,
             "stop_reason": stop_reason, "stop_sequence": null,
-            "usage": {"input_tokens": 12, "output_tokens": 34}
+            "usage": {
+                "input_tokens": 12, "output_tokens": 34,
+                "cache_read_input_tokens": 500, "cache_creation_input_tokens": 100
+            }
         })
     }
 
     fn question() -> Question {
         Question {
             instructions: Some("Be brief.".into()),
+            context: vec![],
             text: "What's next?".into(),
         }
     }
@@ -139,7 +169,8 @@ mod tests {
                 truncated: false,
                 model: "claude-opus-5-6".into(),
                 usage: Usage {
-                    input_tokens: 12,
+                    input_tokens: 612,
+                    cached_tokens: 500,
                     output_tokens: 34
                 },
             }
@@ -162,6 +193,29 @@ mod tests {
                 .to_string()
                 .contains("What's next?")
         );
+    }
+
+    #[tokio::test]
+    async fn context_comes_first_and_is_cached_at_a_few_places() {
+        let reply = message(json!([{"type": "text", "text": "Hi"}]), "end_turn");
+        let api = FakeApi::start(200, reply).await;
+        let question = Question {
+            context: (0..70).map(|i| format!("note {i}")).collect(),
+            ..question()
+        };
+        claude(&api, None).ask(&question).await.unwrap();
+        let body = api.request().body;
+        let blocks = body["messages"][0]["content"].as_array().unwrap();
+        let texts: Vec<_> = blocks.iter().map(|b| b["text"].as_str().unwrap()).collect();
+        assert_eq!(texts.len(), 71);
+        assert_eq!((texts[0], texts[69]), ("note 0", "note 69"));
+        assert_eq!(texts[70], "What's next?");
+        let cached: Vec<_> = blocks
+            .iter()
+            .filter(|b| b["cache_control"] == json!({"type": "ephemeral"}))
+            .map(|b| b["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(cached, ["note 5", "note 53", "note 65", "note 69"]);
     }
 
     #[tokio::test]
