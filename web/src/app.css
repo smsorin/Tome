@@ -71,26 +71,28 @@ button { font: inherit; color: inherit; }
 .sort-toggle:hover { color: var(--fg); }
 .sort-toggle[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .sidebar li { padding: 0.125rem 0; }
-.sidebar a { color: var(--fg); }
-.today {
-  display: block;
-  padding: 0.4rem;
-  border-radius: 4px;
-  background: var(--button);
-  color: #fff;
-  text-align: center;
-}
-.sidebar a.today { color: #fff; } /* over `.sidebar a` */
-.today:hover { text-decoration: none; filter: brightness(1.1); }
-.privacy {
+.sidebar a:not(.icon-button) { color: var(--fg); }
+/* Today, Tasks and Privacy: in the sidebar, or the top bar on phones. */
+.nav-buttons { display: flex; gap: 0.4rem; }
+.icon-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--soft);
+  color: var(--fg);
   cursor: pointer;
 }
-.privacy:hover { border-color: var(--muted); }
-.privacy[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
-.sidebar .privacy { display: block; width: 100%; margin-top: 0.4rem; padding: 0.3rem; line-height: 1.4; }
+.icon-button:hover { border-color: var(--muted); }
+.icon-button[aria-current='page'] { border-color: var(--accent); color: var(--accent); }
+.icon-button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.icon-button.today { background: var(--button); border-color: var(--button); color: #fff; }
+.icon-button.today:hover { filter: brightness(1.1); }
+.icon { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* Blurred in privacy mode (lib/privacy.svelte.ts); a click makes it readable. */
 [data-veiled] { filter: blur(0.65rem); }
 [data-veiled], [data-veiled] * { cursor: pointer !important; }
@@ -293,8 +295,6 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .prop-value { display: flex; flex-wrap: wrap; gap: 0 0.4rem; min-width: 0; overflow-wrap: anywhere; }
 
 /* Tasks */
-.nav-tasks { display: block; margin-top: 0.6rem; font-weight: 600; }
-.nav-tasks[aria-current='page'] { color: var(--accent); }
 .task-banner {
   border: 1px solid var(--line);
   border-left: 4px solid var(--state);
@@ -396,7 +396,7 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
     gap: 0.75rem;
     padding: 0.5rem 0.75rem;
     border-bottom: 1px solid var(--line);
-    /* Today and Privacy are always in reach. */
+    /* Its buttons are always in reach. */
     position: sticky;
     top: 0;
     z-index: 2;
@@ -410,8 +410,9 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
     padding: 0.2rem 0.6rem;
   }
   .brand { font-weight: 600; color: var(--fg); }
-  .topbar .privacy { margin-left: auto; padding: 0.2rem 0.8rem; }
-  .topbar .today { padding: 0.2rem 0.8rem; }
+  /* As tall as the Menu button. */
+  .topbar .nav-buttons { margin-left: auto; align-self: stretch; }
+  .topbar .icon-button { flex: none; width: 2.75rem; height: auto; }
   .sidebar-top { display: none; }
   /* Phone keyboards have no Tab: indent/outdent buttons stick to the bottom while editing. */
   .edit-toolbar {

@@ -12,6 +12,7 @@
   import { holdFocus, privacy, revealOnClick, togglePrivacy } from './lib/privacy.svelte'
   import { interceptLinkClick, location, pageHref, parseRoute } from './lib/router.svelte'
   import Calendar from './components/Calendar.svelte'
+  import Icon from './components/Icon.svelte'
   import PageView from './components/PageView.svelte'
   import TasksPage from './components/TasksPage.svelte'
 
@@ -78,14 +79,29 @@
   }
 </script>
 
-<!-- mousedown is cancelled so that the cursor stays in the block being edited. -->
-{#snippet privacyButton()}
+{#snippet navButtons()}
+  <a
+    class="icon-button today"
+    href="/today"
+    aria-label="Today"
+    title="Today's journal"
+    aria-current={route.name === 'today' ? 'page' : undefined}><Icon name="calendar" /></a
+  >
+  <a
+    class="icon-button"
+    href="/tasks"
+    aria-label="Tasks"
+    title="Tasks"
+    aria-current={route.name === 'tasks' ? 'page' : undefined}><Icon name="tasks" /></a
+  >
+  <!-- mousedown is cancelled so that the cursor stays in the block being edited. -->
   <button
-    class="privacy"
+    class="icon-button"
+    aria-label="Privacy"
     aria-pressed={privacy.on}
     title={privacy.on ? 'Notes are blurred. Click to show them.' : 'Blur the notes, except the point you are in.'}
     onmousedown={(e) => e.preventDefault()}
-    onclick={togglePrivacy}>Privacy</button
+    onclick={togglePrivacy}><Icon name={privacy.on ? 'eye-off' : 'eye'} /></button
   >
 {/snippet}
 
@@ -102,15 +118,10 @@
     <header class="topbar">
       <button class="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>Menu</button>
       <a class="brand" href="/">Tracker</a>
-      {@render privacyButton()}
-      <a class="today" href="/today">Today</a>
+      <div class="nav-buttons">{@render navButtons()}</div>
     </header>
     <nav class={["sidebar", { open: menuOpen }]}>
-      <div class="sidebar-top">
-        <a class="today" href="/today" aria-current={route.name === 'today' ? 'page' : undefined}>Today</a>
-        {@render privacyButton()}
-      </div>
-      <a class="nav-tasks" href="/tasks" aria-current={route.name === 'tasks' ? 'page' : undefined}>Tasks</a>
+      <div class="sidebar-top nav-buttons">{@render navButtons()}</div>
       <h2>Journals</h2>
       <Calendar {journals} {today} />
       <div class="pages-head">

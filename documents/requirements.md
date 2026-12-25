@@ -48,7 +48,7 @@ IDs are for cross-referencing in issues and commits.
   - **Needs attention:** open, with no next step, or no deadline, or an unreadable deadline, or a deadline that has passed.
 
   All dates are judged by the **server's date** (D-009).
-- **T4** A **Tasks** page (`/tasks`, linked from the sidebar) lists open tasks in two groups:
+- **T4** A **Tasks** page (`/tasks`, opened with an icon next to Today) lists open tasks in two groups:
   - **Needs attention:** most overdue first, then by deadline, then undated.
   - **Waiting:** soonest deadline first.
 - **T5** `done/` is **not indexed**: done tasks aren't in the page list or the tasks page, and their own links don't create backlinks. Links *to* a done task, by title or alias, still open it, with a Done banner, and are listed as its linked references.
@@ -99,6 +99,6 @@ IDs are for cross-referencing in issues and commits.
 
 ## UI
 - **U1** Small, efficient visuals: minimal chrome, small bundle, fast first paint. No heavy UI framework or component library.
-- **U2** Desktop: a sidebar with navigation (Today, journals, pages, search). Mobile: a compact header with the same controls.
+- **U2** Desktop: a sidebar with navigation (Today, journals, pages, search). Mobile: a compact header with the same controls. Today, Tasks and Privacy are icon buttons in one row (D-043).
 - **U3** Detailed UI design happens per feature, as we get to it.
 - **U4** **Privacy mode:** a **Privacy** button that's always in view (sidebar on desktop, header on mobile) blurs a page's notes so they can't be read at a glance. Only the current **root** stays readable: the first-level bullet being worked in, with everything under it. Pressing something blurred makes it the current one, and blurs the one before. *(Done, D-038.)*
