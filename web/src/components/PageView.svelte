@@ -19,6 +19,7 @@
   import { parsePage, rootBlock } from '../lib/outline'
   import { blockKey, privacy, propsKey, rawKey as rawPrivacyKey, veiled } from '../lib/privacy.svelte'
   import { sourceOffset } from '../lib/click'
+  import { TypedDeadline } from '../lib/deadline'
   import { loadPages, pageList } from '../lib/pages.svelte'
   import { refresh } from '../lib/changes.svelte'
   import { connection } from '../lib/connection.svelte'
@@ -57,6 +58,10 @@
    * edited block yet (a new line, a half-typed property name).
    */
   let draft: string | null = null
+  /** Turns a deadline typed in words into a date, in what's saved and when the editor is left (D-050). */
+  const deadline = new TypedDeadline()
+  /** Content before it was edited in the raw view; null if it wasn't. */
+  let rawBefore: string | null = null
   let keys = 0
 
   const segs = $derived(segments(content))
@@ -86,6 +91,7 @@
     missing = false
     page = p
     content = queued?.content ?? p.content
+    rawBefore = null
     document.title = `${p.title} · Tracker`
     raw = localStorage.getItem(rawStorageKey(p.title)) === '1'
     saver?.dispose()
@@ -154,6 +160,7 @@
       saver!.rebase(p.version)
       if (unchanged) return
       content = p.content
+      rawBefore = null
       editing = null
       beforeAppend = null
       privacy.open = null // blocks may have moved
@@ -177,7 +184,7 @@
     if (!editing || draft === null) return
     const text = draft
     draft = null
-    content = setSegmentText(content, editing.index, text)
+    content = deadline.resolve(setSegmentText(content, editing.index, text), content)
     // Clearing page properties or text before the first bullet removes that segment.
     if (segs.length === 0) editing = null
     else editing.index = Math.min(editing.index, segs.length - 1)
@@ -185,7 +192,8 @@
 
   /** The page with what's been typed so far, for saving. */
   function currentContent() {
-    return editing && draft !== null ? setSegmentText(content, editing.index, draft) : content
+    if (editing && draft !== null) return deadline.resolve(setSegmentText(content, editing.index, draft), content)
+    return rawBefore === null ? content : deadline.resolve(content, rawBefore)
   }
 
   function saved(result: SaveResult, sent: string, adopt: boolean) {
@@ -213,6 +221,7 @@
     if (!adopt || result.content === sent) return
     // Merged with changes made elsewhere: show the merged file.
     content = result.content
+    rawBefore = null
     draft = null // it's in the merged file
     if (rawView) rawKey++
     else {
@@ -296,6 +305,7 @@
 
   function onchange(text: string) {
     draft = text
+    if (editing!.index === 0) deadline.typed(text) // the page properties, if any
     beforeAppend = null
     saver?.change()
   }
@@ -346,13 +356,17 @@
   }
 
   function onRawChange(text: string) {
+    rawBefore ??= content
     content = text
+    deadline.typed(text)
     privacy.open = rawPrivacyKey(page!.title) // never type into blurred text
     saver?.change()
   }
 
   function toggleRaw() {
     stopEdit()
+    content = currentContent()
+    rawBefore = null
     raw = !raw
     localStorage.setItem(rawStorageKey(page!.title), raw ? '1' : '0')
   }

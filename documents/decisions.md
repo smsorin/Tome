@@ -75,7 +75,7 @@ Print a hint and never initialise a repo automatically.
 Coverage is measured for Rust (cargo-llvm-cov) and the frontend (Vitest + v8) and must stay above 95% line coverage. The UI has Playwright screenshot-based visual regression tests (desktop + mobile) against the fixture graph. The user reviews UI changes through screenshots rather than code. Details for agents are in `CLAUDE.md`.
 
 ## D-025 — Task pages (2026-12-24, accepted)
-Extended by D-045 (blockers and sparks) and D-047 (deadline formats).
+Extended by D-045 (blockers and sparks), D-047 (deadline formats) and D-050 (deadlines in words).
 - A task is marked by page properties: `type:: task`, `next::`, `deadline:: YYYY-MM-DD`.
 - Waiting = a next step plus a deadline that hasn't passed (today counts). Everything else needs attention, including a next step without a deadline.
 - Done = the file is moved to `done/`, which isn't indexed, but links still open done tasks.
@@ -267,3 +267,11 @@ The user's wish: edits made offline on an Android phone should sync without open
 - **Shown again, the app refreshes** what's on screen. Before, an app left open showed old text until the page was opened again.
 - **Own worker file:** `web/src/sw.ts` (`injectManifest`) replaces the generated one of D-030, with the same precache and update behaviour. `workbox-precaching` and `workbox-routing`, already used by the generated worker, are now direct dependencies.
 - Not chosen: push messages, as Chrome's go through Google's servers (D-014), and a native Android app, which could react to joining the home Wi-Fi.
+
+## D-050 — Deadlines in words (2026-12-25, accepted; details proposed)
+The user's wish: a deadline typed as "next week" or "in 20 days" should become the right date.
+- **Saved as a date:** what's typed is replaced by `YYYY-MM-DD` in the file, as the words would mean another day tomorrow. Autosaves already send the date; the editor keeps the words until it's left. Dates typed in numbers stay as written (D-047).
+- **In the browser,** counted from the device's date when it was typed, so it works offline and a late sync doesn't change it. Only a deadline typed in Tracker is replaced: with one that was in the file already, it's unknown when it was written, so it stays "not a date".
+- **`chrono-node`** (MIT, no dependencies, no network calls, about 14 KB gzipped) reads the words, English only. The Rust crates found (`interim`, `chrono-english`) say they cover only a limited set of patterns, and on the server they'd count from when an edit arrives.
+- **`web/src/lib/deadline.ts`** adds: all of the text must be a date; no ranges or times of day; numeric dates never reach chrono, which would read `12/28/2026` month first; a month from 31 January is 28 February; weeks end on Sunday.
+- **Meanings:** "next week" is 7 days from today, and "next month" the same day next month. "Friday" is the coming one, or today on a Friday; "next Friday" is the one in next week.

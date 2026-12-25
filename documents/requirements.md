@@ -41,7 +41,7 @@ IDs are for cross-referencing in issues and commits.
 
 ## Tasks
 - **T1** A page is a **task** when its page properties include `type:: task`. Task pages show a **TASK banner** with the state, the blocker, the next step and the deadline.
-- **T2** `next::` holds what needs to happen next (Markdown, links allowed). `blocker::` holds what stands in the way (Markdown, links allowed). `deadline::` is a date, year first (`2026-12-28`) or day first (`28/12/2026`), with `-`, `/` or `.` between the parts (D-047). All are optional page properties, and a task can have any mix of them.
+- **T2** `next::` holds what needs to happen next (Markdown, links allowed). `blocker::` holds what stands in the way (Markdown, links allowed). `deadline::` is a date, year first (`2026-12-28`) or day first (`28/12/2026`), with `-`, `/` or `.` between the parts (D-047). Typed in words (`next week`, `in 20 days`, `friday`), it's saved as the date that means (D-050). All are optional page properties, and a task can have any mix of them.
 - **T3** States:
   - **Done:** the file has been moved to `done/` in the graph root.
   - **Needs attention:** open, with an unreadable deadline or one that has passed; or without a blocker and missing a next step or a deadline.
