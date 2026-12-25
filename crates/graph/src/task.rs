@@ -1,5 +1,5 @@
 //! Task pages: pages with `type:: task` or `type:: spark`, and optionally a
-//! `next::` step, a `blocker::` and a `deadline::` (YYYY-MM-DD). Done tasks
+//! `next::` step, a `blocker::` and a `deadline::` (a date). Done tasks
 //! live in `done/` and aren't indexed.
 //!
 //! A task is *blocked* when it has a blocker, and *waiting* when it has a next
@@ -32,6 +32,27 @@ impl TaskKind {
             _ => None,
         }
     }
+}
+
+/// Reads a deadline: year first (`2026-12-28`) or day first (`28/12/2026`),
+/// with `-`, `/` or `.` between the parts. The year needs all four digits,
+/// as it tells the two apart. Month first is never assumed.
+fn parse_deadline(text: &str) -> Option<NaiveDate> {
+    let separator = text.chars().find(|c| !c.is_ascii_digit())?;
+    if !['-', '/', '.'].contains(&separator) {
+        return None;
+    }
+    let parts: Vec<&str> = text.split(separator).collect();
+    // `parse` below would accept a sign.
+    if parts.iter().any(|p| !p.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    let (year, month, day) = match parts[..] {
+        [y, m, d] if y.len() == 4 => (y, m, d),
+        [d, m, y] if y.len() == 4 => (y, m, d),
+        _ => return None,
+    };
+    NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)
 }
 
 /// The task-related properties of a page.
@@ -68,10 +89,7 @@ impl Task {
 
     /// The task's state as of `today` (the server's date).
     pub fn info(&self, today: NaiveDate, done: bool) -> TaskInfo {
-        let parsed = self
-            .deadline
-            .as_deref()
-            .map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+        let parsed = self.deadline.as_deref().map(parse_deadline);
         let days_left = parsed.flatten().map(|d| (d - today).num_days());
 
         // Only a task that nothing blocks must have a next step and a deadline.
@@ -269,6 +287,45 @@ mod tests {
         let t = info(&[("type", "task"), ("next", "x"), ("deadline", "next week")]);
         assert_eq!((t.reasons, t.days_left), (vec![InvalidDeadline], None));
         assert_eq!(t.deadline.as_deref(), Some("next week"));
+    }
+
+    #[test]
+    fn deadlines_can_be_written_year_first_or_day_first() {
+        for deadline in [
+            "2026-12-28",
+            "2026/12/28",
+            "2026.12.28",
+            "28/12/2026",
+            "28-12-2026",
+            "28.12.2026",
+        ] {
+            let t = info(&[("type", "task"), ("next", "x"), ("deadline", deadline)]);
+            assert_eq!((t.state, t.days_left), (TaskState::Waiting, Some(4)));
+            // Shown as written.
+            assert_eq!(t.deadline.as_deref(), Some(deadline));
+        }
+        // Never month first.
+        assert_eq!(
+            parse_deadline("3/4/2027"),
+            NaiveDate::from_ymd_opt(2027, 4, 3)
+        );
+    }
+
+    #[test]
+    fn unclear_deadlines_are_not_dates() {
+        for deadline in [
+            "12/28/2026",
+            "31/02/2026",
+            "28/12/26",
+            "28/12",
+            "28/12-2026",
+            "28/12/2026/1",
+            "+8/12/2026",
+            "28/+1/2026",
+            "28 December 2026",
+        ] {
+            assert_eq!(parse_deadline(deadline), None, "{deadline}");
+        }
     }
 
     #[test]

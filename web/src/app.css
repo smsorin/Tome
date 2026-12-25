@@ -457,7 +457,8 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
     border-radius: 4px;
     padding: 0.2rem 0.6rem;
   }
-  .brand { font-weight: 600; color: var(--fg); }
+  .topbar-tasks { font-weight: 600; color: var(--fg); }
+  .topbar-tasks[aria-current='page'] { color: var(--accent); }
   /* As tall as the Menu button. */
   .topbar .nav-buttons { margin-left: auto; align-self: stretch; }
   .topbar .icon-button { flex: none; width: 2.75rem; height: auto; }
