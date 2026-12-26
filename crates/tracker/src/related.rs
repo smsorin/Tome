@@ -42,7 +42,8 @@ const LOAD_BATCH: usize = 500;
 /// Rough memory for a passage on top of its vector: links between vectors
 /// (about 900 bytes, measured), keys, page titles and its text.
 const OVERHEAD: u64 = 1400;
-const MAX_RETRY: Duration = Duration::from_secs(3600);
+/// Quotas are usually per minute, so there's no point in waiting much longer.
+const MAX_RETRY: Duration = Duration::from_secs(600);
 
 pub struct Related {
     embedder: Box<dyn Embedder>,
@@ -51,7 +52,8 @@ pub struct Related {
     /// After an edit, wait until there was none for this long, so that
     /// half-typed sentences aren't embedded.
     pub quiet: Duration,
-    /// Wait after a failure; doubled each time it fails again.
+    /// Wait after a failure; doubled each time it fails again without getting
+    /// anything done.
     pub retry: Duration,
     /// Pages less similar than this aren't suggested.
     pub min_similarity: f32,
@@ -247,11 +249,12 @@ impl Related {
     }
 
     /// Brings the vectors in memory and in the store up to date with the
-    /// notes. What was done before an error is kept.
+    /// notes. What was done before an error is kept, and sets `progress`.
     async fn refresh(
         self: &Arc<Self>,
         state: &AppState,
         store: &Arc<Store>,
+        progress: &mut bool,
     ) -> Result<(), RefreshError> {
         let wanted: HashMap<Key, Passage> =
             graph::passages::passages(&state.index(), state.graph.config())
@@ -308,6 +311,7 @@ impl Related {
                 Ok(())
             })
             .await?;
+            *progress = true;
         }
 
         let store = store.clone();
@@ -331,6 +335,24 @@ impl Related {
     }
 }
 
+/// How long to wait before trying again: twice as long after each failure in a
+/// row, up to [`MAX_RETRY`].
+struct Backoff(Duration);
+
+impl Backoff {
+    fn new(first: Duration) -> Self {
+        Self(first)
+    }
+
+    /// `asked`: how long the provider wants us to wait, also if that's longer
+    /// than [`MAX_RETRY`]: it would only refuse again before.
+    fn next(&mut self, asked: Option<Duration>) -> Duration {
+        let wait = self.0;
+        self.0 = (wait * 2).min(MAX_RETRY);
+        wait.max(asked.unwrap_or_default())
+    }
+}
+
 /// Keeps the vectors up to date for as long as the server runs. Trouble only
 /// means fewer suggestions, so it's logged and nothing more.
 pub async fn run(state: Arc<AppState>, related: Arc<Related>) {
@@ -339,11 +361,15 @@ pub async fn run(state: Arc<AppState>, related: Arc<Related>) {
         Ok(store) => Arc::new(store),
         Err(e) => return tracing::warn!("suggesting related pages is off: {e:#}"),
     };
-    let mut retry = related.retry;
+    let mut backoff = Backoff::new(related.retry);
     loop {
-        match related.refresh(&state, &store).await {
+        let mut progress = false;
+        let result = related.refresh(&state, &store, &mut progress).await;
+        if progress || result.is_ok() {
+            backoff = Backoff::new(related.retry);
+        }
+        match result {
             Ok(()) => {
-                retry = related.retry;
                 related.next_change().await;
             }
             // TODO: search the vectors on disk instead (usearch can `view` a
@@ -355,16 +381,13 @@ pub async fn run(state: Arc<AppState>, related: Arc<Related>) {
                 return tracing::warn!("suggesting related pages is off: {e}");
             }
             Err(e) => {
-                let wait = match &e {
-                    RefreshError::Ai(ai::Error::RateLimited {
-                        retry_after: Some(t),
-                        ..
-                    }) => retry.max(*t),
-                    _ => retry,
+                let asked = match &e {
+                    RefreshError::Ai(ai::Error::RateLimited { retry_after, .. }) => *retry_after,
+                    _ => None,
                 };
+                let wait = backoff.next(asked);
                 tracing::warn!("embedding notes failed, next try in {wait:?}: {e:#}");
                 tokio::time::sleep(wait).await;
-                retry = (retry * 2).min(MAX_RETRY);
             }
         }
     }
@@ -400,6 +423,19 @@ fn free_memory() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waits_longer_after_each_failure_up_to_ten_minutes() {
+        let mut backoff = Backoff::new(Duration::from_secs(60));
+        let waits = [(); 7].map(|()| backoff.next(None).as_secs());
+        assert_eq!(waits, [60, 120, 240, 480, 600, 600, 600]);
+        // What the provider asks for counts if it's longer.
+        let mut backoff = Backoff::new(Duration::from_secs(60));
+        let asked = |s| Some(Duration::from_secs(s));
+        assert_eq!(backoff.next(asked(51)).as_secs(), 60);
+        assert_eq!(backoff.next(asked(3000)).as_secs(), 3000);
+        assert_eq!(backoff.next(None).as_secs(), 240);
+    }
 
     #[test]
     fn quantizing_keeps_the_direction() {
