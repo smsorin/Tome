@@ -235,7 +235,7 @@ The user's wish: a task can have a blocker, and then needs no deadline; and spar
 - **`blocker::`** is free text, like `next::`. With one, neither a next step nor a deadline is required, but both are allowed. Such a task is **Blocked**, a state and a group of its own on the Tasks page, so that undated blocked tasks don't hide among those waiting for a date.
 - **`type:: spark`** is a second kind of task, with the same properties, Mark done and Reopen. None of the properties is required.
 - **A deadline that is set still counts:** if it has passed or can't be read, a blocked task or a spark needs attention too.
-- **Missing fields** are shown as "—" in the banner only when they're required.
+- **Missing fields** are shown as "—" in the banner only when they're required. Since 2026-12-26, so is the blocker of every open task, though it's optional: the user had missed that tasks can have one. Clicking a missing field adds its line.
 - Sparks are listed last on the Tasks page, so they're seen in passing without asking for anything. Tracker doesn't bring them up otherwise.
 - `GET /api/task-names` now maps each name to its kind, for the SPARK badge.
 

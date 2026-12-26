@@ -484,6 +484,54 @@ describe('PageView', () => {
     expect(banner).toHaveTextContent('in 7 days')
   })
 
+  describe('a task without a blocker', () => {
+    const waiting: TaskInfo = { kind: 'task', state: 'waiting', next: 'call', blocker: null, deadline: '2026-12-31', days_left: 7, reasons: [] }
+    const properties = 'type:: task\nnext:: call\ndeadline:: 2026-12-31'
+    const open = async () => {
+      const fetch = mockFetch({
+        '/api/pages/T': withTask('T', properties, waiting),
+        'PUT /api/pages/T': (body: unknown) => ({
+          ...accept('pages/T.md')(body),
+          task: { ...waiting, state: 'blocked', blocker: 'the permit' },
+        }),
+      })
+      render(PageView, { title: 'T' })
+      const banner = await screen.findByRole('region', { name: 'Task' })
+      return { fetch, banner }
+    }
+    const clickBlocker = (banner: HTMLElement) => fireEvent.click(banner.querySelector('dd[data-key="blocker"]')!)
+
+    it('shows that it can have one, and adds it with a click', async () => {
+      const { fetch, banner } = await open()
+      expect([...banner.querySelectorAll('dt')].map((e) => e.textContent)).toEqual(['Blocker', 'Next', 'Deadline'])
+      expect(banner.querySelector('dd[data-key="blocker"]')).toHaveTextContent('—')
+      await clickBlocker(banner)
+      const ed = await editor()
+      expect(ed.state.doc.toString()).toBe(`${properties}\nblocker:: `)
+      expect(ed.state.selection.main.head).toBe(ed.state.doc.length)
+      type(ed, 'the permit')
+      await press(ed, 'Escape')
+      await waitFor(() => expect(puts(fetch)).toBe(1))
+      expect(sent(fetch).content).toBe(`${properties}\nblocker:: the permit\n\n- x\n`)
+      await waitFor(() => expect(screen.getByRole('region', { name: 'Task' })).toHaveTextContent('Blocked'))
+    })
+
+    it('leaves the file alone when nothing is typed', async () => {
+      const { fetch, banner } = await open()
+      await clickBlocker(banner)
+      await press(await editor(), 'Escape')
+      // Also when going on to the next block with the arrow key, and typing there.
+      await clickBlocker(screen.getByRole('region', { name: 'Task' }))
+      await press(await editor(), 'ArrowDown')
+      await waitFor(async () => expect((await editor()).state.doc.toString()).toBe('x'))
+      expect(puts(fetch)).toBe(0)
+      type(await editor(), '!')
+      await press(await editor(), 'Escape')
+      await waitFor(() => expect(puts(fetch)).toBe(1))
+      expect(sent(fetch).content).toBe(`${properties}\n\n- !x\n`)
+    })
+  })
+
   it('shows a spark without asking for anything', async () => {
     const task: TaskInfo = { kind: 'spark', state: 'idea', next: null, blocker: null, deadline: null, days_left: null, reasons: [] }
     mockFetch({ '/api/pages/S': withTask('S', 'type:: spark', task) })
