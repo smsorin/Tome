@@ -23,6 +23,9 @@
   const SORT_KEY = 'tracker:pages-sort'
   // Most recent first unless the user chose names.
   let recent = $state(localStorage.getItem(SORT_KEY) !== 'name')
+  const PAGES_KEY = 'tracker:pages-open'
+  /** The page list in the sidebar. On phones it's in the menu, and always open. */
+  let pagesOpen = $state(localStorage.getItem(PAGES_KEY) === '1')
   // The server's date (D-009); the browser's until it arrives.
   let today = $state(localToday())
 
@@ -99,6 +102,11 @@
     localStorage.setItem(SORT_KEY, recent ? 'recent' : 'name')
   }
 
+  function togglePages() {
+    pagesOpen = !pagesOpen
+    localStorage.setItem(PAGES_KEY, pagesOpen ? '1' : '0')
+  }
+
   function onclick(event: MouseEvent) {
     if (interceptLinkClick(event)) menuOpen = false
   }
@@ -112,7 +120,7 @@
     href="/today"
     aria-label="Today"
     title="Today's journal"
-    aria-current={route.name === 'today' ? 'page' : undefined}><Icon name="calendar" /></a
+    aria-current={route.name === 'today' || route.name === 'home' ? 'page' : undefined}><Icon name="calendar" /></a
   >
   <a
     class="icon-button"
@@ -158,8 +166,9 @@
       <div class="sidebar-top nav-buttons">{@render navButtons()}</div>
       <h2>Journals</h2>
       <Calendar {journals} {today} />
-      <div class="pages-head">
-        <h2>Pages</h2>
+      <div class={['pages-head', { closed: !pagesOpen }]}>
+        <h2 class="phone-only">Pages</h2>
+        <h2 class="desktop-only"><button class="pages-toggle" aria-expanded={pagesOpen} onclick={togglePages}>Pages</button></h2>
         <button
           class="sort-toggle"
           aria-pressed={recent}
@@ -200,7 +209,7 @@
         <p class="error">{error}</p>
       {/if}
       {#if route.name === 'today'}
-        <PageView today />
+        <PageView today write />
       {:else if route.name === 'tasks'}
         <TasksPage />
       {:else if route.name === 'search'}
@@ -210,7 +219,8 @@
           <PageView title={route.title} />
         {/key}
       {:else}
-        <p class="hint">Pick a page or journal from the sidebar.</p>
+        <!-- No cursor, or phones would open the keyboard each time the app is opened. -->
+        <PageView today />
       {/if}
     </main>
   </div>

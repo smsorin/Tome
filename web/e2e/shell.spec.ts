@@ -1,8 +1,9 @@
 import { expect, test } from './fixtures.ts'
 
-test('home: sidebar and hint', async ({ page }) => {
+test("home: today's journal, without a cursor", async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('Pick a page')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: '2026/12/24' })).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page).toHaveScreenshot('home.png', { fullPage: true })
 })
 
@@ -34,8 +35,15 @@ test('the calendar moves between months and opens journals', async ({ page, isMo
 
 test('pages sort by recent edits and journal mentions, or by name', async ({ page, isMobile }) => {
   await page.goto('/')
-  if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
   const nav = page.getByRole('navigation')
+  if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
+  else {
+    // Closed at first, and then as it was left.
+    await expect(nav.getByRole('listitem')).toHaveCount(0)
+    await nav.getByRole('button', { name: 'Pages' }).click()
+    await expect(nav.getByRole('button', { name: 'Recent' })).toBeVisible()
+    await page.reload()
+  }
   const names = nav.getByRole('listitem')
   // Mentioned in the 24th's journal, then the latest edits, then the rest by name.
   await expect(names).toHaveText([

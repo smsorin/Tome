@@ -38,8 +38,8 @@
   // Shown in the task banner instead of as page properties.
   const TASK_KEYS = ['type', 'next', 'blocker', 'deadline']
 
-  /** `today`: open today's journal (server date) with the cursor in a new block at the end (J1). */
-  let { title = '', today = false }: { title?: string; today?: boolean } = $props()
+  /** `today`: open today's journal (server date), and with `write`, put the cursor in a new block at the end (J1). */
+  let { title = '', today = false, write = false }: { title?: string; today?: boolean; write?: boolean } = $props()
 
   let page = $state<PageData | null>(null)
   let error = $state<string | null>(null)
@@ -109,7 +109,7 @@
     saver?.dispose()
     saver = new Saver({ title: p.title, version: queued?.base ?? p.version, content: currentContent, saved, typing, queued })
     void saver.retry()
-    if (today && !hasConflict(content)) {
+    if (write && !hasConflict(content)) {
       raw = false
       startAppend()
     }

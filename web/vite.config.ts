@@ -15,7 +15,7 @@ const pwa = VitePWA({
     name: 'Tracker',
     short_name: 'Tracker',
     description: 'Notes, journals and tasks',
-    start_url: '/today',
+    start_url: '/',
     scope: '/',
     display: 'standalone',
     background_color: '#ffffff',

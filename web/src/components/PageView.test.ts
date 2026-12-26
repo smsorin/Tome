@@ -1116,7 +1116,7 @@ describe('PageView editing', () => {
     const today = view({ title: '2026/12/24', kind: 'journal', content: '- morning\n', aliases: [], backlinks: [] })
     const fetch = mockFetch({ '/api/journals/today': today, 'PUT /api/pages/2026%2F12%2F24': accept('journals/2026_12_24.md') })
     localStorage.setItem('tracker:raw:2026/12/24', '1')
-    render(PageView, { today: true })
+    render(PageView, { today: true, write: true })
     const ed = await editor()
     expect(ed.state.doc.toString()).toBe('')
     expect(document.title).toBe('2026/12/24 · Tracker')
@@ -1271,7 +1271,7 @@ describe('PageView editing', () => {
     it("on Today, keeps the cursor in the empty block, and moves on to a new day's journal", async () => {
       const day = (title: string, content: string) => ({ ...simple(content), title, kind: 'journal' as const })
       mockFetch({ '/api/journals/today': day('2026/12/24', '- morning\n') })
-      render(PageView, { today: true })
+      render(PageView, { today: true, write: true })
       const ed = await editor()
       const fetch = mockFetch({ '/api/journals/today': day('2026/12/24', '- morning\n') })
       shown()

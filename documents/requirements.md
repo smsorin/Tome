@@ -13,7 +13,7 @@ IDs are for cross-referencing in issues and commits.
 - **S8** Settings of a notes directory are in an optional TOML file, `.tracker`, in its root. A mistake in it stops the server from starting, with the line and the reason. API keys are never read from it, only from environment variables (D-040).
 
 ## Browsing
-- **B1** List all pages (sortable and filterable by name, with recently modified first as an option). The sidebar lists the most recent pages first by default; a small **Recent** toggle (remembered per browser) switches to listing them by name. Recent is the later of the day the page was last edited and the date of the latest journal that mentions it. Filtering is not done yet.
+- **B1** List all pages (sortable and filterable by name, with recently modified first as an option). The sidebar lists the most recent pages first by default; a small **Recent** toggle (remembered per browser) switches to listing them by name. Recent is the later of the day the page was last edited and the date of the latest journal that mentions it. On desktop the list can be closed with a click on **Pages**, is closed at first, and stays as it was left (per browser); on phones it's in the menu. Filtering is not done yet.
 - **B2** List journals in reverse chronological order, with infinite scroll through previous days like LogSeq's journal view.
 - **B3** Open any page or journal by name.
 - **B4** Namespaced pages (`a/b/c`) are shown with their hierarchy.
@@ -31,7 +31,7 @@ IDs are for cross-referencing in issues and commits.
 - **R8** Renaming a page rewrites the references to it. *(Not built yet, FR-8.)*
 
 ## Journal
-- **J1** A **Today** button that's always visible (header on mobile, sidebar on desktop). It opens today's journal **immediately**, with the cursor in a new empty block at the end, ready to type. Journal pages are small, so this must feel instant.
+- **J1** A **Today** button that's always visible (header on mobile, sidebar on desktop). It opens today's journal **immediately**, with the cursor in a new empty block at the end, ready to type. Journal pages are small, so this must feel instant. Opening Tracker (`/`) shows today's journal too, but without a cursor, so that phones keep their keyboard closed (D-057).
 - **J2** Today's journal file is created on first write if it doesn't exist, with the filename format from the graph's config (default `yyyy_MM_dd.md`).
 - **J5** "Today" is always the **server's date** (server timezone), also when the client is offline or in another timezone.
 - **J3** No separate quick-add widget. **Offline:** if today's page isn't cached, show an empty page right away and let the user type. The edit is based on the last known version and reconciled by the jj merge path when back online. Never block typing on the network. *(Done, D-031.)*

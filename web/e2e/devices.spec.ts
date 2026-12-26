@@ -33,7 +33,7 @@ test.describe('approval', () => {
     // Every project's browser is a separate device, approved under its own name.
     execFileSync(tracker, ['devices', 'allow', code, '--name', info.project.name, '--dir', DEVICES_GRAPH])
     await page.reload()
-    await expect(page.getByText('Pick a page')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: '2026/12/24' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Access denied' })).toHaveCount(0)
 
     execFileSync(tracker, ['devices', 'revoke', info.project.name, '--dir', DEVICES_GRAPH])
