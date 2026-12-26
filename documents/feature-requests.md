@@ -57,7 +57,9 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 ## FR-5 — Never change what the user is editing (2026-12-26, requested; a bug)
 **Wish:** something keeps changing the page while a block is being edited. That's a general no-no: what has the user's focus only changes by what the user does (a key, a click on a suggestion). Fixes can be made once the focus has left the block.
 
-The user sees it as new lines being eaten.
+The user sees it as new lines being eaten, with nothing else changing the files.
+
+**Cause of the eaten lines, fixed on 2026-12-26** (commit ded4b195, D-053): it was the renderer. An empty bullet was drawn without any height once the cursor left it, so of several Enters in a row only the first seemed to work, though all were in the file. Measured: after Enter three times, the next block was one line lower instead of three. To be confirmed by the user with a new image. What's below is still to be built.
 
 **Notes:** while editing, the page is replaced when:
 - a save was merged with a change made elsewhere (another tab or device, LogSeq): the editor is made anew, with the cursor where editing began. **Reproduced** (2026-12-26): with another block changed elsewhere, new lines typed at the end of a block disappear about a second later, and the cursor jumps. Without a change elsewhere, autosave leaves the text and the cursor alone. (It did eat new lines until 2026-12-25 09:40, commit 510f9676.) D-027 allows this; the wish overrules it.
@@ -71,6 +73,7 @@ What it takes:
 - What was held back, or not refreshed, is shown when the focus leaves.
 
 **Open:**
+- Empty lines *inside* a block (Shift-Enter) are drawn as Markdown does: several in a row look like one, and those at the end aren't shown, nor when the block is opened again, though they stay in the file. Keep that, or show every line as typed?
 - Today opens with the cursor in an empty new block. Should the page around it still refresh when the app is shown again, as long as nothing was typed? Otherwise a phone left on Today would keep showing old text.
 
 ## FR-6 — Collapsible page list (2026-12-26, requested)
