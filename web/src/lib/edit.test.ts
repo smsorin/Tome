@@ -7,9 +7,11 @@ import {
   indentUnit,
   mergeDown,
   mergeUp,
+  moveBlock,
   outdentBlock,
   segments,
   segmentText,
+  segmentTexts,
   setSegmentText,
   splitBlock,
   switchMarker,
@@ -170,6 +172,56 @@ describe('mergeDown (Delete at the end)', () => {
 
   it('does nothing in the last block', () => {
     expect(mergeDown('- a\n', 0, 'a')).toBeNull()
+  })
+})
+
+describe('moveBlock', () => {
+  const page = '- a\n\t- a1\n\t  more\n\t\t- a2\n- b\n- c\n'
+  const move = (content: string, i: number, before: number, depth: number) => moveBlock(content, i, before, depth)?.content ?? null
+
+  it('takes along what is under it', () => {
+    expect(moveBlock(page, 1, 5, 0)).toEqual({ content: '- a\n- b\n- c\n- a1\n  more\n\t- a2\n', index: 3 })
+    expect(moveBlock(page, 0, 5, 1)).toEqual({ content: '- b\n- c\n\t- a\n\t\t- a1\n\t\t  more\n\t\t\t- a2\n', index: 2 })
+    expect(moveBlock(page, 4, 0, 0)).toEqual({ content: '- c\n- a\n\t- a1\n\t  more\n\t\t- a2\n- b\n', index: 0 })
+  })
+
+  it('changes only the depth in the same place', () => {
+    expect(move(page, 3, 4, 1)).toBe(page.replace('- b', '\t- b'))
+    expect(move(page, 3, 3, 2)).toBe(page.replace('- b', '\t\t- b'))
+    expect(move(page, 1, 2, 1)).toBe(page)
+  })
+
+  it('keeps the indentation, line endings and end of the file', () => {
+    expect(move('- a\r\n  - b\r\n- c', 2, 1, 1)).toBe('- a\r\n  - c\r\n  - b')
+    expect(move('tags:: x\n\nHello\n\n- a\n\n- b\n', 3, 2, 0)).toBe('tags:: x\n\nHello\n\n- b\n- a\n\n')
+  })
+
+  it('refuses what would change other blocks', () => {
+    expect(move('- a\n- ```\n  open\n', 1, 0, 0)).toBeNull() // would take in the one below
+    expect(move('- a\n- key:: value\n', 1, 0, 0)).toBeNull() // would be the page's properties
+    expect(move('- a\n- b\n', 0, 0, 1)).toBeNull() // under nothing
+  })
+
+  it('moves any block anywhere, and changes nothing else', () => {
+    // Every move on a page with some of everything.
+    const page = 'Intro\n- a\n  k:: v\n\t- b\n\n\t\t- c\n- ```\n  - code\n  ```\n\t- d\n- e\n'
+    const texts = segmentTexts(page)
+    let moves = 0
+    for (let i = 1; i < texts.length; i++) {
+      for (let before = 1; before <= texts.length; before++) {
+        for (let depth = 0; depth < 4; depth++) {
+          const moved = moveBlock(page, i, before, depth)
+          if (!moved) continue
+          moves++
+          expect(segmentTexts(moved.content)[moved.index]).toBe(texts[i])
+          expect(segments(moved.content)[moved.index].depth).toBe(depth)
+          expect(segmentTexts(moved.content).sort()).toEqual([...texts].sort())
+          expect(moved.content.length - moved.content.replaceAll('\t', '').length).toBeLessThan(20)
+          expect(moved.content.replaceAll('\t', '').split('\n').sort()).toEqual(page.replaceAll('\t', '').split('\n').sort())
+        }
+      }
+    }
+    expect(moves).toBeGreaterThan(40)
   })
 })
 

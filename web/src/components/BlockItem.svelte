@@ -13,6 +13,7 @@
     onedit,
     onswitch,
     onword,
+    movable = false,
     veil,
   }: {
     node: BlockNode
@@ -23,6 +24,8 @@
     onswitch?: (segment: number) => void
     /** A word marked by lib/spelling.ts was clicked: the `n`-th in the block. */
     onword?: (segment: number, n: number, word: HTMLElement) => void
+    /** Its dot can be dragged (Outline.svelte). */
+    movable?: boolean
     /** Top-level blocks: set when blurred (lib/privacy.svelte.ts). */
     veil?: string
   } = $props()
@@ -40,7 +43,8 @@
   }
 </script>
 
-<li class={["block", { preamble: node.block.preamble, editing: editing === segment }]} data-veiled={veil}>
+<li class={["block", { preamble: node.block.preamble, editing: editing === segment }]} data-veiled={veil} data-segment={segment}>
+  {#if movable && !node.block.preamble}<span class="handle" aria-hidden="true"></span>{/if}
   {#if editing === segment && editor}
     {@render editor()}
   {:else}
@@ -52,7 +56,7 @@
   {#if node.children.length}
     <ul class="blocks">
       {#each node.children as child (child.block.line)}
-        <BlockItem node={child} {offset} {editing} {editor} {onedit} {onswitch} {onword} />
+        <BlockItem node={child} {offset} {editing} {editor} {onedit} {onswitch} {onword} {movable} />
       {/each}
     </ul>
   {/if}

@@ -196,6 +196,45 @@ export function outdentBlock(content: string, i: number, text: string, cursor: n
   return { content: fromDoc(doc), focus: i, cursor }
 }
 
+/**
+ * Moves block `i`, with those under it, to just before segment `before` (the
+ * number of segments: to the end), at `depth`. Null if that can't be done
+ * without changing other blocks.
+ */
+export function moveBlock(content: string, i: number, before: number, depth: number): { content: string; index: number } | null {
+  const segs = segments(content)
+  const end = subtreeEnd(segs, i)
+  if (before > i && before < end) before = end
+  const count = end - i
+  const doc = toDoc(content)
+  const lineOf = (k: number) => (k < segs.length ? segs[k].start : doc.lines.length)
+
+  // Indented like the first other block under the same parent.
+  const others = segs.flatMap((s, k) => (k < i || k >= end ? [{ ...s, index: k }] : []))
+  let parent = null
+  for (const s of others) if (s.index < before && s.kind === 'block' && s.depth === depth - 1) parent = s
+  if (depth > 0 && !parent) return null
+  const sibling = others.find((s) => s.kind === 'block' && s.depth === depth && s.parent === (parent?.index ?? null))
+  const indent = sibling?.indent ?? (parent ? parent.indent + indentUnit(content) : '')
+
+  const old = segs[i].indent
+  const own = doc.lines
+    .slice(lineOf(i), lineOf(end))
+    .map((l) => (isBlank(l) ? l : l.startsWith(old) ? indent + l.slice(old.length) : indent + stripWs(l, old.length)))
+  const rest = [...doc.lines.slice(0, lineOf(i)), ...doc.lines.slice(lineOf(end))]
+  rest.splice(before > i ? lineOf(before) - own.length : lineOf(before), 0, ...own)
+  const moved = fromDoc({ ...doc, lines: rest })
+
+  // Whatever can go wrong (an open code fence, properties that would become
+  // the page's, odd indentation) shows in the outline.
+  const index = before > i ? before - count : before
+  const shape = (s: Segment, deeper = 0) => `${s.kind} ${s.depth + deeper}`
+  const expected = others.map((s) => shape(s))
+  expected.splice(index, 0, ...segs.slice(i, end).map((s) => shape(s, depth - segs[i].depth)))
+  const got = segments(moved).map((s) => shape(s))
+  return got.join() === expected.join() ? { content: moved, index } : null
+}
+
 /** Backspace at the start of block `i`: appends its text to the previous block. */
 export function mergeUp(content: string, i: number, text: string): Edit | null {
   const segs = segments(content)

@@ -1537,3 +1537,147 @@ describe('PageView: spelling', () => {
     expect(marked(container)).toEqual([])
   })
 })
+
+describe('PageView: moving blocks and undo', () => {
+  const path = '/api/pages/Project%20Alpha'
+  const page = (content: string) => view({ content, backlinks: [] })
+  const texts = (container: HTMLElement) => [...container.querySelectorAll('.block-body')].map((b) => b.textContent!.trim())
+  const undoButton = () => screen.queryByRole('button', { name: 'Undo the last change' })
+  const handle = (container: HTMLElement, n: number) => container.querySelectorAll<HTMLElement>('.handle')[n]
+  const lastSaved = (fetch: ReturnType<typeof mockFetch>) => sent(fetch, puts(fetch) - 1).content
+
+  /** Each block's own line is 20px high, and 40px further right per level. */
+  function layout(container: HTMLElement) {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const item = this.closest('.block')
+      const n = item ? [...container.querySelectorAll('.block')].indexOf(item) : 0
+      let left = 0
+      for (let up = item?.parentElement?.closest('.block'); up; up = up.parentElement?.closest('.block')) left += 40
+      return new DOMRect(left, 20 * n, 200, 20)
+    })
+  }
+  // jsdom has no PointerEvent with coordinates.
+  const point = (el: Element, type: string, x: number, y: number) =>
+    fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+  async function drag(from: HTMLElement, x: number, y: number, end = 'pointerup') {
+    await point(from, 'pointerdown', 0, 300)
+    await point(from, 'pointermove', 1, 301)
+    await point(from, 'pointermove', x, y)
+    if (end) await point(from, end, x, y)
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it('moves a block by its dot, and takes it back', async () => {
+    const fetch = mockFetch({ [path]: page('- a\n\t- a1\n- b\n- c\n'), [`PUT ${path}`]: accept() })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await screen.findByText('a1')
+    layout(container)
+    expect(undoButton()).toBeNull()
+
+    await drag(handle(container, 0), 0, 75, '')
+    expect(container.querySelector('.drop')).toHaveStyle({ top: '80px', left: '0px' })
+    expect(container.querySelector('.dragged')).toHaveTextContent('a')
+    await point(handle(container, 0), 'pointerup', 0, 75)
+    expect(container.querySelector('.drop, .dragged')).toBeNull()
+    expect(texts(container)).toEqual(['b', 'c', 'a', 'a1'])
+    await waitFor(() => expect(lastSaved(fetch)).toBe('- b\n- c\n- a\n\t- a1\n'))
+
+    await fireEvent.click(undoButton()!)
+    expect(texts(container)).toEqual(['a', 'a1', 'b', 'c'])
+    expect(undoButton()).toBeNull()
+    await waitFor(() => expect(lastSaved(fetch)).toBe('- a\n\t- a1\n- b\n- c\n'))
+
+    // Further right: under the one above it.
+    await drag(handle(container, 3), 42, 65)
+    await waitFor(() => expect(lastSaved(fetch)).toBe('- a\n\t- a1\n- b\n\t- c\n'))
+  })
+
+  it('moves nothing if the drag is given up, or goes nowhere', async () => {
+    const fetch = mockFetch({ [path]: page('- a\n- b\n'), [`PUT ${path}`]: accept() })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await screen.findByText('b')
+    layout(container)
+    await drag(handle(container, 0), 0, 75, 'pointercancel')
+    await drag(handle(container, 0), 0, 75, '')
+    await fireEvent.keyDown(window, { key: 'Escape' })
+    await point(handle(container, 0), 'pointerup', 0, 75)
+    await drag(handle(container, 0), 0, 5)
+    await point(handle(container, 0), 'pointerdown', 0, 0)
+    await point(handle(container, 0), 'pointerup', 0, 0)
+    await point(screen.getByText('a'), 'pointerdown', 0, 0)
+    expect(texts(container)).toEqual(['a', 'b'])
+    expect(undoButton()).toBeNull()
+    expect(puts(fetch)).toBe(0)
+  })
+
+  it('leaves the block being edited before it moves one', async () => {
+    const fetch = mockFetch({ [path]: page('- a\n- b\n'), [`PUT ${path}`]: accept() })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await fireEvent.click(await screen.findByText('a'))
+    layout(container)
+    type(await editor(), '!')
+    await drag(handle(container, 1), 0, 5)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await waitFor(() => expect(lastSaved(fetch)).toBe('- b\n- a!\n'))
+  })
+
+  it('scrolls when dragged to the edge', async () => {
+    mockFetch({ [path]: page('- a\n- b\n') })
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await screen.findByText('b')
+    layout(container)
+    await drag(handle(container, 1), 0, 5, '')
+    await waitFor(() => expect(scrollBy).toHaveBeenCalled())
+    expect(scrollBy.mock.calls[0][1]).toBeLessThan(0)
+  })
+
+  it('undoes one change after the other with Ctrl+Z', async () => {
+    const fetch = mockFetch({ [path]: page('- TODO one\n- two\n'), [`PUT ${path}`]: accept() })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    const undo = (el: Element | Window) => fireEvent.keyDown(el, { key: 'z', ctrlKey: true })
+    await fireEvent.click(await screen.findByRole('button', { name: 'TODO' }))
+    await fireEvent.click(screen.getByText('two'))
+    type(await editor(), ' more')
+    press(await editor(), 'Enter')
+    press(await editor(), 'Tab')
+    expect(container.querySelectorAll('.block')).toHaveLength(3)
+    // In the editor: goes on where the change was made.
+    await undo((await editor()).contentDOM)
+    await undo((await editor()).contentDOM)
+    expect((await editor()).state.doc.toString()).toBe('two')
+    press(await editor(), 'Escape')
+    await undo(window)
+    expect(screen.getByRole('button', { name: 'TODO' })).toBeInTheDocument()
+    await waitFor(() => expect(lastSaved(fetch)).toBe('- TODO one\n- two\n'))
+    await undo(window) // nothing left
+    // Other fields have their own undo.
+    const field = document.body.appendChild(document.createElement('input'))
+    await fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
+    await undo(field)
+    field.remove()
+    expect(screen.getByRole('button', { name: 'DOING' })).toBeInTheDocument()
+  })
+
+  it('takes back what was just typed, from the toolbar', async () => {
+    mockFetch({ [path]: page('- a\n'), [`PUT ${path}`]: accept() })
+    render(PageView, { title: 'Project Alpha' })
+    await fireEvent.click(await screen.findByText('a'))
+    type(await editor(), 'bc')
+    await fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect((await editor()).state.doc.toString()).toBe('a')
+  })
+
+  it('undoes an edit of the raw view as one change', async () => {
+    mockFetch({ [path]: page('- a\n'), [`PUT ${path}`]: accept() })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await fireEvent.click(await screen.findByRole('button', { name: 'Raw' }))
+    type(await editor('Edit page'), '- new\n')
+    type(await editor('Edit page'), '- newer\n')
+    expect(undoButton()).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: 'Rendered' }))
+    expect(texts(container)).toEqual(['new', 'newer', 'a'])
+    await fireEvent.click(undoButton()!)
+    expect(texts(container)).toEqual(['a'])
+  })
+})
