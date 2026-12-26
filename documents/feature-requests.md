@@ -139,3 +139,23 @@ What it takes:
 - How the ranked ones are shown: as a group of their own above the first results, or the first results put in the new order? (Proposed: a group of their own, "Most relevant", so that nothing moves around.)
 - Does the block alone say enough, or should the bullets above it be sent along? Short blocks ("ask him about it") mean little by themselves. (To be tried in 4.)
 - Clicking a fragment: open its page, which leaves the block, or insert a link to it? (Proposed: open it.)
+
+## FR-10 — Resolve conflicts automatically (2026-12-26, requested)
+**Wish:** new blocks competing for the last spot on a page will be very common. The backend should try to resolve that by itself. Other conflicts should also be resolved with a library when possible.
+
+**Notes:**
+- Saves are merged by line with `diffy`, by git's rules (D-026). Tried with git: all of these conflict, though people would see none: a block added at the end on both sides; the last block edited on one side and one added after it on the other; two neighbouring blocks edited; different words changed in one block.
+- The first is a known limit of today's journal written on two devices (D-031).
+- The merge is one function on the server (`crates/tracker/src/write.rs`), so this needs no change to saving, the outbox or the app.
+- Proposed, each step only for what the one before leaves in conflict:
+  1. **By line,** as now.
+  2. **By block:** Tracker knows the blocks. Blocks added in the same place on both sides are all kept, and edits of different blocks don't conflict. Small enough to write ourselves.
+  3. **By word, in one block:** a library. `reconcile-text` merges words, needs only the three texts and never leaves markers. It's young (0.x), so its licence, dependencies and results are to be checked first.
+  4. **Markers,** as now, for what's left.
+- A word merge can give a sentence nobody wrote, without anybody noticing. So real overlaps (the same words changed on both sides, or a block edited on one side and deleted on the other) should stay conflicts.
+- With auto-commit (FR-3), what was there before a merge can be found again.
+- Fewer conflicts also make FR-5 easier, and the pages an offline device sends after a rename (FR-8).
+
+**Open:**
+- Of two blocks added in the same spot, which comes first? (Proposed: the one that was saved first, so what's already on the page doesn't move.)
+- The same words changed on both sides: keep the markers, or keep both versions as two blocks? (Proposed: two blocks under each other, with a notice, as markers turn the whole page raw.)
