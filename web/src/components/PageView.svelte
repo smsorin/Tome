@@ -9,6 +9,7 @@
     indentBlock,
     mergeDown,
     mergeUp,
+    moveBlock,
     outdentBlock,
     segments,
     segmentText,
@@ -32,6 +33,7 @@
   import { Saver } from '../lib/saver.svelte'
   import { correct, replaceWord, withMarks, wordOf, type Mark, type Marked } from '../lib/spelling'
   import Backlinks from './Backlinks.svelte'
+  import Icon from './Icon.svelte'
   import Editor, { type EditorKey } from './Editor.svelte'
   import Outline from './Outline.svelte'
   import PageTitle from './PageTitle.svelte'
@@ -76,6 +78,11 @@
   /** Content before it was edited in the raw view; null if it wasn't. */
   let rawBefore: string | null = null
   let keys = 0
+  /** What `content` was before each change made here, and what was edited then: to undo them (D-062). */
+  let steps = $state.raw<{ content: string; editing: { index: number; cursor: number } | null }[]>([])
+  const MAX_STEPS = 100
+  /** A block's dot is pressed: the blocks stay where they are. */
+  let grabbed = false
   /** Edited since it was opened: only then is it tidied when it's left. */
   let edited = false
   /** What's being edited was typed into: its spelling is checked when it's left. */
@@ -114,6 +121,7 @@
     missing = false
     page = p
     content = queued?.content ?? p.content
+    steps = []
     rawBefore = null
     document.title = `${p.title} · Tracker`
     raw = localStorage.getItem(rawStorageKey(p.title)) === '1'
@@ -161,7 +169,7 @@
   })
 
   /** Something here isn't on the server yet, or is being typed: then it's left alone, and merged when saved. */
-  const busy = () => destroyed || moving || !saver!.clean || typing()
+  const busy = () => destroyed || moving || grabbed || !saver!.clean || typing()
 
   /** The cursor is in a new block at the end that nothing was typed into yet. */
   const appending = () => editing !== null && beforeAppend !== null && segs[editing.index].kind === 'block'
@@ -192,6 +200,7 @@
   function replace(text: string) {
     const again = appending()
     content = text
+    steps = [] // they'd undo what came from elsewhere
     rawBefore = null
     draft = null
     editing = null
@@ -268,8 +277,14 @@
     if (i < 0) return
     marks = new Map(marks).set(text, found)
     if (text === old) return
-    content = setSegmentText(content, i, text)
-    if (beforeAppend !== null) beforeAppend = setSegmentText(beforeAppend, i, text)
+    const appended = beforeAppend && setSegmentText(beforeAppend, i, text)
+    if (appended === null) change(setSegmentText(content, i, text))
+    else {
+      const all = setSegmentText(content, i, text)
+      change(appended)
+      content = all
+      beforeAppend = appended
+    }
     changed()
   }
 
@@ -298,11 +313,59 @@
     touched = false
   }
 
+  /** Changes `content` in a way that can be undone. An empty block added for typing into is no change. */
+  function change(text: string) {
+    const before = beforeAppend ?? content
+    content = text
+    if (text === before) return
+    const at = editing && { index: editing.index, cursor: editing.cursor }
+    steps = [...steps.slice(1 - MAX_STEPS), { content: before, editing: at }]
+  }
+
+  /** Takes the last change back. `edit`: goes on editing where that was. */
+  function undo(edit = false) {
+    commit()
+    const last = steps.at(-1)
+    if (!last || rawView) return
+    steps = steps.slice(0, -1)
+    word = null
+    editing = null
+    beforeAppend = null
+    content = last.content
+    if (edit && last.editing && last.editing.index < segs.length) editing = { ...last.editing, key: ++keys }
+    changed()
+    if (!editing) leave()
+  }
+
+  function onUndoKey(e: KeyboardEvent) {
+    if (e.key !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.defaultPrevented) return
+    // Text fields have an undo of their own; the block editor calls `undo` itself.
+    if ((e.target as Element).closest?.('input, textarea, [contenteditable]') || steps.length === 0) return
+    e.preventDefault()
+    undo()
+  }
+
+  /** Drops a dragged block. */
+  function move(index: number, before: number, depth: number) {
+    const moved = moveBlock(content, index, before, depth)
+    if (!moved || moved.content === content) return
+    change(moved.content)
+    privacy.open = null // blocks have moved
+    changed()
+    leave()
+  }
+
+  function grab(held: boolean) {
+    if (held && editing) stopEdit()
+    grabbed = held
+    if (!held) settle()
+  }
+
   function putDraft() {
     if (!editing || draft === null) return
     const text = draft
     draft = null
-    content = deadline.resolve(setSegmentText(content, editing.index, text), content)
+    change(deadline.resolve(setSegmentText(content, editing.index, text), content))
     // Clearing page properties or text before the first bullet removes that segment.
     if (segs.length === 0) editing = null
     else editing.index = Math.min(editing.index, segs.length - 1)
@@ -382,7 +445,7 @@
     if (editing) stopEdit()
     const switched = switchMarker(content, index)
     if (switched === null) return
-    content = switched
+    change(switched)
     changed()
   }
 
@@ -447,8 +510,8 @@
 
   function apply(edit: Edit) {
     draft = null
+    change(edit.content)
     beforeAppend = null
-    content = edit.content
     editing = { index: edit.focus, cursor: edit.cursor, key: ++keys }
     changed()
   }
@@ -509,6 +572,9 @@
       case 'escape':
         stopEdit()
         return true
+      case 'undo':
+        if (steps.length) undo(true)
+        return true
     }
   }
 
@@ -548,7 +614,9 @@
 
   function toggleRaw() {
     stopEdit()
-    content = currentContent()
+    const text = currentContent()
+    if (rawBefore !== null) content = rawBefore
+    change(text)
     rawBefore = null
     raw = !raw
     rawFocus = true
@@ -574,6 +642,8 @@
     }
   })
 </script>
+
+<svelte:window onkeydown={onUndoKey} />
 
 {#snippet blockEditor()}
   {#key editing!.key}
@@ -664,6 +734,8 @@
         onedit={clickEdit}
         onswitch={clickMarker}
         onword={openWord}
+        ongrab={grab}
+        onmove={move}
       />
       {#if word}
         {#key word}
@@ -683,6 +755,7 @@
       <div class="edit-toolbar" role="toolbar" aria-label="Block">
         <button onmousedown={(e) => e.preventDefault()} onclick={() => onkey('outdent', draft ?? segmentText(content, editing!.index), editing!.cursor)}>Outdent</button>
         <button onmousedown={(e) => e.preventDefault()} onclick={() => onkey('indent', draft ?? segmentText(content, editing!.index), editing!.cursor)}>Indent</button>
+        <button onmousedown={(e) => e.preventDefault()} onclick={() => undo(true)}>Undo</button>
         <button onmousedown={(e) => e.preventDefault()} onclick={stopEdit}>Done</button>
       </div>
     {/if}
@@ -692,6 +765,9 @@
     {/if}
     {#if page.backlinks.length}
       <Backlinks groups={page.backlinks} />
+    {/if}
+    {#if steps.length && !rawView}
+      <button class="undo" title="Undo" aria-label="Undo the last change" onclick={() => undo()}><Icon name="undo" /></button>
     {/if}
   </article>
 {:else}

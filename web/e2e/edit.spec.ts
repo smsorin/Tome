@@ -513,3 +513,33 @@ test('spelling is corrected once a block is left', async ({ page }, info) => {
   const saved = await (await page.request.get(api(title))).json()
   expect(saved.content).toMatch(/^- Things to do\n- Ask \*\*Bob\*\* about teh \w+, tomorrow\n- Still the one being written\n$/)
 })
+
+test('drag a block by its dot, and undo', async ({ page }, info) => {
+  const title = pageName(info, 'Drag')
+  const before = '- Groceries\n\t- Milk\n\t- Bread\n- Call the plumber\n- Weekend plans\n\t- Hike\n'
+  await put(page.request, title, before)
+  await page.goto(url(title))
+  const dot = async (text: string) => {
+    const item = page.locator('.block').filter({ has: page.locator(':scope > .block-body', { hasText: text }) }).last()
+    const box = (await item.locator('> .handle').boundingBox())!
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const from = await dot('Call the plumber')
+  const to = await dot('Hike')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 10, to.y + 5)
+  await page.mouse.move(to.x, to.y + 5)
+  await expect(page.locator('.drop')).toBeVisible()
+  await shot(page, 'drag.png')
+  await page.mouse.up()
+  await page.mouse.move(0, 0)
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await shot(page, 'dragged.png')
+  const content = async () => (await (await page.request.get(api(title))).json()).content
+  expect(await content()).toBe('- Groceries\n\t- Milk\n\t- Bread\n- Weekend plans\n\t- Hike\n\t- Call the plumber\n')
+
+  await page.getByRole('button', { name: 'Undo the last change' }).click()
+  await expect(page.getByRole('button', { name: 'Undo the last change' })).toHaveCount(0)
+  await expect.poll(content).toBe(before)
+})

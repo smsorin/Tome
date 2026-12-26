@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type EditorKey = 'enter' | 'indent' | 'outdent' | 'mergeUp' | 'mergeDown' | 'up' | 'down' | 'escape'
+  export type EditorKey = 'enter' | 'indent' | 'outdent' | 'mergeUp' | 'mergeDown' | 'up' | 'down' | 'escape' | 'undo'
 </script>
 
 <script lang="ts">
@@ -12,7 +12,7 @@
     startCompletion,
     type CompletionContext,
   } from '@codemirror/autocomplete'
-  import { defaultKeymap, history, historyKeymap, insertTab } from '@codemirror/commands'
+  import { defaultKeymap, history, historyKeymap, insertTab, undoDepth } from '@codemirror/commands'
   import { EditorState } from '@codemirror/state'
   import { EditorView, keymap, type KeyBinding } from '@codemirror/view'
   import { untrack } from 'svelte'
@@ -106,6 +106,8 @@
     const onLastLine = (view: EditorView) =>
       view.state.doc.lineAt(view.state.selection.main.head).number === view.state.doc.lines
     const keys: KeyBinding[] = [
+      // Nothing left to undo here: what was done before, on the page.
+      { key: 'Mod-z', run: (v) => undoDepth(v.state) === 0 && send('undo')(v) },
       { key: 'ArrowUp', run: (v) => onFirstLine(v) && send('up')(v) },
       { key: 'ArrowDown', run: (v) => onLastLine(v) && send('down')(v) },
       ...(outline

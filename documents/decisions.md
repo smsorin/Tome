@@ -367,3 +367,9 @@ A click on a page's title edits it. Rename or Enter does it, Escape or Cancel do
 - **More dictionaries** go in the folder `dictionaries/` of the notes: `X.dic` with `X.aff` (Hunspell), `X.json` (Plover). They're versioned with the notes, and used without a restart. One with a mistake is left out, and logged.
 - **Raw steno:** strokes that Plover didn't know (`TKPWHRAD`) are marked. With a Plover dictionary, entries that differ by one key are suggested. None is included, so its licence doesn't matter.
 - **On by default,** as it needs no setup and sends nothing anywhere.
+
+## D-062 — Moving bullets, and undo for the page (2026-12-26, accepted)
+- **Drag by the dot,** with the mouse or a finger; scrolling and tapping the text work as before. A line shows where the bullet goes: up and down decides between which bullets, right and left how deep. What's under it goes along. Near the top or bottom of the window, the page scrolls. Escape gives up.
+- **Within one page,** as an edit of its text (`moveBlock`): the lines are moved and their indentation changed, nothing else. Afterwards all blocks have to be where they're expected. Otherwise (say, a code fence without an end would take in the bullets below) nothing is moved.
+- **Undo** takes back the last change on the page, one at a time: an edited block, Enter, Tab, joined blocks, a move, a switched marker, a corrected word, everything typed in the raw view. It's a button at the bottom right, there only when there's something to undo; on phones, it's in the toolbar while editing. Ctrl+Z does it too, in a block once its own undo (D-027) has nothing left. No keyboard shortcut is needed for any of this.
+- **For this visit only:** the changes are forgotten when the page is left, and when changes from elsewhere are shown, as undoing would remove those too. There's no redo. Older versions are in jj.

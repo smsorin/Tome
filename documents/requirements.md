@@ -67,6 +67,7 @@ IDs are for cross-referencing in issues and commits.
 - **E8** Leaving a page that was edited (opening another, or closing the app) removes its **empty bullets**, unless there's text under them. Pages that were only read aren't changed (D-053). Those already in the notes can be removed on the settings page (D-060).
 - **E9** Clicking anywhere **below the last entry** adds a new top-level one at the end, with the cursor in it. It's dropped again if nothing is typed (D-053).
 - **E10** **Spelling:** once an entry is left, common misspellings in it are corrected and other unknown words underlined, with suggestions. Never in the entry being written. A click takes a correction back. American English is included; other Hunspell dictionaries and a Plover dictionary can be added. Can be switched off (D-061).
+- **E11** Bullets can be **moved within a page** by dragging their dot, by mouse and touch, with everything under them. The last changes on a page can be **undone** with a button or Ctrl+Z (D-062).
 - **E7** Use ready-made components for Markdown rendering and text editing, not hand-written ones (see architecture.md).
 
 ## Rendering
