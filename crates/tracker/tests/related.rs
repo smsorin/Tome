@@ -15,7 +15,8 @@ use http_body_util::BodyExt;
 use tokio::task::JoinHandle;
 use tower::ServiceExt;
 use tracker::AppState;
-use tracker::related::{self, Related};
+use tracker::config::Services;
+use tracker::related::{self, EmbeddingsState, EmbeddingsStatus, Related};
 
 /// Numbers in a vector that tell the texts about none of these apart. Real ones
 /// differ too, and the index can lose track of the vectors around a large group
@@ -81,6 +82,7 @@ impl Embedder for Provider {
 
 struct Server {
     app: axum::Router,
+    state: Arc<AppState>,
     task: JoinHandle<()>,
 }
 
@@ -90,12 +92,15 @@ fn start(dir: &std::path::Path, provider: &Provider, free_memory: fn() -> u64) -
     related.retry = Duration::from_millis(10);
     related.free_memory = free_memory;
     let related = Arc::new(related);
-    let mut state = AppState::open(dir).unwrap();
-    state.related = Some(related.clone());
-    let state = Arc::new(state);
-    let task = tokio::spawn(related::run(state.clone(), related));
+    let state = Arc::new(AppState::open(dir).unwrap());
+    state.set_services(Services {
+        related: Some(related),
+        ..Default::default()
+    });
+    let task = tokio::spawn(related::run(state.clone()));
     Server {
-        app: tracker::router(state),
+        app: tracker::router(state.clone()),
+        state,
         task,
     }
 }
@@ -126,6 +131,18 @@ impl Server {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("{q}: found {found:?} instead of {expected:?}");
+    }
+
+    /// Waits until the embeddings are in this state.
+    async fn wait_until(&self, expected: EmbeddingsState) -> EmbeddingsStatus {
+        for _ in 0..1000 {
+            let status = self.state.status().unwrap().embeddings.unwrap();
+            if status.state == expected {
+                return status;
+            }
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+        panic!("not {expected:?}");
     }
 
     async fn save(&self, title: &str, content: &str) {
@@ -266,21 +283,56 @@ async fn is_off_without_enough_memory_or_a_usable_file() {
     let dir = notes();
     let provider = Provider::default();
     let server = start(dir.path(), &provider, || 1000);
-    server.task.await.unwrap();
+    let error = server.wait_until(EmbeddingsState::Off).await.error;
+    assert!(error.unwrap().contains("MB of memory"));
+    server.stop().await;
     assert_eq!(*provider.sent.lock().unwrap(), [""; 0]);
 
     let blocked = notes();
     std::fs::create_dir_all(blocked.path().join(".jj/tracker/embeddings.redb")).unwrap();
     let server = start(blocked.path(), &provider, PLENTY);
-    server.task.await.unwrap();
+    let status = server.wait_until(EmbeddingsState::Off).await;
+    assert!(status.error.is_some());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn says_how_far_it_is_and_follows_the_settings() {
+    let dir = notes();
+    let provider = Provider::default();
+    provider.down.store(true, Ordering::SeqCst);
+    let server = start(dir.path(), &provider, PLENTY);
+    let status = server.wait_until(EmbeddingsState::Waiting).await;
+    assert_eq!((status.done, &*status.model), (0, "fake"));
+    assert!(status.total > 5 && status.next_try.is_some(), "{status:?}");
+    assert!(status.error.unwrap().contains("rate limit"));
+
+    provider.down.store(false, Ordering::SeqCst);
+    let ready = server.wait_until(EmbeddingsState::Ready).await;
+    assert_eq!((ready.done, ready.total), (status.total, status.total));
+    assert_eq!((ready.error, ready.next_try), (None, None));
+
+    // Switched off, and on again: from the file, without sending anything.
+    server.state.set_services(Services::default());
+    assert_eq!(server.related("giraffe").await, [""; 0]);
+    provider.sent.lock().unwrap().clear();
+    server.state.set_services(Services {
+        related: Some(Arc::new(Related::new(Box::new(provider.clone())).unwrap())),
+        ..Default::default()
+    });
+    server.wait_for("giraffe", &["Zoo"]).await;
+    assert_eq!(*provider.sent.lock().unwrap(), [""; 0]);
+    server.stop().await;
 }
 
 #[tokio::test]
 async fn is_off_by_default() {
     let dir = notes();
-    let state = AppState::open(dir.path()).unwrap();
+    let state = Arc::new(AppState::open(dir.path()).unwrap());
+    assert_eq!(state.status().unwrap().embeddings, None);
     let server = Server {
-        app: tracker::router(Arc::new(state)),
+        app: tracker::router(state.clone()),
+        state,
         task: tokio::spawn(async {}),
     };
     assert_eq!(server.related("giraffe").await, [""; 0]);

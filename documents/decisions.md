@@ -188,11 +188,11 @@ Implements D-018. Only the interfaces and the two providers so far: no API route
 - **Tests** run against a local fake server. `cargo run -p ai --example try_provider` tries a real provider by hand.
 
 ## D-040 — Settings in `.tracker` (2026-12-24, accepted; details proposed)
-- The user's choice: settings belong to the notes directory, in a file named `.tracker` in its root. It's optional, and Tracker never writes it.
+- The user's choice: settings belong to the notes directory, in a file named `.tracker` in its root. It's optional. Tracker only writes it from the settings page (D-058).
 - **TOML**, because it's meant to be edited by hand and allows comments. Unknown settings are errors, so a typo doesn't go unnoticed, and stop the server from starting.
-- **`[ai.assistant]` and `[ai.embeddings]`** each have a `provider` and an optional `model` (left out: the provider's default). Embeddings also have `min_similarity` (D-041). Without its section, that part is off, so AI stays opt-in (D-014).
+- **`[ai.assistant]` and `[ai.embeddings]`** each have a `provider` and an optional `model` (left out: the provider's default). Embeddings also have `min_similarity` (D-041). Without its section, or with `enabled = false` in it, that part is off, so AI stays opt-in (D-014).
 - **No API keys in the file:** it's versioned with the notes, and would put them in the history and in every backup. They come from `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`. A missing key turns that part off with a warning in the log; the notes stay available. Error messages never quote the file's lines, in case a key was put there by mistake.
-- Changes take effect at the next start.
+- Changes made on the settings page take effect at once, and those made in the file at the next start.
 - What the server stores for itself, such as approved devices, stays in `.jj/tracker/` (D-034), which isn't versioned.
 
 ## D-041 — Embeddings: suggesting pages by meaning (2026-12-24, accepted)
@@ -331,3 +331,14 @@ The user's rule: "Anything that has user focus should not change by anything oth
 ## D-057 — Start page and page list (2026-12-26, accepted)
 - **`/` shows today's journal,** as the empty start page was of no use. Without a cursor, or a phone's keyboard would open each time the app is. The Today button (`/today`) still puts it in a new block (J1). The installed app starts at `/`.
 - **The page list on desktop** is closed at first and remembers how it was left. The Recent toggle is hidden along with it. In the phone's menu the list is always open.
+
+## D-058 — Settings page (2026-12-26, accepted; details proposed)
+At `/settings`, with a button next to Privacy. Amends D-040.
+- **`.tracker` as a form or as text,** with the Raw switch that pages have. Unlike pages it's saved with a button, as a change can start sending notes to a provider, and cost money. The switch waits until changes are saved or undone.
+- **Checked before it's written,** the same way as at the start. A mistake is refused with its line, and the file stays as it was. So is a change if something else changed the file meanwhile. If the file already has a mistake, only the text is shown.
+- **The form changes only what was edited** and keeps comments, using `toml_edit` (by the authors of `toml`). Switching a part off writes `enabled = false`, so its model stays for later.
+- **In effect at once:** the providers are replaced as a whole; questions being answered finish with the old ones. If the embeddings' settings didn't change, their vectors stay in memory; otherwise they're loaded from the store again.
+- **API keys** are never shown, only whether the environment variable is set.
+- **Log:** the latest 1,000 lines, kept in memory next to the output on stderr, and gone after a restart (the user's choice). They name pages, so they're blurred in privacy mode.
+- **Status:** sentences embedded, and an error with the time of the next try; the last commit, by Tracker or not, the files waiting for the next one, and why the last one failed. The page looks again every 5 seconds while it's visible.
+- **Needs the server,** so none of it is kept for offline use.

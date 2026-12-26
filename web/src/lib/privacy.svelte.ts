@@ -55,4 +55,5 @@ export const rawKey = (page: string) => `${page}#raw`
 export const blockKey = (page: string, root: number) => `${page}#${root}`
 export const searchKey = (page: string) => `search:${page}`
 export const answerKey = 'answer'
+export const logKey = 'log'
 export const referenceKey = (page: string, line: number) => `reference:${page}#${line}`

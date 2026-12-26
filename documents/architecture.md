@@ -70,7 +70,7 @@ Both the server (Rust, for indexing) and the client (TS, for rendering) parse re
 - Optionally, the server returns a pre-computed reference list with each page, so the client only does presentation.
 
 ## Settings
-An optional TOML file `.tracker` in the graph root, read at startup by `crates/tracker/src/config.rs` (D-040). Secrets come from environment variables.
+An optional TOML file `.tracker` in the graph root, read at startup by `crates/tracker/src/config.rs` (D-040), and changed from the settings page by `settings.rs` (D-058). What it sets up (`Services`) is replaced as a whole then. Secrets come from environment variables.
 
 ## Data model (server index)
 Current state: the index (`crates/graph/src/index.rs`) is built at startup and updated for every page the UI writes (`Index::upsert`). Page content is always read fresh from disk, but **backlinks don't yet reflect external file changes until a restart**. The file watcher (S4) will fix that.
@@ -99,6 +99,9 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/api/today` | `Today {date, timezone, version, journals}`: the **server** date for the calendar, plus its time zone, the repo version and journal titles from yesterday to a month ahead, so today's journal can be started offline (D-031). **Implemented.** |
 | GET | `/api/search?q=` | `SearchResults`: the first 10 pages whose text contains `q`, each with up to 3 matching lines, and whether there are `more` (D-044). **Implemented.** |
 | GET | `/api/similar?q=` | `SimilarPage[] {title, text}`: up to 10 pages and journals, best first, each with its sentence closest in meaning to `q`; empty if embeddings are off, 500 if they fail (D-046). **Implemented.** |
+| GET, PUT | `/api/settings` | `.tracker` as text and as a form, and the providers. PUT `{base, change: {text} or {form}}` → the same; 400 with the mistake, 409 if the file isn't `base` any more (D-058). **Implemented.** |
+| GET | `/api/status` | `Status {embeddings, commits}`: how the work in the background is going. **Implemented.** |
+| GET | `/api/logs?after=` | Log lines after the one with that id, at most 1,000. **Implemented.** |
 | GET | `/api/ai` | `AiFeatures {assistant, embeddings}`: what's set up in `.tracker`, for the search page (D-046). **Implemented.** |
 | POST | `/api/ask` | `AskRequest {question}` → `NotesAnswer {text, truncated, model}`: the assistant's answer from all the notes; 500 with the reason if there's none (D-046). **Implemented.** |
 | GET | `/api/events` | SSE stream: page changed/created/deleted, conflicts |

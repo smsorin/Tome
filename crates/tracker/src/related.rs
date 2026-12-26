@@ -7,7 +7,7 @@
 //! `.jj/tracker/embeddings.redb` and searched in memory.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use ai::{Embedder, Purpose};
@@ -16,6 +16,7 @@ use graph::passages::Titles;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::Notify;
+use tokio::time::Instant;
 use ts_rs::TS;
 use usearch::{Index, IndexOptions, MetricKind, ScalarKind};
 
@@ -59,6 +60,44 @@ pub struct Related {
     pub min_similarity: f32,
     /// Bytes of memory that can still be used.
     pub free_memory: fn() -> u64,
+    progress: Mutex<Progress>,
+}
+
+/// How far [`run`] is.
+struct Progress {
+    total: usize,
+    state: EmbeddingsState,
+    error: Option<String>,
+    next_try: Option<Instant>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum EmbeddingsState {
+    /// Embedding what's missing.
+    Working,
+    /// It failed, and is tried again later.
+    Waiting,
+    /// Everything is embedded.
+    Ready,
+    /// It can't work.
+    Off,
+}
+
+/// For the settings page.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct EmbeddingsStatus {
+    pub model: String,
+    pub state: EmbeddingsState,
+    /// Sentences that are embedded, out of `total`.
+    pub done: usize,
+    pub total: usize,
+    pub error: Option<String>,
+    /// Unix time.
+    #[ts(type = "number | null")]
+    pub next_try: Option<i64>,
 }
 
 /// The vectors in memory.
@@ -189,7 +228,33 @@ impl Related {
             retry: Duration::from_secs(60),
             min_similarity: MIN_SIMILARITY,
             free_memory,
+            progress: Mutex::new(Progress {
+                total: 0,
+                state: EmbeddingsState::Working,
+                error: None,
+                next_try: None,
+            }),
         })
+    }
+
+    pub fn status(&self) -> EmbeddingsStatus {
+        let done = self.live.read().expect("lock poisoned").passages.len();
+        let progress = self.progress.lock().expect("lock poisoned");
+        EmbeddingsStatus {
+            model: self.embedder.model().to_owned(),
+            state: progress.state,
+            done,
+            total: progress.total,
+            error: progress.error.clone(),
+            next_try: progress.next_try.map(crate::unix_time),
+        }
+    }
+
+    fn now(&self, state: EmbeddingsState, error: Option<String>, next_try: Option<Instant>) {
+        let mut progress = self.progress.lock().expect("lock poisoned");
+        progress.state = state;
+        progress.error = error;
+        progress.next_try = next_try;
     }
 
     /// Tells the background task that notes have changed.
@@ -262,6 +327,7 @@ impl Related {
                 .map(|(text, titles)| (self.key(&text), Passage { text, titles }))
                 .collect();
         let wanted = Arc::new(wanted);
+        self.progress.lock().expect("lock poisoned").total = wanted.len();
         let new: Vec<Key> = {
             let mut live = self.live.write().expect("lock poisoned");
             live.sync(&wanted)?;
@@ -353,41 +419,75 @@ impl Backoff {
     }
 }
 
-/// Keeps the vectors up to date for as long as the server runs. Trouble only
-/// means fewer suggestions, so it's logged and nothing more.
-pub async fn run(state: Arc<AppState>, related: Arc<Related>) {
-    let root = state.repo.root().to_owned();
-    let store = match blocking(move || Store::open(&root)).await {
-        Ok(store) => Arc::new(store),
-        Err(e) => return tracing::warn!("suggesting related pages is off: {e:#}"),
-    };
-    let mut backoff = Backoff::new(related.retry);
+/// Keeps the vectors up to date for as long as the server runs, also when
+/// other settings replace what they're made with.
+pub async fn run(state: Arc<AppState>) {
+    // Opened once, as it can't be while an earlier task still has it open.
+    let mut store = None;
     loop {
-        let mut progress = false;
-        let result = related.refresh(&state, &store, &mut progress).await;
-        if progress || result.is_ok() {
-            backoff = Backoff::new(related.retry);
-        }
-        match result {
-            Ok(()) => {
-                related.next_change().await;
-            }
-            // TODO: search the vectors on disk instead (usearch can `view` a
-            // file without loading it).
-            Err(e @ RefreshError::Memory { .. }) => {
-                if let Ok(empty) = Live::new(related.embedder.dimensions()) {
-                    *related.live.write().expect("lock poisoned") = empty;
+        let related = state.services().related.clone();
+        if let (Some(related), None) = (&related, &store) {
+            let root = state.repo.root().to_owned();
+            match blocking(move || Store::open(&root)).await {
+                Ok(opened) => store = Some(Arc::new(opened)),
+                Err(e) => {
+                    tracing::warn!("suggesting related pages is off: {e:#}");
+                    related.now(EmbeddingsState::Off, Some(format!("{e:#}")), None);
                 }
-                return tracing::warn!("suggesting related pages is off: {e}");
             }
-            Err(e) => {
-                let asked = match &e {
-                    RefreshError::Ai(ai::Error::RateLimited { retry_after, .. }) => *retry_after,
-                    _ => None,
-                };
-                let wait = backoff.next(asked);
-                tracing::warn!("embedding notes failed, next try in {wait:?}: {e:#}");
-                tokio::time::sleep(wait).await;
+        }
+        let keep_up = async {
+            if let (Some(related), Some(store)) = (&related, &store) {
+                related.keep_up(&state, store).await;
+            }
+            std::future::pending::<()>().await;
+        };
+        tokio::select! {
+            () = keep_up => {}
+            () = state.services_changed.notified() => {}
+        }
+    }
+}
+
+impl Related {
+    /// Trouble only means fewer suggestions, so it's logged, and shown on the
+    /// settings page. Returns if it can't work.
+    async fn keep_up(self: &Arc<Self>, state: &AppState, store: &Arc<Store>) {
+        let mut backoff = Backoff::new(self.retry);
+        loop {
+            self.now(EmbeddingsState::Working, None, None);
+            let mut progress = false;
+            let result = self.refresh(state, store, &mut progress).await;
+            if progress || result.is_ok() {
+                backoff = Backoff::new(self.retry);
+            }
+            match result {
+                Ok(()) => {
+                    self.now(EmbeddingsState::Ready, None, None);
+                    self.next_change().await;
+                }
+                // TODO: search the vectors on disk instead (usearch can `view` a
+                // file without loading it).
+                Err(e @ RefreshError::Memory { .. }) => {
+                    if let Ok(empty) = Live::new(self.embedder.dimensions()) {
+                        *self.live.write().expect("lock poisoned") = empty;
+                    }
+                    self.now(EmbeddingsState::Off, Some(e.to_string()), None);
+                    return tracing::warn!("suggesting related pages is off: {e}");
+                }
+                Err(e) => {
+                    let asked = match &e {
+                        RefreshError::Ai(ai::Error::RateLimited { retry_after, .. }) => {
+                            *retry_after
+                        }
+                        _ => None,
+                    };
+                    let wait = backoff.next(asked);
+                    let next_try = Some(Instant::now() + wait);
+                    self.now(EmbeddingsState::Waiting, Some(format!("{e:#}")), next_try);
+                    tracing::warn!("embedding notes failed, next try in {wait:?}: {e:#}");
+                    tokio::time::sleep(wait).await;
+                }
             }
         }
     }

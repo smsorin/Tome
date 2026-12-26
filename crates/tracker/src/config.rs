@@ -4,13 +4,21 @@
 //! keys come from environment variables.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use ai::{Assistant, Embedder, Provider};
+use ai::{Assistant, Provider};
 use anyhow::Context;
 use serde::de::Error;
 use serde::{Deserialize, Deserializer};
 
+use crate::related::Related;
+
 pub const FILE: &str = ".tracker";
+
+/// For settings that are on unless they say otherwise.
+fn yes() -> bool {
+    true
+}
 
 /// Everything is optional, but a misspelt setting is an error.
 #[derive(Debug, Default, PartialEq, Deserialize)]
@@ -30,14 +38,20 @@ pub struct AiConfig {
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelConfig {
+    /// `false` switches it off and keeps the rest for later.
+    #[serde(default = "yes")]
+    pub enabled: bool,
     pub provider: Provider,
     /// The provider's default if left out.
     pub model: Option<String>,
 }
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EmbeddingsConfig {
+    /// As for the assistant.
+    #[serde(default = "yes")]
+    pub enabled: bool,
     pub provider: Provider,
     /// The provider's default if left out.
     pub model: Option<String>,
@@ -60,37 +74,54 @@ fn similarity<'de, D: Deserializer<'de>>(value: D) -> Result<f32, D::Error> {
     }
 }
 
-/// The AI providers to use, if any.
+/// What `.tracker` sets up. Replaced as a whole when the settings change.
 #[derive(Default)]
-pub struct Ai {
+pub struct Services {
+    /// To ask about the notes (D-046).
     pub assistant: Option<Box<dyn Assistant>>,
-    pub embedder: Option<Box<dyn Embedder>>,
+    /// Finds related pages (D-041).
+    pub related: Option<Arc<Related>>,
+    /// What `related` was made from.
+    pub embeddings: Option<EmbeddingsConfig>,
 }
 
 impl Config {
-    /// Reads `.tracker` in `root`. No file means default settings.
-    pub fn load(root: &Path) -> anyhow::Result<Self> {
+    /// The text of `.tracker` in `root`, if there is one.
+    pub fn read(root: &Path) -> anyhow::Result<Option<String>> {
         let path = root.join(FILE);
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
-        };
-        toml::from_str(&text).map_err(|e| {
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+        }
+    }
+
+    /// An error is the line with the mistake, and what's wrong.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        toml::from_str(text).map_err(|e| {
             // Not the error's own text: it quotes the line, which could be a
             // key put here by mistake, and this ends up in logs.
             let start = e.span().map_or(0, |span| span.start);
             let line = text[..start].matches('\n').count() + 1;
-            anyhow::anyhow!("{} line {line}: {}", path.display(), e.message())
+            format!("line {line}: {}", e.message())
         })
     }
-}
 
-impl AiConfig {
-    /// Sets up the configured providers; sends nothing. `env` looks up
-    /// environment variables. A missing API key only turns that part off, so
-    /// that the notes stay available.
-    pub fn connect(&self, env: impl Fn(&str) -> Option<String>) -> anyhow::Result<Ai> {
+    /// Reads `.tracker` in `root`. No file means default settings.
+    pub fn load(root: &Path) -> anyhow::Result<Self> {
+        let text = Self::read(root)?.unwrap_or_default();
+        Self::parse(&text).map_err(|e| anyhow::anyhow!("{} {e}", root.join(FILE).display()))
+    }
+
+    /// Sets up what's configured; sends nothing. `env` looks up environment
+    /// variables. A missing API key only turns that part off, so that the
+    /// notes stay available. If the embeddings are set up as in `before`,
+    /// those are kept, with their vectors.
+    pub fn connect(
+        &self,
+        env: impl Fn(&str) -> Option<String>,
+        before: &Services,
+    ) -> anyhow::Result<Services> {
         let key = |provider: Provider, part: &str| {
             let variable = provider.key_variable();
             let key = env(variable).filter(|key| !key.is_empty());
@@ -99,20 +130,33 @@ impl AiConfig {
             }
             key
         };
-        let mut ai = Ai::default();
-        if let Some(config) = &self.assistant
+        let mut services = Services::default();
+        if let Some(config) = self.ai.assistant.as_ref().filter(|c| c.enabled)
             && let Some(key) = key(config.provider, "assistant")
         {
             let assistant = config.provider.assistant(&key, config.model.as_deref());
-            ai.assistant = Some(assistant.with_context(|| format!("[ai.assistant] in {FILE}"))?);
+            services.assistant =
+                Some(assistant.with_context(|| format!("[ai.assistant] in {FILE}"))?);
         }
-        if let Some(config) = &self.embeddings
+        if let Some(config) = self.ai.embeddings.as_ref().filter(|c| c.enabled)
             && let Some(key) = key(config.provider, "embeddings")
         {
             let embedder = config.provider.embedder(&key, config.model.as_deref());
-            ai.embedder = Some(embedder.with_context(|| format!("[ai.embeddings] in {FILE}"))?);
+            let embedder = embedder.with_context(|| format!("[ai.embeddings] in {FILE}"))?;
+            services.embeddings = Some(config.clone());
+            services.related = Some(
+                if before.embeddings == services.embeddings
+                    && let Some(related) = &before.related
+                {
+                    related.clone()
+                } else {
+                    let mut related = Related::new(embedder)?;
+                    related.min_similarity = config.min_similarity;
+                    Arc::new(related)
+                },
+            );
         }
-        Ok(ai)
+        Ok(services)
     }
 }
 
@@ -149,6 +193,7 @@ mod tests {
         assert_eq!(
             ai.assistant,
             Some(ModelConfig {
+                enabled: true,
                 provider: Provider::Claude,
                 model: Some("claude-sonnet-5-6".into())
             })
@@ -156,6 +201,7 @@ mod tests {
         assert_eq!(
             ai.embeddings,
             Some(EmbeddingsConfig {
+                enabled: true,
                 provider: Provider::Gemini,
                 model: None,
                 min_similarity: crate::related::MIN_SIMILARITY,
@@ -201,29 +247,43 @@ mod tests {
 
     #[test]
     fn connects_what_is_configured_and_has_a_key() {
-        let config = load(BOTH).unwrap().ai;
-        let ai = config.connect(|_| Some("key".into())).unwrap();
-        assert!(ai.assistant.is_some());
-        assert_eq!(ai.embedder.unwrap().model(), "gemini-embedding-2");
+        let none = Services::default();
+        let config = load(BOTH).unwrap();
+        let all = config.connect(|_| Some("key".into()), &none).unwrap();
+        assert!(all.assistant.is_some());
+        let related = all.related.as_ref().unwrap();
+        assert_eq!(related.status().model, "gemini-embedding-2");
 
         let gemini_only = |name: &str| (name == "GEMINI_API_KEY").then(|| "key".into());
-        let ai = config.connect(gemini_only).unwrap();
-        assert!(ai.assistant.is_none());
-        assert!(ai.embedder.is_some());
+        let services = config.connect(gemini_only, &all).unwrap();
+        assert!(services.assistant.is_none());
+        let kept = services.related.unwrap();
+        assert!(Arc::ptr_eq(&kept, related), "the same settings");
+        let other = BOTH.replace("\"gemini\"", "\"gemini\"\nmin_similarity = 0.7");
+        let other = load(&other).unwrap().connect(gemini_only, &all).unwrap();
+        let other = other.related.unwrap();
+        assert!(!Arc::ptr_eq(&other, related));
+        assert_eq!(other.min_similarity, 0.7);
 
+        let is_off = |services: Services| {
+            assert!(services.assistant.is_none() && services.related.is_none());
+        };
         // Docker Compose passes unset variables on as empty ones.
-        let ai = config.connect(|_| Some(String::new())).unwrap();
-        assert!(ai.assistant.is_none() && ai.embedder.is_none());
-
+        is_off(config.connect(|_| Some(String::new()), &all).unwrap());
+        // Switched off, with the rest still there.
+        let off = BOTH.replace("provider", "enabled = false\nprovider");
+        let off = load(&off).unwrap();
+        is_off(off.connect(|_| Some("key".into()), &all).unwrap());
         // Keys alone turn nothing on.
-        let ai = AiConfig::default().connect(|_| Some("key".into())).unwrap();
-        assert!(ai.assistant.is_none() && ai.embedder.is_none());
+        let nothing = Config::default();
+        is_off(nothing.connect(|_| Some("key".into()), &all).unwrap());
     }
 
     #[test]
     fn a_provider_without_embeddings_is_an_error() {
-        let config = load("[ai.embeddings]\nprovider = \"claude\"").unwrap().ai;
-        let err = config.connect(|_| Some("key".into())).err().unwrap();
+        let config = load("[ai.embeddings]\nprovider = \"claude\"").unwrap();
+        let result = config.connect(|_| Some("key".into()), &Services::default());
+        let err = result.err().unwrap();
         assert_eq!(
             format!("{err:#}"),
             "[ai.embeddings] in .tracker: claude has no embedding model"
