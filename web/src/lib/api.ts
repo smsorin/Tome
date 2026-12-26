@@ -20,10 +20,12 @@ import type { TaskKind } from './bindings/TaskKind'
 import type { TaskList } from './bindings/TaskList'
 import type { Today } from './bindings/Today'
 import type { TodoList } from './bindings/TodoList'
+import type { EmptyBullets } from './bindings/EmptyBullets'
 import type { JournalDay } from './bindings/JournalDay'
 
 export type {
   AiFeatures,
+  EmptyBullets,
   JournalDay,
   LogLine,
   NotesAnswer,
@@ -253,6 +255,13 @@ export const api = {
   settings: () => fetchOnline<Settings>('/api/settings'),
   /** Changes `.tracker`, at once in effect. `base`: its text when the change was started. */
   saveSettings: (base: string, change: SettingsChange) => sendJson<Settings>('PUT', '/api/settings', { base, change }),
+  /** How many empty bullets all notes have. */
+  emptyBullets: () => fetchOnline<EmptyBullets>('/api/empty-bullets'),
+  removeEmptyBullets: async () => {
+    const r = await sendJson<EmptyBullets>('PUT', '/api/empty-bullets', null)
+    changes.count++
+    return r
+  },
   status: () => fetchOnline<Status>('/api/status'),
   /** The latest log lines, after the one with the id `after`. */
   logs: (after: number) => fetchOnline<LogLine[]>(`/api/logs?after=${after}`),

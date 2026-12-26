@@ -4,6 +4,7 @@
   import type { SettingsForm } from '../lib/bindings/SettingsForm'
   import { clock, relative } from '../lib/moment'
   import { logKey, veiled } from '../lib/privacy.svelte'
+  import CleanUp from './CleanUp.svelte'
   import ModelSettings from './ModelSettings.svelte'
 
   /** How often the status and the log are looked at again. */
@@ -201,6 +202,8 @@
       <p class="loading">Loading…</p>
     {/if}
   </section>
+
+  <CleanUp />
 
   <section>
     <h2>Log</h2>

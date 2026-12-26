@@ -352,3 +352,8 @@ A click on a page's title edits it. Rename or Enter does it, Escape or Cancel do
 - **Devices that don't know yet:** the server keeps the old names in `.jj/tracker/renamed.json`. An edit that's based on the page before the rename goes to the new one, and the answer tells the device the new title. A page written later under the old name is a new page. Opening the old name says where the page went.
 - **"Recent":** pages whose links were changed count as edited.
 - **Commas:** `tags:: [[a, b]]` is now one name instead of two, in both parsers, or a title with a comma couldn't be used there.
+
+## D-060 — Removing old empty bullets (2026-12-26, accepted)
+- **Started by the user,** on the settings page, which first says how many there are on how many pages. This changes files that weren't edited, the one exception to D-013.
+- **The same rules** as when a page is left (D-053): a bullet with text under it stays, and pages with conflict markers are left alone. The server has its own `tidy` (`crates/graph/src/tidy.rs`); both are tested against `tests/fixtures/tidy.json`.
+- **All or nothing,** in a commit of its own after one with everything from before, like a rename (D-059).

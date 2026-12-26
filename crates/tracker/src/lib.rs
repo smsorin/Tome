@@ -14,6 +14,7 @@ mod rename;
 pub mod search;
 pub mod settings;
 mod store;
+mod tidy;
 pub mod write;
 
 use std::collections::BTreeMap;
@@ -418,6 +419,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/ask", post(ask_notes))
         .route("/settings", get(get_settings).put(save_settings))
         .route("/status", get(get_status))
+        .route(
+            "/empty-bullets",
+            get(count_empty_bullets).put(remove_empty_bullets),
+        )
         .route("/logs", get(get_logs))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -792,6 +797,19 @@ async fn get_status(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<settings::Status>, ApiError> {
     Ok(Json(state.status()?))
+}
+
+async fn count_empty_bullets(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<tidy::EmptyBullets>, ApiError> {
+    Ok(Json(state.empty_bullets()?))
+}
+
+/// Removes them. A PUT, so that other websites can't make a browser send it.
+async fn remove_empty_bullets(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<tidy::EmptyBullets>, ApiError> {
+    Ok(Json(state.remove_empty_bullets()?))
 }
 
 /// Query string of `/api/logs`: the id of the last line the client has.
