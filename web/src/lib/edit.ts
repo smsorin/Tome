@@ -201,6 +201,30 @@ export function mergeUp(content: string, i: number, text: string): Edit | null {
   return { content: setSegmentText(c, i - 1, prevText + text), focus: i - 1, cursor: prevText.length }
 }
 
+/** Delete at the end of block `i` (being edited, with `text`): appends the next block's text to it. */
+export function mergeDown(content: string, i: number, text: string): Edit | null {
+  const c = setSegmentText(content, i, text)
+  return i + 1 < segments(c).length ? mergeUp(c, i + 1, segmentText(c, i + 1)) : null
+}
+
+/** Removes empty bullets, for when a page is left. One with text somewhere under it stays. */
+export function tidy(content: string): string {
+  if (hasConflict(content)) return content
+  const { blocks } = parsePage(content)
+  const keep = blocks.map((b) => b.preamble || b.text.trim() !== '' || b.properties.length > 0)
+  // Children come after their parent.
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const parent = blocks[i].parent
+    if (keep[i] && parent !== null) keep[parent] = true
+  }
+  if (keep.every(Boolean)) return content
+  const doc = toDoc(content)
+  // An empty block's text is one line; blank lines after it stay.
+  const empty = new Set(blocks.filter((_, i) => !keep[i]).map((b) => b.line - 1))
+  doc.lines = doc.lines.filter((_, l) => !empty.has(l))
+  return fromDoc(doc)
+}
+
 /** An empty top-level block at the end of the page to type into (Today, J1). */
 export function appendBlock(content: string): Edit {
   const segs = segments(content)

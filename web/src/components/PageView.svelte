@@ -7,6 +7,7 @@
     appendBlock,
     hasConflict,
     indentBlock,
+    mergeDown,
     mergeUp,
     outdentBlock,
     segments,
@@ -14,6 +15,7 @@
     setSegmentText,
     splitBlock,
     switchMarker,
+    tidy,
     type Edit,
   } from '../lib/edit'
   import { parsePage, rootBlock } from '../lib/outline'
@@ -63,6 +65,10 @@
   /** Content before it was edited in the raw view; null if it wasn't. */
   let rawBefore: string | null = null
   let keys = 0
+  /** Edited since it was opened: only then is it tidied when it's left. */
+  let edited = false
+  /** The page is being left: what's saved is tidied. */
+  let leaving = false
 
   const segs = $derived(segments(content))
   // Segment 0 is the page properties. The task banner edits those: the task's keys are there.
@@ -107,7 +113,14 @@
   $effect(() => void load())
 
   let destroyed = false
-  const flushOnHide = () => void saver?.flush(true)
+  const flushOnHide = () => {
+    if (edited) {
+      const text = currentContent()
+      leaving = true
+      if (currentContent() !== text) saver?.change()
+    }
+    void saver?.flush(true)
+  }
   // Phones often stop an app in the background without a `pagehide`.
   const flushInBackground = () => {
     if (document.visibilityState === 'hidden') void saver?.flush()
@@ -154,7 +167,7 @@
         await show(p)
         return
       }
-      const appending = beforeAppend !== null
+      const appending = beforeAppend !== null && segs[editing!.index].kind === 'block'
       const unchanged = p.content === (beforeAppend ?? content)
       page = p
       saver!.rebase(p.version)
@@ -192,8 +205,20 @@
 
   /** The page with what's been typed so far, for saving. */
   function currentContent() {
-    if (editing && draft !== null) return deadline.resolve(setSegmentText(content, editing.index, draft), content)
-    return rawBefore === null ? content : deadline.resolve(content, rawBefore)
+    const text =
+      editing && draft !== null
+        ? deadline.resolve(setSegmentText(content, editing.index, draft), content)
+        : rawBefore === null
+          ? content
+          : deadline.resolve(content, rawBefore)
+    return leaving ? tidy(text) : text
+  }
+
+  /** The page was edited: save it soon. */
+  function changed() {
+    edited = true
+    leaving = false // the browser brought a closed page back
+    saver?.change()
   }
 
   function saved(result: SaveResult, sent: string, adopt: boolean) {
@@ -256,7 +281,7 @@
     const switched = switchMarker(content, index)
     if (switched === null) return
     content = switched
-    saver?.change()
+    changed()
   }
 
   /** Marks the task done or reopens it: saves what's unsaved, then the server moves its file. */
@@ -301,7 +326,7 @@
     beforeAppend = null
     content = edit.content
     editing = { index: edit.focus, cursor: edit.cursor, key: ++keys }
-    saver?.change()
+    changed()
   }
 
   /** Edits a new empty block at the end of the page, without saving it yet. */
@@ -312,11 +337,17 @@
     editing = { index: edit.focus, cursor: 0, key: ++keys }
   }
 
+  /** Click below the last entry: a new one there. */
+  function addBelow() {
+    stopEdit()
+    startAppend()
+  }
+
   function onchange(text: string) {
     draft = text
     if (editing!.index === 0) deadline.typed(text) // the page properties, if any
     beforeAppend = null
-    saver?.change()
+    changed()
   }
 
   function onkey(key: EditorKey, text: string, cursor: number): boolean {
@@ -334,6 +365,11 @@
       }
       case 'mergeUp': {
         const edit = block ? mergeUp(content, i, text) : null
+        if (edit) apply(edit)
+        return edit !== null
+      }
+      case 'mergeDown': {
+        const edit = mergeDown(content, i, text)
         if (edit) apply(edit)
         return edit !== null
       }
@@ -369,7 +405,7 @@
     content = text
     deadline.typed(text)
     privacy.open = rawPrivacyKey(page!.title) // never type into blurred text
-    saver?.change()
+    changed()
   }
 
   function toggleRaw() {
@@ -476,6 +512,10 @@
         <button onmousedown={(e) => e.preventDefault()} onclick={() => onkey('indent', draft ?? segmentText(content, editing!.index), editing!.cursor)}>Indent</button>
         <button onmousedown={(e) => e.preventDefault()} onclick={stopEdit}>Done</button>
       </div>
+    {/if}
+    {#if !rawView && (segs.length > 0 || editing)}
+      <!-- mousedown is cancelled so that an open editor doesn't close, and move this, before the click. -->
+      <button class="add-below" aria-label="Add an entry at the end" onmousedown={(e) => e.preventDefault()} onclick={addBelow}></button>
     {/if}
     {#if page.backlinks.length}
       <Backlinks groups={page.backlinks} />
