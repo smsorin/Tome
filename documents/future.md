@@ -11,7 +11,7 @@
 ## Other likely features
 - Full-text search (tantivy).
 - Collapse state. (Drag and drop of blocks: [FR-4](feature-requests.md).)
-- Page rename with reference rewriting.
+- Page rename with reference rewriting: requested, [FR-8](feature-requests.md).
 - Unlinked references.
 - TODO/DONE task views across the graph.
 - Graph/link visualisation.

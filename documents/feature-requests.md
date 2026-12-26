@@ -53,3 +53,59 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 
 **Open:**
 - Dragging to another page? Saves, the offline queue and merging all work on one page at a time, so that would need a change to how saving works, on the server and in the browser.
+
+## FR-5 — Never change what the user is editing (2026-12-26, requested; a bug)
+**Wish:** something keeps changing the page while a block is being edited. That's a general no-no: what has the user's focus only changes by what the user does (a key, a click on a suggestion). Fixes can be made once the focus has left the block.
+
+**Notes:** found by reading the code, not reproduced yet. While editing, the page is replaced when:
+- a save was merged with a change made elsewhere (another tab or device, LogSeq): the editor is made anew, with the cursor where editing began. D-027 allows this; the wish overrules it.
+- that merge conflicts: the page switches to the raw view with the conflict markers.
+- the app is shown again while the raw view has the focus but nothing is unsaved (D-049).
+- the page list can't be loaded: the error is shown instead of the page.
+
+What it takes:
+- Just holding a merge back isn't enough: the next save would be compared with a version that already has part of the user's text, and conflict with itself. Typing during a merged save probably has this problem already. So a save must be able to carry the text it started from, also in the outbox and in the service worker.
+- A conflict should wait too: the server doesn't write it while the user is typing, and the text stays in the outbox until the focus leaves.
+- What was held back, or not refreshed, is shown when the focus leaves.
+
+**Open:**
+- Today opens with the cursor in an empty new block. Should the page around it still refresh when the app is shown again, as long as nothing was typed? Otherwise a phone left on Today would keep showing old text.
+
+## FR-6 — Collapsible page list (2026-12-26, requested)
+**Wish:** on desktop, the Pages list in the sidebar can be collapsed, and is by default.
+
+**Notes:**
+- Remembered per browser, like the Recent toggle (B1), which is hidden along with the list.
+- On phones the list is in the menu, and stays as it is.
+
+## FR-7 — Spelling correction (2026-12-26, options given)
+**Wish:** some spelling correction, preferably without AI, but AI may be used too if it's set up. It can be switched on and off on the settings page (FR-1) and in `.tracker`.
+
+**Notes:**
+- Today there's none: CodeMirror switches off the browser's spell check and the phone's autocorrection.
+- The user types on a steno keyboard, where a wrong stroke often gives another real word. A dictionary doesn't notice those; AI can.
+- Options:
+  1. **The browser's own:** no dependency, works offline, in the languages set up there. Only in the block being edited. Chrome's "enhanced" check sends the text to Google, which Tracker can't prevent (D-014).
+  2. **A dictionary in Tracker** (e.g. `spellbook` with Hunspell dictionaries, or `harper`, English only): the same everywhere, for the whole page, and could know the page titles. A significant dependency, and it has to run in the browser to work offline.
+  3. **AI, on request:** a button sends the page to `[ai.assistant]` and shows each correction to accept or refuse.
+- Proposed: 1 and 3, each with its own switch; 2 only if 1 isn't good enough. Corrections are never made by themselves (FR-5).
+
+**Open:**
+- Which of the options, and in which languages are the notes written?
+
+## FR-8 — Rename pages (2026-12-26, requested)
+**Wish:** edit a page's title. All references to it are then changed to the new one. A `#tag` may have to become `[[…]]`, so that longer titles work.
+
+**Notes:**
+- Was planned as R8. The index already knows every reference, by title or alias.
+- References are written as `[[Page]]`, `#Page`, `#[[Page]]`, and as plain names in `tags::`. A `#Page` can stay one if the new title works as a tag; else it becomes `[[New title]]`. References by an alias still work and stay.
+- It changes many files at once, unlike anything so far. It has to be done by the server in one go, like Mark done. Only the references change; the rest of each file stays byte-for-byte (E6).
+- **Auto-commit (FR-3) should come first,** with a commit right before and after a rename, so that it can be undone.
+- Done tasks aren't indexed (T5), but can contain references too, and can be renamed themselves.
+- An edit of the old page that's still waiting on an offline device would create the old page again. The server has to know the page was renamed, or the old title is kept as an alias.
+- Other pages that are being edited at that moment: their next save merges, which FR-5 has to get right first.
+
+**Open:**
+- The new title already exists: refuse, or merge the two pages? (Proposed: refuse.)
+- Pages below it (`Old/Child`): renamed along? (Proposed: yes.)
+- Journals can't be renamed, as their title is their date.
