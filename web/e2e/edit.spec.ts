@@ -363,6 +363,39 @@ test('conflicting edits are shown with a banner', async ({ page }, info) => {
   await shot(page, 'edit-conflict.png')
 })
 
+test('delete joins blocks, a click below adds one, and leaving removes empty ones', async ({ page, isMobile }, info) => {
+  const title = pageName(info, 'Edit below')
+  await put(page.request, title, '- One\n-\n- Two\n')
+  await page.goto(url(title))
+  const content = async () => (await (await page.request.get(api(title))).json()).content as string
+
+  // Delete in the empty block, which can be clicked like the others.
+  await expect(page.locator('.block-body')).toHaveCount(3)
+  const heights = await page.locator('.block-body').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height))
+  expect(heights[1]).toBeCloseTo(heights[0], 0)
+  await page.locator('.block-body').nth(1).click()
+  await expect(editor(page)).toHaveText('')
+  await page.keyboard.press('Delete')
+  await expect(editor(page)).toHaveText('Two')
+
+  // Far below the text, near the end of the window, while editing.
+  const { width, height } = page.viewportSize()!
+  const x = isMobile ? width / 2 : 600
+  if (isMobile) await page.touchscreen.tap(x, height - 120)
+  else await page.mouse.click(x, height - 40)
+  await expect(editor(page)).toHaveText('')
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.type('Three')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await shot(page, 'edit-below.png')
+  expect(await content()).toBe('- One\n- Two\n- Three\n-\n-\n')
+
+  await page.locator(isMobile ? '.topbar' : '.sidebar').getByRole('link', { name: 'Search' }).click()
+  await expect.poll(content).toBe('- One\n- Two\n- Three\n')
+})
+
 test("Today opens today's journal ready to type", async ({ page, isMobile }) => {
   await page.goto('/')
   await page.locator(isMobile ? '.topbar' : '.sidebar').getByRole('link', { name: 'Today' }).click()

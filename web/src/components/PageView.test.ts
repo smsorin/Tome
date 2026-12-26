@@ -516,6 +516,16 @@ describe('PageView', () => {
       await waitFor(() => expect(screen.getByRole('region', { name: 'Task' })).toHaveTextContent('Blocked'))
     })
 
+    it('closes the empty field when the page was changed elsewhere', async () => {
+      const { banner } = await open()
+      await clickBlocker(banner)
+      await editor()
+      mockFetch({ '/api/pages/T': { ...withTask('T', properties, waiting), version: 'v9', content: `${properties}\n\n- y\n` } })
+      refresh.count++
+      expect(await screen.findByText('y')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox')).toBeNull()
+    })
+
     it('leaves the file alone when nothing is typed', async () => {
       const { fetch, banner } = await open()
       await clickBlocker(banner)
@@ -785,6 +795,116 @@ describe('PageView editing', () => {
     await press(ed, 'Escape')
     await waitFor(() => expect(puts(fetch)).toBe(1))
     expect(sent(fetch).content).toBe('- one\n- twothree\n')
+  })
+
+  it('Delete at the end of a block pulls up the next one, also into an empty block', async () => {
+    const fetch = mockFetch({ '/api/pages/A': simple('- one\n-\n- two\n\t- child\n'), 'PUT /api/pages/A': accept() })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('two')
+    await fireEvent.click(blockBody(container, 'one'))
+    await press(await editor(), 'ArrowDown')
+    let ed = await editor()
+    expect(ed.state.doc.toString()).toBe('')
+    await press(ed, 'Delete')
+    ed = await editor()
+    expect(ed.state.doc.toString()).toBe('two')
+    expect(ed.state.selection.main.head).toBe(0)
+    // Not at the end: an ordinary Delete.
+    await press(ed, 'Delete')
+    expect(ed.state.doc.toString()).toBe('wo')
+    cursorTo(ed, 2)
+    await press(ed, 'Delete')
+    ed = await editor()
+    expect(ed.state.doc.toString()).toBe('wochild')
+    // Nothing after the last block.
+    cursorTo(ed, 7)
+    await press(ed, 'Delete')
+    await press(ed, 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(1))
+    expect(sent(fetch).content).toBe('- one\n- wochild\n')
+  })
+
+  describe('clicking below the last entry', () => {
+    const below = () => screen.getByRole('button', { name: 'Add an entry at the end' })
+
+    it('starts a new top-level one, also from another block', async () => {
+      const fetch = mockFetch({ '/api/pages/A': simple('- a\n\t- child\n'), 'PUT /api/pages/A': accept() })
+      const { container } = render(PageView, { title: 'A' })
+      await screen.findByText('child')
+      await fireEvent.click(blockBody(container, 'child'))
+      type(await editor(), '!')
+      // The editor keeps the focus until the click, so nothing moves under the pointer.
+      expect(await fireEvent.mouseDown(below())).toBe(false)
+      await fireEvent.click(below())
+      await waitFor(async () => expect((await editor()).state.doc.toString()).toBe(''))
+      type(await editor(), 'b')
+      await press(await editor(), 'Escape')
+      await waitFor(() => expect(sent(fetch, puts(fetch) - 1).content).toBe('- a\n\t- child!\n- b\n'))
+    })
+
+    it('leaves the file alone when nothing is typed, however often', async () => {
+      const fetch = mockFetch({ '/api/pages/A': simple('- a\n'), 'PUT /api/pages/A': accept() })
+      const { container } = render(PageView, { title: 'A' })
+      await screen.findByText('a')
+      await fireEvent.click(below())
+      await fireEvent.click(below())
+      expect(container.querySelectorAll('.block')).toHaveLength(2)
+      await press(await editor(), 'Escape')
+      expect(container.querySelectorAll('.block')).toHaveLength(1)
+      expect(puts(fetch)).toBe(0)
+    })
+
+    it('is not offered on the raw view', async () => {
+      mockFetch({ '/api/pages/A': simple('- a\n') })
+      render(PageView, { title: 'A' })
+      await fireEvent.click(await screen.findByRole('button', { name: 'Raw' }))
+      expect(screen.queryByRole('button', { name: 'Add an entry at the end' })).toBeNull()
+    })
+  })
+
+  describe('leaving a page', () => {
+    const start = async (content = '-\n- a\n') => {
+      const fetch = mockFetch({ '/api/pages/A': simple(content), 'PUT /api/pages/A': accept() })
+      const { container, unmount } = render(PageView, { title: 'A' })
+      await screen.findByText('a')
+      return { fetch, container, unmount }
+    }
+
+    it('removes empty bullets, once it was edited', async () => {
+      const { fetch, container, unmount } = await start()
+      await fireEvent.click(blockBody(container, 'a'))
+      await press(await editor(), 'Enter')
+      await press(await editor(), 'Enter')
+      await press(await editor(), 'Escape')
+      // They stay while the page is open.
+      await waitFor(() => expect(puts(fetch)).toBe(1))
+      expect(sent(fetch).content).toBe('-\n- a\n-\n-\n')
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+      unmount()
+      await waitFor(() => expect(puts(fetch)).toBe(2))
+      expect(sent(fetch, 1)).toEqual({ content: '- a\n', base_version: 'v2' })
+    })
+
+    it('does not touch a page that was only read', async () => {
+      const { fetch, container, unmount } = await start()
+      await fireEvent.click(blockBody(container, 'a'))
+      unmount()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(puts(fetch)).toBe(0)
+    })
+
+    it('by closing the app saves it tidied, and leaves the editor open in case it comes back', async () => {
+      const { fetch, container } = await start()
+      await fireEvent.click(blockBody(container, 'a'))
+      await press(await editor(), 'Enter')
+      window.dispatchEvent(new Event('pagehide'))
+      await waitFor(() => expect(puts(fetch)).toBe(1))
+      expect(sent(fetch).content).toBe('- a\n')
+      type(await editor(), 'b')
+      await press(await editor(), 'Escape')
+      await waitFor(() => expect(puts(fetch)).toBe(2))
+      expect(sent(fetch, 1).content).toBe('-\n- a\n- b\n')
+    })
   })
 
   it('edits page properties and preambles as raw text, where Enter is a newline', async () => {

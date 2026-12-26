@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type EditorKey = 'enter' | 'indent' | 'outdent' | 'mergeUp' | 'up' | 'down' | 'escape'
+  export type EditorKey = 'enter' | 'indent' | 'outdent' | 'mergeUp' | 'mergeDown' | 'up' | 'down' | 'escape'
 </script>
 
 <script lang="ts">
@@ -34,7 +34,7 @@
   }: {
     text: string
     cursor?: number
-    /** Outline block: Enter, Tab, Shift-Tab and Backspace act on blocks. */
+    /** Outline block: Enter, Tab, Shift-Tab, Backspace and Delete act on blocks. */
     outline?: boolean
     label: string
     titles?: () => string[]
@@ -95,6 +95,8 @@
       return onkey(key, view.state.doc.toString(), sel.head)
     }
     const atStart = (view: EditorView) => view.state.selection.main.empty && view.state.selection.main.head === 0
+    const atEnd = (view: EditorView) =>
+      view.state.selection.main.empty && view.state.selection.main.head === view.state.doc.length
     const onFirstLine = (view: EditorView) => view.state.doc.lineAt(view.state.selection.main.head).number === 1
     const onLastLine = (view: EditorView) =>
       view.state.doc.lineAt(view.state.selection.main.head).number === view.state.doc.lines
@@ -107,6 +109,7 @@
             { key: 'Tab', run: (v: EditorView) => (send('indent')(v), true) },
             { key: 'Shift-Tab', run: (v: EditorView) => (send('outdent')(v), true) },
             { key: 'Backspace', run: (v: EditorView) => atStart(v) && send('mergeUp')(v) },
+            { key: 'Delete', run: (v: EditorView) => atEnd(v) && send('mergeDown')(v) },
           ]
         : [{ key: 'Tab', run: insertTab }]),
     ]

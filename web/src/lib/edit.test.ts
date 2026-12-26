@@ -4,6 +4,7 @@ import {
   hasConflict,
   indentBlock,
   indentUnit,
+  mergeDown,
   mergeUp,
   outdentBlock,
   segments,
@@ -11,6 +12,7 @@ import {
   setSegmentText,
   splitBlock,
   switchMarker,
+  tidy,
 } from './edit'
 
 const page = [
@@ -149,6 +151,54 @@ describe('mergeUp (Backspace at start)', () => {
   it('only merges into blocks', () => {
     expect(mergeUp('- a\n', 0, 'a')).toBeNull()
     expect(mergeUp('title:: x\n\n- a\n', 1, 'a')).toBeNull()
+  })
+})
+
+describe('mergeDown (Delete at the end)', () => {
+  it('appends the next block to this one', () => {
+    expect(mergeDown('- one\n- two\n- three\n', 0, 'one')).toEqual({ content: '- onetwo\n- three\n', focus: 0, cursor: 3 })
+    // With what was typed since.
+    expect(mergeDown('- one\n- two\n', 0, 'one!')).toEqual({ content: '- one!two\n', focus: 0, cursor: 4 })
+  })
+
+  it('on an empty block, moves the next one up with its children', () => {
+    expect(mergeDown('- a\n-\n- b\n\t- b1\n', 1, '')).toEqual({ content: '- a\n- b\n\t- b1\n', focus: 1, cursor: 0 })
+    expect(mergeDown('-\n\t- child\n', 0, '')).toEqual({ content: '- child\n', focus: 0, cursor: 0 })
+    expect(mergeDown('- a\n-\n', 0, 'a')).toEqual({ content: '- a\n', focus: 0, cursor: 1 })
+  })
+
+  it('does nothing in the last block', () => {
+    expect(mergeDown('- a\n', 0, 'a')).toBeNull()
+  })
+})
+
+describe('tidy', () => {
+  it('removes empty bullets, wherever they are', () => {
+    expect(tidy('-\n- a\n\t-\n\t- a1\n- \n-   \n- b\n-\n')).toBe('- a\n\t- a1\n- b\n')
+    expect(tidy('type:: task\n\n-\n')).toBe('type:: task\n\n')
+    expect(tidy('-\n')).toBe('')
+  })
+
+  it('removes an empty bullet with only empty ones under it, but not one with text', () => {
+    expect(tidy('- a\n-\n\t-\n\t\t-\n')).toBe('- a\n')
+    expect(tidy('-\n\t- child\n\t-\n')).toBe('-\n\t- child\n')
+  })
+
+  it('leaves everything else as it is', () => {
+    const same = [
+      '',
+      '- a\r\n\r\n    -  odd  \r\n- b',
+      '- ```\n  -\n  ```\n',
+      '- \n  key:: value\n- b\n',
+      'Some text\n\n- a\n\n\n',
+    ]
+    for (const content of same) expect(tidy(content)).toBe(content)
+    expect(tidy('- a\r\n-\r\n\r\n- b')).toBe('- a\r\n\r\n- b')
+  })
+
+  it('leaves a page with a conflict alone', () => {
+    const conflict = '<<<<<<< your edit\n-\n=======\n- b\n>>>>>>> saved version\n'
+    expect(tidy(conflict)).toBe(conflict)
   })
 })
 

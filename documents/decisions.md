@@ -287,3 +287,11 @@ The user's choice, to keep it simple (amends D-010; not built yet, FR-3):
 - **Only edits made in Tracker start a commit,** with the timing of D-010, and its message lists the files they changed.
 - **It commits the whole working copy** (`jj commit` without paths), so changes made by something else go along.
 - **Changes made by something else aren't looked for.** Without an edit in Tracker, they stay uncommitted until the next one. The same goes for edits left behind by a crash; a clean shutdown commits them.
+
+## D-053 — Adding at the end, and tidying up when leaving (2026-12-26, accepted; details proposed)
+The user's wishes: a click below the last entry should start a new one, Delete on an empty line should remove it, and empty bullets shouldn't pile up in the files.
+- **Click below:** everything from the last entry down to the linked references, or to the end of the window, is a (invisible) button. The new entry is top-level, like Today's (D-027).
+- **Delete** at the end of a block appends the next block to it, the counterpart of Backspace at the start. In an empty block that removes the empty line.
+- **Tidying** (amends D-013 and E6) only removes empty bullets, for now; nothing else in the file is reformatted. It happens when the page is left, not while it's open, as one may be about to type into them, and only if the page was edited since it was opened. Switching to another app or tab isn't leaving. Pages with conflicts are left alone.
+- An empty bullet with text somewhere under it stays, as removing it would change the outline.
+- **Empty bullets are as tall as a line.** They used to have no height unless they were being edited, so they couldn't be seen or clicked, and went unnoticed in the files.
