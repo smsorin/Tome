@@ -33,6 +33,8 @@
   import Outline from './Outline.svelte'
   import TaskBanner from './TaskBanner.svelte'
 
+  /** How long nothing must be edited before changes from elsewhere are shown (ms). */
+  const SETTLE_MS = 300
   // Shown in the task banner instead of as page properties.
   const TASK_KEYS = ['type', 'next', 'blocker', 'deadline']
 
@@ -49,6 +51,10 @@
   /** The segment being edited; `key` changes whenever the editor must be re-created. */
   let editing = $state<{ index: number; cursor: number; key: number } | null>(null)
   let rawKey = $state(0)
+  /** Whether the raw editor takes the focus when it's created. */
+  let rawFocus = true
+  /** The raw editor was clicked or typed into, and still has the focus. */
+  let rawUsed = false
   let moving = $state(false)
   let moveError = $state<string | null>(null)
   /** Content before an empty block was added for typing into; restored if nothing was typed. */
@@ -101,7 +107,7 @@
     document.title = `${p.title} · Tracker`
     raw = localStorage.getItem(rawStorageKey(p.title)) === '1'
     saver?.dispose()
-    saver = new Saver({ title: p.title, version: queued?.base ?? p.version, content: currentContent, saved, queued })
+    saver = new Saver({ title: p.title, version: queued?.base ?? p.version, content: currentContent, saved, typing, queued })
     void saver.retry()
     if (today && !hasConflict(content)) {
       raw = false
@@ -129,6 +135,7 @@
   document.addEventListener('visibilitychange', flushInBackground)
   onDestroy(() => {
     destroyed = true
+    clearTimeout(settling)
     window.removeEventListener('pagehide', flushOnHide)
     document.removeEventListener('visibilitychange', flushInBackground)
     flushOnHide()
@@ -143,7 +150,47 @@
   })
 
   /** Something here isn't on the server yet, or is being typed: then it's left alone, and merged when saved. */
-  const busy = () => destroyed || moving || !saver!.clean || (editing !== null && beforeAppend === null)
+  const busy = () => destroyed || moving || !saver!.clean || typing()
+
+  /** The cursor is in a new block at the end that nothing was typed into yet. */
+  const appending = () => editing !== null && beforeAppend !== null && segs[editing.index].kind === 'block'
+
+  /** Something has the user's focus: then nothing but the user changes the page (D-056). */
+  const typing = () => (editing !== null && !appending()) || rawUsed
+
+  /** A reload was skipped because of what's being edited. */
+  let missed = false
+  let settling: ReturnType<typeof setTimeout> | undefined
+
+  /** Soon, unless something is edited again by then: shows what came from elsewhere meanwhile.
+   * Not at once, as the page would move under a click that has just ended the editing. */
+  function settle() {
+    clearTimeout(settling)
+    settling = setTimeout(() => {
+      if (!saver || busy()) return
+      if (saver.held) {
+        const text = saver.held.content
+        saver.shown()
+        replace(text)
+      }
+      if (missed) void reload()
+    }, SETTLE_MS)
+  }
+
+  /** Shows the page's new content from the server. */
+  function replace(text: string) {
+    const again = appending()
+    content = text
+    rawBefore = null
+    draft = null
+    editing = null
+    beforeAppend = null
+    privacy.open = null // blocks may have moved
+    if (rawView) {
+      rawFocus = false // it may be elsewhere by now
+      rawKey++
+    } else if (again) startAppend()
+  }
 
   let reloading = false
   async function reload() {
@@ -155,10 +202,12 @@
         return
       }
       await saver!.retry()
+      missed = typing()
       if (busy()) return
       const version = saver!.version
       const p = await fetchPage().catch(() => null)
       // A copy from this device is no news.
+      missed = typing()
       if (!p || !connection.online || busy() || saver!.version !== version) return
       if (p.title !== page.title) {
         // Today is another day by now.
@@ -167,18 +216,10 @@
         await show(p)
         return
       }
-      const appending = beforeAppend !== null && segs[editing!.index].kind === 'block'
       const unchanged = p.content === (beforeAppend ?? content)
       page = p
-      saver!.rebase(p.version)
-      if (unchanged) return
-      content = p.content
-      rawBefore = null
-      editing = null
-      beforeAppend = null
-      privacy.open = null // blocks may have moved
-      if (rawView) rawKey++
-      else if (appending) startAppend()
+      saver!.shown(p.version)
+      if (!unchanged) replace(p.content)
     } finally {
       reloading = false
     }
@@ -221,7 +262,7 @@
     saver?.change()
   }
 
-  function saved(result: SaveResult, sent: string, adopt: boolean) {
+  function saved(result: SaveResult) {
     const kindChanged = !!page && page.task?.kind !== result.task?.kind
     if (page) {
       page.task = result.task
@@ -243,17 +284,7 @@
     }
     // The offline copy: what the server now has, at the version it has it.
     if (page) void rememberPage({ ...$state.snapshot(page), content: result.content, version: result.version })
-    if (!adopt || result.content === sent) return
-    // Merged with changes made elsewhere: show the merged file.
-    content = result.content
-    rawBefore = null
-    draft = null // it's in the merged file
-    if (rawView) rawKey++
-    else {
-      if (editing) editing = editing.index < segs.length ? { ...editing, key: ++keys } : null
-      // Blocks may have moved, so the readable one could now be another.
-      if (!editing) privacy.open = null
-    }
+    settle()
   }
 
   function startEdit(index: number, cursor?: number) {
@@ -292,7 +323,7 @@
     stopEdit()
     await saver!.flush()
     // Not saved, or with a conflict to resolve first: the page says so.
-    if (!['queued', 'error'].includes(saver!.status) && !hasConflict(content)) {
+    if (!['queued', 'error'].includes(saver!.status) && !hasConflict(saver!.held?.content ?? content)) {
       try {
         const moved = await api.moveTask(page!.title, to)
         // Only what the move changed: edits made meanwhile stay, and are
@@ -304,6 +335,7 @@
       }
     }
     moving = false
+    settle()
   }
 
   /** Edits the page properties from the task banner, at the end of property `key`'s line.
@@ -392,7 +424,18 @@
     editing = null
     if (beforeAppend !== null) content = beforeAppend
     beforeAppend = null
-    void saver?.flush()
+    leave()
+  }
+
+  /** Nothing is edited any more: saves it, and shows what came from elsewhere. */
+  function leave() {
+    void (saver?.held ? saver.retry() : saver?.flush())
+    settle()
+  }
+
+  function leaveRaw() {
+    rawUsed = false
+    leave()
   }
 
   /** Blur handler for the editor with `key`: only the current editor's blur ends editing. */
@@ -401,6 +444,7 @@
   }
 
   function onRawChange(text: string) {
+    rawUsed = true
     rawBefore ??= content
     content = text
     deadline.typed(text)
@@ -413,6 +457,8 @@
     content = currentContent()
     rawBefore = null
     raw = !raw
+    rawFocus = true
+    rawUsed = false
     localStorage.setItem(rawStorageKey(page!.title), raw ? '1' : '0')
   }
 
@@ -489,7 +535,16 @@
     {#if rawView}
       {#key rawKey}
         <div class="raw" data-veiled={veiled(rawPrivacyKey(page.title))}>
-          <Editor text={content} cursor={0} label="Edit page" {titles} onchange={onRawChange} />
+          <Editor
+            text={content}
+            cursor={0}
+            label="Edit page"
+            {titles}
+            focus={rawFocus}
+            onchange={onRawChange}
+            onclick={() => (rawUsed = true)}
+            onblur={leaveRaw}
+          />
         </div>
       {/key}
     {:else if segs.length === 0 && !editing}

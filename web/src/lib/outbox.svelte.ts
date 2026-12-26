@@ -32,11 +32,12 @@ let persisted = false
 /**
  * Keeps `content` of `title`, edited from `base`. Returns the entry's id, for
  * `done`. `lineage`: the id of the editor's first save from `base`, if this isn't it.
+ * `baseContent`: see Pending.
  */
-export async function queue(title: string, content: string, base: string, lineage?: number): Promise<number> {
+export async function queue(title: string, content: string, base: string, lineage?: number, baseContent?: string): Promise<number> {
   const at = Math.max(Date.now(), last + 1)
   last = at
-  await putPending({ title, content, base, at, lineage: lineage ?? at })
+  await putPending({ title, content, base, baseContent, at, lineage: lineage ?? at })
   if (!persisted) {
     persisted = true
     // Ask the browser not to evict our storage (best effort).
@@ -84,7 +85,7 @@ async function sendAll(): Promise<number> {
 async function send(title: string): Promise<boolean> {
   const e = await pendingFor(title)
   if (!e) return false // the service worker just sent it
-  const result = await api.save(e.title, e.content, e.base)
+  const result = await api.save(e.title, e.content, e.base, false, e.baseContent)
   await done(e.title, e.at)
   await updateCopy(e.title, result)
   if (result.conflict) reportConflict(e.title)

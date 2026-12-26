@@ -186,8 +186,8 @@ export const api = {
   page,
   today,
   todayDate,
-  save: async (title: string, content: string, baseVersion: string, keepalive = false) => {
-    const r = await sendJson<SaveResult>('PUT', pagePath(title), { content, base_version: baseVersion }, keepalive)
+  save: async (title: string, content: string, baseVersion: string, keepalive = false, baseContent?: string) => {
+    const r = await sendJson<SaveResult>('PUT', pagePath(title), { content, base_version: baseVersion, base_content: baseContent }, keepalive)
     changes.count++
     return r
   },

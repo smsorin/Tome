@@ -5,8 +5,11 @@
 import { createStore, del, entries, get, set, values, type UseStore } from 'idb-keyval'
 import type { SaveResult } from './bindings/SaveResult'
 
-/** `lineage`: the same for all saves an editor made from `base`, each containing the ones before. */
-export type Pending = { title: string; content: string; base: string; at: number; lineage: number }
+/**
+ * `lineage`: the same for all saves an editor made from `base`, each containing the ones before.
+ * `baseContent`: the text it started from, if that isn't the file at `base` (see Saver).
+ */
+export type Pending = { title: string; content: string; base: string; baseContent?: string; at: number; lineage: number }
 
 /** The worker sent `content`. An editor of the same lineage goes on from `result`. */
 export type Receipt = { title: string; content: string; at: number; lineage: number; result: SaveResult; reported: boolean }
@@ -29,8 +32,8 @@ export const allPending = async () => (await values<Pending>(outbox())).sort((a,
 
 /**
  * The server acknowledged `sent`: drops it, unless a later save replaced it.
- * With `result`, a later save that contains `sent` is then based on what the
- * server has now; from the old base it would conflict with `sent` itself.
+ * With `result`, a later save of the same lineage is then an edit of `sent`;
+ * from the old base it would conflict with `sent` itself.
  * In one transaction, as the app and the worker may both be writing.
  */
 export function acknowledge(sent: Pick<Pending, 'title' | 'at'> & Partial<Pending>, result?: SaveResult): Promise<void> {
@@ -45,8 +48,8 @@ export function acknowledge(sent: Pick<Pending, 'title' | 'at'> & Partial<Pendin
         read.onsuccess = () => {
           const now = read.result as Pending | undefined
           if (now?.at === sent.at) s.delete(id)
-          else if (now && result && result.content === sent.content && now.lineage === sent.lineage && now.base === sent.base)
-            s.put({ ...now, base: result.version }, id)
+          else if (now && result && now.lineage === sent.lineage && now.base === sent.base)
+            s.put({ ...now, base: result.version, baseContent: result.content === sent.content ? undefined : sent.content }, id)
         }
       }),
   )

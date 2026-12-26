@@ -7,4 +7,9 @@ export type SaveRequest = { content: string,
 /**
  * The version the edited content is based on (from `PageData`).
  */
-base_version: string, };
+base_version: string, 
+/**
+ * The text the edit started from, if it isn't the file at `base_version`:
+ * after a merge that the client hasn't shown yet, what it sent before.
+ */
+base_content?: string, };

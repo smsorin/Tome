@@ -65,6 +65,11 @@ pub struct SaveRequest {
     pub content: String,
     /// The version the edited content is based on (from `PageData`).
     pub base_version: String,
+    /// The text the edit started from, if it isn't the file at `base_version`:
+    /// after a merge that the client hasn't shown yet, what it sent before.
+    #[serde(default)]
+    #[ts(optional)]
+    pub base_content: Option<String>,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -159,10 +164,12 @@ impl AppState {
             Some(("pages", file)) => Some(format!("{}/{file}", graph::DONE_DIR)),
             _ => None,
         };
-        let base = self.repo.file_at(&req.base_version, &path);
-        let base = match (base, elsewhere) {
-            (Ok(None), Some(old)) => self.repo.file_at(&req.base_version, &old),
-            (base, _) => base,
+        let base = match &req.base_content {
+            Some(text) => Ok(Some(text.clone())),
+            None => match (self.repo.file_at(&req.base_version, &path), elsewhere) {
+                (Ok(None), Some(old)) => self.repo.file_at(&req.base_version, &old),
+                (base, _) => base,
+            },
         };
         let base = match base {
             Ok(base) => base,

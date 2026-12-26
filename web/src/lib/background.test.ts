@@ -84,7 +84,7 @@ describe('sendWaiting', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('bases an edit made while it was sending on what it sent, if it contains that', async () => {
+  it('bases an edit made while it was sending on what it sent, if it is from the same editor', async () => {
     const first = await queue('A', 'a', 'v1')
     /** Answers a save with `result`, after another edit was queued. */
     const wait = (result: object, lineage?: number) =>
@@ -97,14 +97,25 @@ describe('sendWaiting', () => {
     await sendWaiting(closed)
     expect(await pendingFor('A')).toMatchObject({ content: 'a b', base: 'v2', lineage: first })
 
-    // Not if it's from another editor, or if the server merged.
-    for (const [result, own] of [[saved('a'), false], [saved('a+theirs', { merged: true }), true]] as const) {
-      await acknowledge((await pendingFor('A'))!)
-      const at = await queue('A', 'a', 'v1')
-      wait(result, own ? at : undefined)
-      await sendWaiting(closed)
-      expect(await pendingFor('A')).toMatchObject({ content: 'a b', base: 'v1' })
-    }
+    // If the server merged, the edit started from what was sent, not from the file.
+    await acknowledge((await pendingFor('A'))!)
+    wait(saved('a+theirs', { merged: true }), await queue('A', 'a', 'v1'))
+    await sendWaiting(closed)
+    expect(await pendingFor('A')).toMatchObject({ content: 'a b', base: 'v2', baseContent: 'a' })
+    const put = vi.fn(async () => new Response(JSON.stringify(saved('a b+theirs'))))
+    vi.stubGlobal('fetch', put)
+    await sendWaiting(closed)
+    expect(JSON.parse((put.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({
+      content: 'a b',
+      base_version: 'v2',
+      base_content: 'a',
+    })
+
+    // Not if it's from another editor.
+    await queue('A', 'a', 'v1')
+    wait(saved('a'))
+    await sendWaiting(closed)
+    expect(await pendingFor('A')).toMatchObject({ content: 'a b', base: 'v1' })
   })
 })
 

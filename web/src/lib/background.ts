@@ -65,7 +65,7 @@ async function send(title: string): Promise<boolean> {
   if (!e) return true
   const resp = await request(pagePath(e.title), {
     method: 'PUT',
-    body: JSON.stringify({ content: e.content, base_version: e.base }),
+    body: JSON.stringify({ content: e.content, base_version: e.base, base_content: e.baseContent }),
   })
   if (UNREACHABLE.has(resp.status)) throw new Error(`can't reach the server: HTTP ${resp.status}`)
   if (!resp.ok) return resp.status !== 403

@@ -432,6 +432,25 @@ async fn stale_edits_of_the_same_spot_are_all_kept() {
 }
 
 #[tokio::test]
+async fn an_edit_can_start_from_text_that_was_never_a_file() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let page = get_json(&app, "/api/pages/Q%26A").await;
+    let file = dir.path().join("pages/Q%26A.md");
+    std::fs::write(&file, "- mine\n- elsewhere\n").unwrap();
+    // The client has sent "- mine", and doesn't show the merged file yet.
+    let body = serde_json::json!({
+        "content": "- mine, longer\n",
+        "base_version": page["version"],
+        "base_content": "- mine\n",
+    });
+    let (status, result) = put(&app, "/api/pages/Q%26A", body).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["content"], "- mine, longer\n- elsewhere\n");
+    assert_eq!(result["conflict"], false);
+}
+
+#[tokio::test]
 async fn editing_a_missing_page_creates_its_file() {
     let dir = common::fixture_repo();
     let app = app(dir.path());
