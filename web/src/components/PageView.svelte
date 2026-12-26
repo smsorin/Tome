@@ -423,7 +423,7 @@
       case 'saving':
         return 'Saving…'
       case 'saved':
-        if (saver.conflict) return 'Saved with a conflict'
+        if (saver.conflict) return conflict ? 'Saved with a conflict' : 'Saved. Also changed elsewhere: both versions kept'
         return saver.merged ? 'Saved (merged with changes made elsewhere)' : 'Saved'
       case 'queued':
         return 'Saved on this device'

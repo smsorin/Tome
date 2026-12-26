@@ -167,34 +167,10 @@ What it takes:
 - Does the block alone say enough, or should the bullets above it be sent along? Short blocks ("ask him about it") mean little by themselves. (To be tried in 4.)
 - Clicking a fragment: open its page, which leaves the block, or insert a link to it? (Decided on 2026-12-26: open it.)
 
-## FR-10 — Resolve conflicts automatically (2026-12-26, requested)
+## FR-10 — Resolve conflicts automatically (2026-12-26, built)
 **Wish:** new blocks competing for the last spot on a page will be very common. The backend should try to resolve that by itself. Other conflicts should also be resolved with a library when possible.
 
-**Notes:**
-- Saves are merged by line with `diffy`, by git's rules (D-026). Tried with git: all of these conflict, though people would see none: a block added at the end on both sides; the last block edited on one side and one added after it on the other; two neighbouring blocks edited; different words changed in one block.
-- The first is a known limit of today's journal written on two devices (D-031).
-- The merge is one function on the server (`crates/tracker/src/write.rs`), so this needs no change to saving, the outbox or the app.
-- Proposed, each step only for what the one before leaves in conflict:
-  1. **By line,** as now.
-  2. **By block:** Tracker knows the blocks. Blocks added in the same place on both sides are all kept, in any order (the user's choice; the one saved first goes first), and edits of different blocks don't conflict. Small enough to write ourselves.
-  3. **By word, in one block:** a library. `reconcile-text` merges words, needs only the three texts and never leaves markers. It's young (0.x), so its licence, dependencies and results are to be checked first.
-  4. **Markers,** as now, for what's left.
-- A word merge can give a sentence nobody wrote, without anybody noticing. So real overlaps (the same words changed on both sides, or a block edited on one side and deleted on the other) should stay conflicts.
-- With auto-commit (FR-3), what was there before a merge can be found again.
-- Fewer conflicts also make FR-5 easier, and the pages an offline device sends after a rename (FR-8).
-
-**Design** (2026-12-26, not built yet), all in `write::merge`, first by line with `diffy` as now, and only on a conflict:
-- **No new dependency:** `diffy` can merge by word too, with each word and each space as a line of its own. It reports overlaps, which `reconcile-text` doesn't.
-- **Pieces:** a page is cut into its header properties (one piece per line, matched by key), the text before the first bullet, and one piece per block with its continuation lines. Blank lines after a piece aren't compared.
-- **Matching:** the pieces of each side are matched in order with those of the base: equal, or similar enough (the same beginning and end, or shared words). What isn't matched was added or removed.
-- **Added in the same place:** both are kept, the saved ones first, but first those of both sides that are indented deeper than the shallowest one, so that no child gets another parent. The same block added on both sides is kept once.
-- **Edited on one side:** that one. On both: by word, and if that overlaps, both versions as two blocks. Edited on one side and removed on the other: the edited one is kept.
-- **`conflict`** is then also true without markers, when two versions were kept or a removed block came back. The app must say so in words ("both versions were kept"), and only shows the raw view if there are markers (it already checks the text for them).
-- **Markers** stay for the rest: the same header property changed on both sides, text before the first bullet, files that have markers already, and very long pages.
-- **To test on many generated cases:** nothing typed on either side is lost, and merging a result again changes nothing (saves are sent twice after a lost answer).
-
-**Open:**
-- The same words changed on both sides: keep the markers, or keep both versions as two blocks? (Decided on 2026-12-26: two blocks under each other, with a notice, as markers turn the whole page raw.)
+**Built** as described in D-055.
 
 ## FR-11 — Remove the empty bullets already in the notes (2026-12-26, requested)
 **Wish:** a one-time clean-up of the empty bullets that piled up in all notes. New ones are removed when an edited page is left (E8).

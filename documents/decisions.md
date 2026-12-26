@@ -84,7 +84,7 @@ Extended by D-045 (blockers and sparks), D-047 (deadline formats) and D-050 (dea
 ## D-026 — Stale edits: base from jj, three-way merge in the server (2026-12-24, proposed)
 Amends D-011, which planned a rebase in a server-owned jj workspace.
 - Versions are still jj commit ids (of the working-copy commit `@`, snapshotted on every read and write). A save carries `base_version`. The server reads the file at that version with `jj file show`, which works for old `@` commits after they're rewritten and has no side effects.
-- If the file on disk still equals the base, the content is written as is. Otherwise the server merges the client's content with the current file against the base (`diffy`, diff3 algorithm, the same rules as git: changes to the same or adjacent lines conflict). A clean merge is written silently. A conflict writes the file with git-style markers labelled `your edit` / `saved version`, and the UI shows a conflict banner and the raw editor.
+- If the file on disk still equals the base, the content is written as is. Otherwise the server merges the client's content with the current file against the base (`diffy`, diff3 algorithm, the same rules as git: changes to the same or adjacent lines conflict). A clean merge is written silently. **Since D-055,** what conflicts by line is then merged by block and by word, so few conflicts are left. A conflict writes the file with git-style markers labelled `your edit` / `saved version`, and the UI shows a conflict banner and the raw editor.
 - Why not the jj workspace: a spike showed that `jj new <old @ commit>` makes that hidden commit visible again as a divergent change in the user's repo, which the server would then have to clean up, with risk around the user's own concurrent jj use. A workspace also needs a checkout. The in-process merge has no side effects on the repo, costs one `jj file show`, and is easy to test.
 - Consequence: the conflict is plain text in the file, not a jj-native conflict. It's committed like any other text (V3) and fixed by editing.
 
@@ -123,7 +123,7 @@ Amends D-011, which planned a rebase in a server-owned jj workspace.
 - **Who sends:** an open page's Saver sends its own entry (and adopts the new version as usual); the background sync (`syncAll`, at start and on reconnect) sends the entries of pages that aren't open. Both sending the same entry is harmless.
 - **What the user sees:** "Saved on this device" as the save status; the offline notice counts pages waiting to sync; a background sync that conflicted, or that the server refused, gets a notice with a link and a Dismiss button. Refused entries stay in the outbox.
 - **Today offline (J3):** `/api/today` now also returns the server's time zone (D-009), the repo version, and journal titles for yesterday to a month ahead, so the client can name and base today's journal without reimplementing the title format. The app asks the browser to persist its storage (`navigator.storage.persist`) on the first save.
-- Known limit: the same day's journal started offline on two devices (or offline and on the desktop) both add to an empty file, and the merge conflicts. Both versions are kept between markers; an append-aware merge could resolve this later.
+- Known limit: the same day's journal started offline on two devices (or offline and on the desktop) both add to an empty file, and the merge conflicts. Both versions were kept between markers. *(Resolved by D-055.)*
 
 ## D-032 — Docker image; the notes must be a mounted volume (2026-12-24, proposed)
 - **Image:** a multi-stage `Dockerfile` builds the UI (node), jj (`cargo install jj-cli --locked`, pinned by `JJ_VERSION`, so nothing prebuilt is downloaded) and the server, into a `debian:trixie-slim` runtime with only the two binaries and `tzdata`. `compose.yaml` is an example. `make docker` builds it; `make docker-test` (`docker/test.sh`, not part of `make check` because it needs a Docker daemon and a long build) checks the refusals below and that a mounted fixture copy is served.
@@ -303,3 +303,16 @@ The user's wish: chain tasks by naming one as another's blocker, and see how man
 - **Shown** only from 1 up, on the Tasks page and in the banner. Which tasks they are is in the linked references. The order of the Tasks page stays by deadline.
 - A page that isn't a task (a person, say) can be named as a blocker too, but has no banner to show the count in.
 - Marking a task done doesn't change those that wait for it: their `blocker::` stays until it's edited.
+
+## D-055 — Conflicts are resolved by block (2026-12-26, accepted; details proposed)
+The user's wish: blocks added on two devices will often compete for the last spot of a page, and the server should sort that out. Amends D-026; the code is `crates/tracker/src/merge.rs`.
+- **When:** only if the merge by line conflicts. Everything else is merged as before.
+- **Blocks added in the same place** are all kept, in any order (the saved ones come first), each under the block it was written under. A block added on both sides is kept once.
+- **Edits of different blocks** never conflict. Edits of the same block are merged by word.
+- **The same words changed:** both versions are kept as two blocks, one under the other, with a notice. Markers would turn the whole page raw.
+- **Edited on one side and removed on the other:** the edited block stays, with a notice. So does a removed block if something was added or edited under it.
+- **Header properties** are merged by key.
+- **Markers are left for:** the same header property changed on both sides, text before the first bullet, files that have markers already, and pages where hundreds of blocks changed on both sides.
+- **The word merge** can give a sentence nobody wrote, if both sides changed different words of it. It isn't pointed out, only that the page was merged.
+- **No new library:** `diffy` merges words too, given one per line. `reconcile-text` never reports an overlap, so both versions couldn't be kept.
+- **Sending a save twice** (after a lost answer) loses nothing and nearly always changes nothing. A block that was mostly rewritten on both sides may be there twice.
