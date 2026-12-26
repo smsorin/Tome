@@ -188,6 +188,14 @@ describe('App', () => {
     expect(await screen.findByText(/HTTP 500/)).toBeInTheDocument()
   })
 
+  it('keeps the page that is open when the page list cannot be loaded', async () => {
+    location.path = '/tasks'
+    mockFetch({ '/api/pages': 500, '/api/tasks': { attention: [], waiting: [] } })
+    render(App)
+    expect(await screen.findByText(/HTTP 500/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Tasks' })).toBeInTheDocument()
+  })
+
   it('says when it is offline, and reloads the page list when the server is back', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     mockFetch({ '/api/pages': pages })

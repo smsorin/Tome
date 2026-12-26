@@ -28,9 +28,11 @@
     outline = false,
     label,
     titles = () => [],
+    focus = true,
     onchange,
     onkey = () => false,
     onblur = () => {},
+    onclick = () => {},
   }: {
     text: string
     cursor?: number
@@ -38,9 +40,12 @@
     outline?: boolean
     label: string
     titles?: () => string[]
+    /** Take the focus right away. */
+    focus?: boolean
     onchange: (text: string) => void
     onkey?: (key: EditorKey, text: string, cursor: number) => boolean
     onblur?: (text: string) => void
+    onclick?: () => void
   } = $props()
 
   let host: HTMLDivElement
@@ -148,6 +153,7 @@
             if (u.docChanged) onchange(u.state.doc.toString())
           }),
           EditorView.domEventHandlers({
+            mousedown: () => onclick(),
             blur: (_e, v) => {
               // Ignore focus moving into the completion popup.
               if (!v.dom.contains(document.activeElement)) blur(v.state.doc.toString())
@@ -156,7 +162,7 @@
         ],
       }),
     })
-    view.focus()
+    if (focus) view.focus()
     return () => {
       closed = true
       forgetRelated()

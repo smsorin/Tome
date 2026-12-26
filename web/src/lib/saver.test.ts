@@ -64,8 +64,8 @@ describe('Saver', () => {
     await vi.advanceTimersByTimeAsync(999)
     expect(save).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
-    expect(save).toHaveBeenCalledExactlyOnceWith('A', 'c1', 'v1', false)
-    expect(saved).toHaveBeenCalledWith(result(), 'c1', true)
+    expect(save).toHaveBeenCalledExactlyOnceWith('A', 'c1', 'v1', false, undefined)
+    expect(saved).toHaveBeenCalledWith(result())
     expect(saver.status).toBe('saved')
     expect(saver.version).toBe('v2')
     expect(saver.merged).toBe(false)
@@ -78,12 +78,12 @@ describe('Saver', () => {
     expect(save).not.toHaveBeenCalled()
     saver.change()
     await saver.flush(true)
-    expect(save).toHaveBeenCalledWith('A', 'c1', 'v1', true)
+    expect(save).toHaveBeenCalledWith('A', 'c1', 'v1', true, undefined)
     expect(saver.merged).toBe(true)
     expect(saver.conflict).toBe(true)
   })
 
-  it('sends edits made during a save next, keeping the old base if the server merged', async () => {
+  it('sends edits made during a save next, as an edit of what was sent, if the server merged', async () => {
     let resolve!: (r: SaveResult) => void
     const save = vi
       .spyOn(api, 'save')
@@ -103,8 +103,8 @@ describe('Saver', () => {
     resolve(result({ content: 'c1+theirs', merged: true }))
     await first
     await second
-    expect(saved.mock.calls[0]).toEqual([result({ content: 'c1+theirs', merged: true }), 'c1', false])
-    expect(save.mock.calls[1]).toEqual(['A', 'c2', 'v1', false])
+    expect(saved.mock.calls[0]).toEqual([result({ content: 'c1+theirs', merged: true })])
+    expect(save.mock.calls[1]).toEqual(['A', 'c2', 'v2', false, 'c1'])
     expect(saver.version).toBe('v3')
     expect(saver.status).toBe('saved')
   })
@@ -124,7 +124,7 @@ describe('Saver', () => {
     await settle()
     resolve(result())
     await first
-    expect(save.mock.calls[1]).toEqual(['A', 'c2', 'v2', false])
+    expect(save.mock.calls[1]).toEqual(['A', 'c2', 'v2', false, undefined])
   })
 
   it('reports errors and retries on the next flush', async () => {
@@ -147,7 +147,7 @@ describe('Saver', () => {
     expect(outbox.openPages.has('a')).toBe(true)
     saver.change()
     await saver.flush()
-    expect(outbox.queue).toHaveBeenCalledWith('A', 'c1', 'v1', undefined)
+    expect(outbox.queue).toHaveBeenCalledWith('A', 'c1', 'v1', undefined, undefined)
     const at = await vi.mocked(outbox.queue).mock.results[0].value
     expect(outbox.done).toHaveBeenCalledWith('A', at)
     saver.dispose()
@@ -174,7 +174,7 @@ describe('Saver', () => {
     await saver.flush()
     expect(save).toHaveBeenCalledTimes(1)
     // Of the same lineage as the first.
-    expect(outbox.queue).toHaveBeenLastCalledWith('A', 'c2', 'v1', await vi.mocked(outbox.queue).mock.results[0].value)
+    expect(outbox.queue).toHaveBeenLastCalledWith('A', 'c2', 'v1', await vi.mocked(outbox.queue).mock.results[0].value, undefined)
     expect(saver.status).toBe('queued')
 
     // Back online.
@@ -182,7 +182,7 @@ describe('Saver', () => {
     save.mockResolvedValue(result({ content: 'c2', version: 'v5' }))
     saver.retry()
     await settle()
-    expect(save).toHaveBeenLastCalledWith('A', 'c2', 'v1', false)
+    expect(save).toHaveBeenLastCalledWith('A', 'c2', 'v1', false, undefined)
     expect(saver.status).toBe('saved')
     expect(saver.version).toBe('v5')
   })
@@ -224,7 +224,7 @@ describe('Saver', () => {
       expect(saver.status).toBe('saved')
       expect(saver.version).toBe('v2')
       expect(saver.clean).toBe(true)
-      expect(saved).toHaveBeenCalledWith(result(), 'c1', true)
+      expect(saved).toHaveBeenCalledWith(result())
     })
 
     it('sends later edits from the version it saved, not from the old one', async () => {
@@ -234,20 +234,67 @@ describe('Saver', () => {
       connection.online = true
       edit('c2')
       await saver.flush()
-      expect(save.mock.calls).toEqual([['A', 'c2', 'v2', false]])
+      expect(save.mock.calls).toEqual([['A', 'c2', 'v2', false, undefined]])
       // The entry in the outbox has the new base too.
       expect(vi.mocked(outbox.queue).mock.lastCall!.slice(0, 3)).toEqual(['A', 'c2', 'v2'])
       expect(saver.version).toBe('v3')
     })
 
-    it('keeps the old base for later edits if the worker\'s save was merged', async () => {
+    it('sends later edits as edits of what it sent, if that was merged', async () => {
       const save = vi.spyOn(api, 'save').mockResolvedValue(result({ version: 'v3' }))
       const { saver, edit } = await waiting()
       vi.mocked(takeReceipt).mockResolvedValueOnce({ ...receipt('c1'), result: result({ content: 'c1+theirs', merged: true }) })
       connection.online = true
       edit('c2')
       await saver.flush()
-      expect(save.mock.calls).toEqual([['A', 'c2', 'v1', false]])
+      expect(save.mock.calls).toEqual([['A', 'c2', 'v2', false, 'c1']])
+    })
+  })
+
+  describe('holding a merged result back', () => {
+    const marked = '<<<<<<< your edit\na:: 1\n=======\na:: 2\n>>>>>>> saved version\n'
+
+    it('goes on from what was sent until it is shown, and then from the result', async () => {
+      const save = vi.spyOn(api, 'save').mockResolvedValue(result({ content: 'c1+theirs', merged: true, conflict: true }))
+      let text = 'c1'
+      const { saver } = setup(() => text)
+      saver.change()
+      await saver.flush()
+      expect(saver.held?.content).toBe('c1+theirs')
+
+      // The outbox has what it's an edit of too. What isn't shown yet is still reported.
+      save.mockResolvedValue(result({ version: 'v3', content: 'c2+theirs' }))
+      text = 'c2'
+      saver.change()
+      await saver.flush()
+      expect(save).toHaveBeenLastCalledWith('A', 'c2', 'v2', false, 'c1')
+      expect(vi.mocked(outbox.queue).mock.lastCall).toEqual(['A', 'c2', 'v2', undefined, 'c1'])
+      expect(saver.held?.content).toBe('c2+theirs')
+      expect([saver.merged, saver.conflict]).toEqual([true, true])
+
+      saver.shown()
+      expect(saver.held).toBeNull()
+      text = 'c3'
+      saver.change()
+      await saver.flush()
+      expect(save).toHaveBeenLastCalledWith('A', 'c3', 'v3', false, undefined)
+      expect(saver.conflict).toBe(false)
+    })
+
+    it('sends nothing more while typing if it has conflict markers', async () => {
+      const save = vi.spyOn(api, 'save').mockResolvedValue(result({ content: marked, merged: true, conflict: true }))
+      let typing = true
+      const saver = new Saver({ title: 'A', version: 'v1', content: () => 'c1', saved: () => {}, typing: () => typing })
+      saver.change()
+      await saver.flush()
+      saver.change()
+      await saver.flush()
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(outbox.queue).toHaveBeenCalledTimes(2)
+      expect(saver.status).toBe('queued')
+      typing = false
+      await saver.retry()
+      expect(save).toHaveBeenCalledTimes(2)
     })
   })
 

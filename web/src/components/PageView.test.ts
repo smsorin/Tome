@@ -530,12 +530,15 @@ describe('PageView', () => {
       await waitFor(() => expect(screen.getByRole('region', { name: 'Task' })).toHaveTextContent('Blocked'))
     })
 
-    it('closes the empty field when the page was changed elsewhere', async () => {
+    it('shows what changed elsewhere once the empty field is left', async () => {
       const { banner } = await open()
       await clickBlocker(banner)
       await editor()
       mockFetch({ '/api/pages/T': { ...withTask('T', properties, waiting), version: 'v9', content: `${properties}\n\n- y\n` } })
       refresh.count++
+      await new Promise((r) => setTimeout(r, 400))
+      expect(screen.queryByText('y')).toBeNull()
+      await press(await editor(), 'Escape')
       expect(await screen.findByText('y')).toBeInTheDocument()
       expect(screen.queryByRole('textbox')).toBeNull()
     })
@@ -1008,18 +1011,25 @@ describe('PageView editing', () => {
     await screen.findByText('a')
     await fireEvent.click(blockBody(container, 'a'))
     type(await editor(), '!')
-    // Saved while still editing: the merged file shows, the editor stays.
-    await waitFor(() => expect(screen.getByText('from elsewhere')).toBeInTheDocument(), { timeout: 2500 })
-    expect(screen.getByRole('status')).toHaveTextContent('Saved (merged with changes made elsewhere)')
-    expect((await editor()).state.doc.toString()).toBe('a!')
+    // Saved while still editing: nothing moves until the editor is left.
+    const ed = await editor()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved (merged with changes made elsewhere)'), { timeout: 2500 })
+    await new Promise((r) => setTimeout(r, 400))
+    expect(screen.queryByText('from elsewhere')).toBeNull()
+    expect(await editor()).toBe(ed)
+    await press(ed, 'Escape')
+    expect(await screen.findByText('from elsewhere')).toBeInTheDocument()
 
     reply = { content: '- theirs\n- a!?\n', merged: true, conflict: true }
+    await fireEvent.click(blockBody(container, 'a!'))
     type(await editor(), '?')
-    const notice = 'Saved. Also changed elsewhere: both versions kept'
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(notice), { timeout: 2500 })
+    await press(await editor(), 'Escape')
+    expect(await screen.findByText('theirs')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Saved. Also changed elsewhere: both versions kept')
     expect(screen.queryByRole('region', { name: 'Conflict' })).toBeNull()
 
     reply = { content: conflicted, merged: true, conflict: true }
+    await fireEvent.click(blockBody(container, 'a!?'))
     type(await editor(), '!')
     await press(await editor(), 'Escape')
     expect(await screen.findByRole('region', { name: 'Conflict' })).toHaveTextContent('changed in two places')
@@ -1046,8 +1056,12 @@ describe('PageView editing', () => {
 
     reply = { content: '- merged\n', merged: true }
     type(ed, 'x')
-    await press(ed, 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(2), { timeout: 2000 })
+    await new Promise((r) => setTimeout(r, 400))
+    expect(ed.state.doc.toString()).toBe('- a\n- bx\n') // not while it's in use
+    ed.contentDOM.blur()
     await waitFor(async () => expect((await editor('Edit page')).state.doc.toString()).toBe('- merged\n'), { timeout: 2000 })
+    expect(document.activeElement).toBe(document.body) // it doesn't take the focus back
     ed = await editor('Edit page')
     await press(ed, 'Tab')
     expect(ed.state.doc.toString()).toContain('\t')
@@ -1176,7 +1190,7 @@ describe('PageView editing', () => {
       expect(container.querySelectorAll('.block')).toHaveLength(2)
     })
 
-    it('leaves a block being edited alone', async () => {
+    it('leaves a block being edited alone until it is left', async () => {
       mockFetch({ '/api/pages/A': simple('- a\n') })
       const { container } = render(PageView, { title: 'A' })
       await screen.findByText('a')
@@ -1187,6 +1201,9 @@ describe('PageView editing', () => {
       await new Promise((r) => setTimeout(r, 30))
       expect(gets(fetch)).toBe(0)
       expect(await editor()).toBe(ed)
+      // Made up for once it's left.
+      await press(ed, 'Escape')
+      expect(await screen.findByText('elsewhere')).toBeInTheDocument()
     })
 
     it('ignores the answer if editing started meanwhile', async () => {
@@ -1213,6 +1230,20 @@ describe('PageView editing', () => {
       await editor('Edit page')
       mockFetch({ '/api/pages/A': simple('- elsewhere\n') })
       shown()
+      await waitFor(async () => expect((await editor('Edit page')).state.doc.toString()).toBe('- elsewhere\n'))
+    })
+
+    it('leaves the raw view alone once it was clicked', async () => {
+      localStorage.setItem('tracker:raw:a', '1')
+      mockFetch({ '/api/pages/A': simple('- a\n') })
+      render(PageView, { title: 'A' })
+      const ed = await editor('Edit page')
+      await fireEvent.mouseDown(ed.contentDOM)
+      const fetch = mockFetch({ '/api/pages/A': simple('- elsewhere\n') })
+      shown()
+      await new Promise((r) => setTimeout(r, 30))
+      expect(gets(fetch)).toBe(0)
+      ed.contentDOM.blur()
       await waitFor(async () => expect((await editor('Edit page')).state.doc.toString()).toBe('- elsewhere\n'))
     })
 

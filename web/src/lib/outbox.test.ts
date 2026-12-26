@@ -47,7 +47,7 @@ describe('outbox', () => {
   it('syncs pages that are not open, oldest first, and updates their copies', async () => {
     await remember('/api/pages/b', { title: 'B', content: 'old', version: 'v0' })
     await queue('B', 'b1', 'v1')
-    await queue('A', 'a1', 'v1')
+    await queue('A', 'a1', 'v1', undefined, 'a0')
     await queue('Open', 'o1', 'v1')
     openPages.add('open')
     const save = vi.spyOn(api, 'save').mockImplementation(async (title, content) => result({ content, conflict: title === 'A' }))
@@ -56,8 +56,8 @@ describe('outbox', () => {
     const [n] = await Promise.all([syncAll(), syncAll()])
     expect(n).toBe(2)
     expect(save.mock.calls).toEqual([
-      ['B', 'b1', 'v1'],
-      ['A', 'a1', 'v1'],
+      ['B', 'b1', 'v1', false, undefined],
+      ['A', 'a1', 'v1', false, 'a0'],
     ])
     expect(await recall('/api/pages/b')).toMatchObject({ content: 'b1', version: 'v2' })
     expect(sync.conflicts).toEqual(['A'])

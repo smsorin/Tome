@@ -54,35 +54,16 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 **Open:**
 - Decided on 2026-12-26: within one page only, for now. Dragging to another page? Saves, the offline queue and merging all work on one page at a time, so that would need a change to how saving works, on the server and in the browser.
 
-## FR-5 — Never change what the user is editing (2026-12-26, requested; a bug)
+## FR-5 — Never change what the user is editing (2026-12-26, built)
 **Wish:** something keeps changing the page while a block is being edited. That's a general no-no: what has the user's focus only changes by what the user does (a key, a click on a suggestion). Fixes can be made once the focus has left the block.
 
 The user sees it as new lines being eaten, with nothing else changing the files.
 
-**Cause of the eaten lines, fixed on 2026-12-26** (commit ded4b195, D-053): it was the renderer. An empty bullet was drawn without any height once the cursor left it, so of several Enters in a row only the first seemed to work, though all were in the file. Measured: after Enter three times, the next block was one line lower instead of three. To be confirmed by the user with a new image. What's below is still to be built.
+**Cause of the eaten lines, fixed on 2026-12-26** (commit ded4b195, D-053): it was the renderer. An empty bullet was drawn without any height once the cursor left it, so of several Enters in a row only the first seemed to work, though all were in the file. Measured: after Enter three times, the next block was one line lower instead of three. To be confirmed by the user with a new image.
 
-**Notes:** while editing, the page is replaced when:
-- a save was merged with a change made elsewhere (another tab or device, LogSeq): the editor is made anew, with the cursor where editing began. **Reproduced** (2026-12-26): with another block changed elsewhere, new lines typed at the end of a block disappear about a second later, and the cursor jumps. Without a change elsewhere, autosave leaves the text and the cursor alone. (It did eat new lines until 2026-12-25 09:40, commit 510f9676.) D-027 allows this; the wish overrules it.
-- that merge conflicts: the page switches to the raw view with the conflict markers.
-- the app is shown again while the raw view has the focus but nothing is unsaved (D-049).
-- the page list can't be loaded: the error is shown instead of the page.
+**Built** as described in D-056. Found on the way: with another block changed elsewhere, new lines typed at the end of a block disappeared about a second later, and the cursor jumped.
 
-What it takes:
-- Just holding a merge back isn't enough: the next save would be compared with a version that already has part of the user's text, and conflict with itself. Typing during a merged save probably has this problem already. So a save must be able to carry the text it started from, also in the outbox and in the service worker.
-- A conflict should wait too: the server doesn't write it while the user is typing, and the text stays in the outbox until the focus leaves.
-- What was held back, or not refreshed, is shown when the focus leaves.
-
-**Design** (2026-12-26, not built yet; after FR-10):
-- `SaveRequest` gets an optional `base_content`: the text the edit started from, used instead of the file at `base_version`. When a merged result isn't shown yet, the next save sends what was sent before as `base_content`, with the new version. It's also kept in the outbox entry, and sent by `syncAll` and by the service worker.
-- `PageView` holds a merged result back while a block or the raw editor has the focus, and shows it once the focus has left and nothing is unsaved. A refresh that was skipped is made up for then.
-- Conflicts need nothing special: the user's version is in the merged file as it is, so the next save finds it there.
-- An empty field added from the task banner counts as being edited, unlike the empty block on Today.
-- The page list's error is shown above the page, not instead of it.
-- Tests: the two cases reproduced on 2026-12-26 (new lines at the end of a block and the cursor, with another block changed elsewhere) in a real browser.
-
-**Open:**
-- Empty lines *inside* a block (Shift-Enter) are drawn as Markdown does: several in a row look like one, and those at the end aren't shown, nor when the block is opened again, though they stay in the file. Decided on 2026-12-26: keep that.
-- Today opens with the cursor in an empty new block. Should the page around it still refresh when the app is shown again, as long as nothing was typed? Otherwise a phone left on Today would keep showing old text. Decided on 2026-12-26: yes.
+**Decided** on 2026-12-26: empty lines *inside* a block (Shift-Enter) stay drawn as Markdown does, so several in a row look like one, and those at the end aren't shown.
 
 ## FR-6 — Collapsible page list (2026-12-26, requested)
 **Wish:** on desktop, the Pages list in the sidebar can be collapsed, and is by default.

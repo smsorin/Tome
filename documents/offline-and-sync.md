@@ -27,7 +27,7 @@ Notes are sensitive. **Nothing leaves the server and the user's devices.** All J
 ## Write path
 
 ### Online edit (normal case)
-Client sends `PUT /api/pages/{name}` with `{content, base_version}` (the full new file content).
+Client sends `PUT /api/pages/{name}` with `{content, base_version}` (the full new file content), and with `base_content` if it hasn't shown the last merge yet (D-056).
 1. If the file is unchanged since `base_version` → write it atomically, snapshot (`jj` snapshots the working copy), return the new version.
 2. If it changed (another device or an external edit) → go through the **merge path** below. This is the same code path as offline sync.
 
@@ -51,11 +51,11 @@ Chrome, also on Android, can wake the service worker (`web/src/sw.ts`, `web/src/
 The app may only be suspended, with an editor still based on the old version. So for each save, the worker leaves a **receipt** (`web/src/lib/outbox-store.ts`), and the editor goes on from its version; from the old one, further typing would conflict with what the worker sent. A lock per page (Web Locks) keeps the app and the worker from sending the same page at once, and the worker does nothing while the app is on screen. Conflicts are reported when the app is next shown.
 
 ### Shown again (D-049)
-When the app is shown again or reconnects, it sends what's waiting and reloads the page list, today's date, and the page or task list on screen. A page with unsaved text or a block being edited is left alone; its next save merges. Today moves on to the new day's journal.
+When the app is shown again or reconnects, it sends what's waiting and reloads the page list, today's date, and the page or task list on screen. A page with unsaved text or a block being edited is left alone; its next save merges, and it's reloaded once the block is left (D-056). Today moves on to the new day's journal.
 
 ### Merge path (D-026)
 Given `base_version` B, the client's content for file F, and the current file on disk:
-1. Read F at B with `jj file show -r B` (missing at B = empty). Old working-copy commit ids stay readable after jj rewrites them, and reading doesn't change the repo.
+1. Take the base from `base_content` if the client sent it (D-056). Otherwise read F at B with `jj file show -r B` (missing at B = empty). Old working-copy commit ids stay readable after jj rewrites them, and reading doesn't change the repo.
 2. Three-way merge in the server: base = F at B, ours = the client's content, theirs = F on disk (diff3, git's rules). What conflicts by line is merged by block, and then by word (D-055).
 3. **Clean** → write the result and ack with the new version.
    **Both versions kept** (the same words changed on both sides, or a block edited on one and removed on the other) → written as blocks, with a notice in the UI.

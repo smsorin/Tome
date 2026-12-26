@@ -198,7 +198,8 @@
       {/if}
       {#if error}
         <p class="error">{error}</p>
-      {:else if route.name === 'today'}
+      {/if}
+      {#if route.name === 'today'}
         <PageView today />
       {:else if route.name === 'tasks'}
         <TasksPage />

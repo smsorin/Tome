@@ -353,6 +353,31 @@ test('edits made elsewhere meanwhile are merged', async ({ page }, info) => {
   await shot(page, 'edit-merged.png')
 })
 
+test('nothing moves while typing, also when the page changed elsewhere', async ({ page }, info) => {
+  const title = pageName(info, 'Edit undisturbed')
+  await put(page.request, title, '- Mine\n- Last\n')
+  await page.goto(url(title))
+  await block(page, 'Mine').click()
+  await put(page.request, title, '- Added elsewhere\n- Mine\n- Last\n')
+
+  // New lines at the end of the block, with the cursor after them.
+  await page.keyboard.press('End')
+  await page.keyboard.type(' one')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.press('Shift+Enter')
+  await expect(page.getByRole('status')).toHaveText('Saved (merged with changes made elsewhere)')
+  await page.waitForTimeout(400) // longer than it takes to show changes when nothing is edited
+  await expect(block(page, 'Added elsewhere')).toBeHidden()
+  await page.keyboard.type('two')
+  await expect(editor(page).locator('.cm-line')).toHaveText(['Mine one', '', 'two'])
+  await shot(page, 'edit-undisturbed.png')
+
+  await page.keyboard.press('Escape')
+  await expect(block(page, 'Added elsewhere')).toBeVisible()
+  const saved = await (await page.request.get(api(title))).json()
+  expect(saved.content).toBe('- Added elsewhere\n- Mine one\n\n  two\n- Last\n')
+})
+
 test('both versions of a block are kept, with a notice', async ({ page }, info) => {
   const title = pageName(info, 'Edit twice')
   await put(page.request, title, '- Meet on Monday\n- Untouched\n')
