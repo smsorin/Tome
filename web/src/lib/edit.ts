@@ -88,10 +88,16 @@ function dedent(line: string, k: number, indent: string): string {
 
 /** The text the editor shows for segment `i`. */
 export function segmentText(content: string, i: number): string {
+  return segmentTexts(content)[i]
+}
+
+/** The texts of all segments, as `segmentText` gives them. */
+export function segmentTexts(content: string): string[] {
   const { lines } = toDoc(content)
-  const s = segments(content)[i]
-  const own = lines.slice(s.start, s.end)
-  return (s.kind === 'block' ? own.map((l, k) => dedent(l, k, s.indent)) : own).join('\n')
+  return segments(content).map((s) => {
+    const own = lines.slice(s.start, s.end)
+    return (s.kind === 'block' ? own.map((l, k) => dedent(l, k, s.indent)) : own).join('\n')
+  })
 }
 
 function serialize(text: string, indent: string): string[] {

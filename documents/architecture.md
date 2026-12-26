@@ -102,6 +102,8 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/api/similar?q=` | `SimilarPage[] {title, text}`: up to 10 pages and journals, best first, each with its sentence closest in meaning to `q`; empty if embeddings are off, 500 if they fail (D-046). **Implemented.** |
 | GET, PUT | `/api/settings` | `.tracker` as text and as a form, and the providers. PUT `{base, change: {text} or {form}}` → the same; 400 with the mistake, 409 if the file isn't `base` any more (D-058). **Implemented.** |
 | GET | `/api/status` | `Status {embeddings, commits}`: how the work in the background is going. **Implemented.** |
+| POST | `/api/spelling` | `{title, text}` of a block to `[{start, end, suggestions, obvious}]`: its misspelt words (D-061). **Implemented.** |
+| PUT | `/api/words` | `{word}`: adds it to the words that are right, in `.tracker`. **Implemented.** |
 | GET, PUT | `/api/empty-bullets` | `{bullets, pages}`: how many empty bullets all notes have. PUT removes them (D-060). **Implemented.** |
 | GET | `/api/logs?after=` | Log lines after the one with that id, at most 1,000. **Implemented.** |
 | GET | `/api/ai` | `AiFeatures {assistant, embeddings}`: what's set up in `.tracker`, for the search page (D-046). **Implemented.** |
@@ -118,6 +120,7 @@ Versions are jj commit ids, opaque to the client. Every write carries `base_vers
 /crates/tracker      (binary: server, CLI)
 /crates/graph        (parsing, index — pure, well-tested)
 /crates/vcs          (jj wrapper)
+/crates/spell        (spelling: Hunspell dictionaries, common mistakes, raw steno; D-061)
 /crates/ai           (AI providers behind the `Assistant` and `Embedder` traits, D-039)
 /web                 (Svelte app; built output embedded by crates/tracker)
 /tests/fixtures      (shared Markdown fixtures for Rust + TS parser tests; graph/ = synthetic LogSeq graph)

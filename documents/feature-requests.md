@@ -45,7 +45,7 @@ The user sees it as new lines being eaten, with nothing else changing the files.
 
 **Built** as described in D-057.
 
-## FR-7 — Spelling correction (2026-12-26, requested)
+## FR-7 — Spelling correction (2026-12-26, built, except for AI)
 **Wish:**
 - Misspellings are corrected, not only marked. That needs some confidence in the fix: an unknown word may be a project's name, while other mistakes are very obvious.
 - Without AI first; AI may help where it's set up.
@@ -53,26 +53,9 @@ The user sees it as new lines being eaten, with nothing else changing the files.
 - Tracker comes with English, and others can add their own dictionaries.
 - Can be switched on and off on the settings page (FR-1) and in `.tracker`.
 
-**Notes:**
-- **Not the browser's check:** a web page can't see what it finds or suggests, so Tracker couldn't apply it. It also doesn't know steno mistakes. So this needs a library: `spellbook` (Rust, MPL-2.0) reads Hunspell dictionaries, which exist for most languages. It calls itself alpha, so its results are to be checked first, and the licence of the English dictionary too.
-- **On the server:** a block is sent when the focus leaves it, and the corrections come back. Dictionaries then don't make the app bigger, and are added in one place. Offline nothing is corrected.
-- **Never in the block being edited** (FR-5), only after it was left.
-- **When to correct** without asking: the word is in no dictionary, one candidate is clearly the closest, and nothing says it's a name. Otherwise it's only marked, with suggestions to click.
-- **What counts as a name:** page titles and aliases, words that are used elsewhere in the notes, and words with capitals or digits. Links, code, URLs and properties are left alone.
-- **Taking it back:** a corrected word is marked for a while. A click restores it, and it's not corrected again.
-- **Steno:** strokes that Plover doesn't know come out as raw steno (`TKPWH`), which is easy to recognise. With a Plover dictionary (JSON, strokes to words), the closest strokes give the likely words, a much better guess than similar letters. The user's own file could be used, with the names they've added; whether Plover's may be shipped with Tracker depends on its licence.
-- **Wrong but real words,** which steno often gives, are in every dictionary. Only AI would notice them: on request, showing each correction to accept or refuse.
+**Built** as described in D-061.
 
-**Tasks,** in order:
-1. Find misspelt words with `spellbook` and English, on made-up notes: how often is the first suggestion right, and how often is a name taken for a mistake?
-2. Mark them, with suggestions to click.
-3. Correct the obvious ones, and take it back with a click.
-4. Own dictionaries, and the switches.
-5. Raw steno, with a Plover dictionary.
-6. AI, on request.
-
-**Open:**
-- Nothing now. Decided on 2026-12-26: American English. How to add a Plover dictionary is left until it's needed; there only has to be a way.
+**Left:** wrong but real words, which steno often gives, are in every dictionary. Only AI would notice them: on request, showing each correction to accept or refuse.
 
 ## FR-8 — Rename pages (2026-12-26, built)
 **Wish:** edit a page's title. All references to it are then changed to the new one. A `#tag` may have to become `[[…]]`, so that longer titles work.

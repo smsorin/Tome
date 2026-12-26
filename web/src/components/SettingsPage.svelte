@@ -16,6 +16,8 @@
   // What's being edited. Only sent with Save, as a change can cost money.
   let form = $state<SettingsForm | null>(null)
   let text = $state('')
+  /** The text of "Your words" while it's edited. */
+  let words = $state<string | null>(null)
   let raw = $state(false)
   let error = $state<string | null>(null)
   let busy = $state(false)
@@ -37,6 +39,7 @@
     settings = s
     form = $state.snapshot(s.form)
     text = s.text
+    words = null
     if (!s.form) raw = true // only the text can be fixed
   }
 
@@ -147,6 +150,28 @@
           </label>
           <p class="hint">From 0 to 1. Higher gives fewer pages, but closer ones.</p>
         </ModelSettings>
+        <fieldset>
+          <legend><label><input type="checkbox" bind:checked={form.spelling} />Spelling</label></legend>
+          <p class="hint">
+            Corrects common mistakes once you leave an entry, and underlines other words it doesn't know. Without AI:
+            nothing leaves your server.
+          </p>
+          {#if form.spelling}
+            <label class="setting words">
+              <span>Your words</span>
+              <textarea
+                rows="3"
+                spellcheck="false"
+                autocapitalize="off"
+                bind:value={() => words ?? form!.words.join('\n'), (text) => ((words = text), (form!.words = text.split(/\s+/).filter(Boolean)))}
+              ></textarea>
+            </label>
+            <p class="hint">
+              One per line. For another language, put a Hunspell dictionary (.dic and .aff) in the folder dictionaries
+              of your notes. A Plover dictionary (.json) there gives suggestions for raw steno.
+            </p>
+          {/if}
+        </fieldset>
       {/if}
       <div class="settings-actions">
         <button class="primary" disabled={!changed || !complete || busy} onclick={save}>Save</button>

@@ -1433,3 +1433,107 @@ describe('PageView editing', () => {
     privacy.on = false
   })
 })
+
+describe('PageView: spelling', () => {
+  const page = view({ content: '- one\n- two\n', backlinks: [] })
+  const path = '/api/pages/Project%20Alpha'
+  /** Marks `teh` (obvious) and `quuxle` as the server does. */
+  const spelling = ({ text }: { text: string }) =>
+    [...text.matchAll(/teh|quuxle/g)].map((m) => ({
+      start: m.index,
+      end: m.index + m[0].length,
+      suggestions: m[0] === 'teh' ? ['the', 'tech'] : [],
+      obvious: m[0] === 'teh',
+    }))
+  const routes = { [path]: page, [`PUT ${path}`]: accept(), 'POST /api/spelling': spelling }
+  const marked = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.spelling')]
+  const checked = (fetch: ReturnType<typeof mockFetch>) =>
+    fetch.mock.calls.filter(([url]) => url === '/api/spelling').map(([, init]) => JSON.parse(init!.body as string).text)
+  const lastSaved = (fetch: ReturnType<typeof mockFetch>) => sent(fetch, puts(fetch) - 1).content
+
+  it('corrects a block once it was left, and not the one being written', async () => {
+    const fetch = mockFetch(routes)
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await fireEvent.click(await screen.findByText('one'))
+    const first = await editor()
+    type(first, ' teh end')
+    expect(checked(fetch)).toEqual([])
+    press(first, 'Enter')
+    const next = await editor()
+    type(next, 'more teh')
+    await waitFor(() => expect(marked(container).map((m) => m.textContent)).toEqual(['the']))
+    expect(marked(container)[0]).toHaveClass('corrected')
+    expect((await editor()).state.doc.toString()).toBe('more teh')
+    expect(await editor()).toBe(next)
+    press(next, 'Escape')
+    await waitFor(() => expect(marked(container)).toHaveLength(2))
+    await waitFor(() => expect(lastSaved(fetch)).toBe('- one the end\n- more the\n- two\n'))
+    // Only looked at: nothing to check.
+    await fireEvent.click(screen.getByText('two'))
+    press(await editor(), 'Escape')
+    expect(checked(fetch)).toEqual(['one teh end', 'more teh'])
+  })
+
+  it('takes a correction back, and keeps the word', async () => {
+    const words: unknown[] = []
+    const fetch = mockFetch({ ...routes, 'PUT /api/words': (body: unknown) => (words.push(body), null) })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await fireEvent.click(await screen.findByText('one'))
+    type(await editor(), ' teh')
+    press(await editor(), 'Escape')
+    await waitFor(() => expect(marked(container)).toHaveLength(1))
+    await fireEvent.click(marked(container)[0])
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('group')).toBeNull()
+    await fireEvent.keyDown(marked(container)[0], { key: 'Enter' })
+    await fireEvent.click(screen.getByRole('button', { name: 'Back to “teh”, and keep it' }))
+    expect(marked(container)).toEqual([])
+    expect(words).toEqual([{ word: 'teh' }])
+    await waitFor(() => expect(lastSaved(fetch)).toBe('- one teh\n- two\n'))
+  })
+
+  it('offers suggestions for the other words', async () => {
+    const maybe = (body: { text: string }) => spelling(body).map((m) => ({ ...m, obvious: false }))
+    mockFetch({ ...routes, 'POST /api/spelling': maybe, 'PUT /api/words': 500 })
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await fireEvent.click(await screen.findByText('one'))
+    type(await editor(), ' teh quuxle')
+    press(await editor(), 'Escape')
+    await waitFor(() => expect(marked(container).map((m) => m.textContent)).toEqual(['teh', 'quuxle']))
+    await fireEvent.click(marked(container)[1])
+    expect(screen.getByText('No suggestions')).toBeInTheDocument()
+    await fireEvent.pointerDown(screen.getByText('No suggestions'))
+    await fireEvent.pointerDown(document.body)
+    expect(screen.queryByText('No suggestions')).toBeNull()
+    await fireEvent.click(marked(container)[0])
+    await fireEvent.click(screen.getByRole('button', { name: 'tech' }))
+    expect(marked(container).map((m) => m.textContent)).toEqual(['quuxle'])
+    expect(screen.getByText(/one tech/)).toBeInTheDocument()
+    await fireEvent.click(marked(container)[0])
+    await fireEvent.click(screen.getByRole('button', { name: '“quuxle” is right' }))
+    expect(marked(container)).toEqual([])
+    expect(await screen.findByRole('alert')).toHaveTextContent('“quuxle” isn\'t kept as a word: failed with 500')
+  })
+
+  it('leaves a block that was opened again meanwhile', async () => {
+    let answer = () => {}
+    const fetch = mockFetch(routes)
+    const later = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/spelling') await new Promise<void>((r) => (answer = r))
+      return fetch(url, init)
+    })
+    vi.stubGlobal('fetch', later)
+    const { container } = render(PageView, { title: 'Project Alpha' })
+    await fireEvent.click(await screen.findByText('one'))
+    type(await editor(), ' teh')
+    press(await editor(), 'Escape')
+    await fireEvent.click(await screen.findByText('one teh'))
+    answer()
+    await waitFor(() => expect(checked(fetch)).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect((await editor()).state.doc.toString()).toBe('one teh')
+    press(await editor(), 'Escape')
+    expect(marked(container)).toEqual([])
+  })
+})

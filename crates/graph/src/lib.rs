@@ -8,6 +8,7 @@ pub mod index;
 mod names;
 pub mod parse;
 pub mod passages;
+pub mod prose;
 pub mod rename;
 pub mod task;
 pub mod tidy;

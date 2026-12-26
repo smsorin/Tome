@@ -240,7 +240,7 @@ button.empty {
 /* Below the last entry: click to add one. Takes the free space down to the
    linked references, or to the end of the window (over main's padding). */
 main:has(> article.page) { display: flex; flex-direction: column; }
-article.page { flex: 1; display: flex; flex-direction: column; }
+article.page { position: relative; flex: 1; display: flex; flex-direction: column; }
 .add-below { flex: 1 0 var(--main-end); margin: 0 0 calc(-1 * var(--main-end)); padding: 0; border: none; background: none; cursor: text; }
 .add-below:has(+ .backlinks) { flex: none; height: 2.5rem; margin: 0; }
 .add-below + .backlinks { margin-top: 0; }
@@ -477,6 +477,7 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 }
 .setting input:focus, .setting select:focus, .settings textarea:focus { outline: none; border-color: var(--accent); }
 .settings textarea { display: block; font: 0.85rem/1.5 var(--mono); font-variant-ligatures: none; resize: vertical; }
+.setting.words { align-items: start; }
 .settings .hint { margin: 0.4rem 0 0; font-size: 0.85rem; }
 .settings h2 + .hint { margin-top: 0; }
 .settings [role='status']:not(.hint) { margin: 0.5rem 0 0; }
@@ -597,3 +598,12 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
   .sidebar.open { display: block; }
   main { --main-end: 2rem; padding: 0.75rem 1rem var(--main-end); }
 }
+
+/* Words marked by the spelling check (D-061) */
+.spelling { cursor: pointer; text-decoration: underline wavy 1px #dc2626; text-underline-offset: 3px; text-decoration-skip-ink: none; }
+.spelling.corrected { text-decoration: underline dotted 2px var(--accent); }
+.word-menu { position: absolute; z-index: 2; display: flex; flex-direction: column; min-width: 9rem; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); }
+.word-menu button { padding: 0.35rem 0.6rem; border: 0; border-radius: 4px; background: none; color: var(--muted); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.word-menu button.suggestion { color: var(--fg); font-weight: 600; }
+.word-menu button:hover, .word-menu button:focus { outline: none; background: var(--soft); }
+.word-menu p { margin: 0; padding: 0.35rem 0.6rem; color: var(--muted); font-size: 0.9rem; }

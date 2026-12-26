@@ -7,6 +7,7 @@
   import { badgeClass } from '../lib/pages.svelte'
   import { propertyRefs } from '../lib/refs'
   import { pageHref } from '../lib/router.svelte'
+  import { showMarks } from '../lib/spelling'
 
   let {
     text,
@@ -17,7 +18,7 @@
   const parts = $derived(splitMarker(text))
   const markerClass = $derived(`marker marker-${parts.marker?.toLowerCase()}`)
   const next = $derived(switchedMarker(parts.marker))
-  const html = $derived(md.render(parts.text))
+  const html = $derived(showMarks(md.render(parts.text)))
   const isList = (key: string) => ['tags', 'alias'].includes(key.toLowerCase())
 </script>
 

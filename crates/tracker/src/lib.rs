@@ -13,6 +13,7 @@ pub mod related;
 mod rename;
 pub mod search;
 pub mod settings;
+mod spelling;
 mod store;
 mod tidy;
 pub mod write;
@@ -52,6 +53,7 @@ pub struct AppState {
     pub env: fn(&str) -> Option<String>,
     /// Edits waiting to be committed.
     pub commits: commits::Commits,
+    dictionaries: spelling::Dictionaries,
     /// Serializes writes, so each save sees the result of the previous one.
     writes: Mutex<()>,
 }
@@ -128,6 +130,7 @@ impl AppState {
             services_changed: tokio::sync::Notify::new(),
             env: |name| std::env::var(name).ok(),
             commits: commits::Commits::default(),
+            dictionaries: spelling::Dictionaries::default(),
             writes: Mutex::new(()),
         })
     }
@@ -419,6 +422,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/ask", post(ask_notes))
         .route("/settings", get(get_settings).put(save_settings))
         .route("/status", get(get_status))
+        .route("/spelling", post(check_spelling))
+        .route("/words", put(add_word))
         .route(
             "/empty-bullets",
             get(count_empty_bullets).put(remove_empty_bullets),
@@ -797,6 +802,29 @@ async fn get_status(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<settings::Status>, ApiError> {
     Ok(Json(state.status()?))
+}
+
+/// The misspelt words in a block (D-061); none if that's switched off.
+async fn check_spelling(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<spelling::SpellingRequest>,
+) -> Result<Json<Vec<spelling::Misspelling>>, ApiError> {
+    // Reads dictionaries, and takes a while for a long text.
+    let check = move || state.misspellings(&req.title, &req.text);
+    Ok(Json(tokio::task::spawn_blocking(check).await?))
+}
+
+/// Body of `PUT /api/words`.
+#[derive(Deserialize)]
+struct AddWord {
+    word: String,
+}
+
+async fn add_word(
+    State(state): State<Arc<AppState>>,
+    Json(AddWord { word }): Json<AddWord>,
+) -> Result<Json<()>, SettingsError> {
+    state.add_word(&word).map(Json)
 }
 
 async fn count_empty_bullets(

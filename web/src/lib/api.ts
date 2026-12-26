@@ -6,6 +6,7 @@ import { connection } from './connection.svelte'
 import { forgetAll, forgetPage, pageKey, pagePath, recall, remember, rememberPage, UNREACHABLE } from './offline'
 import type { AiFeatures } from './bindings/AiFeatures'
 import type { LogLine } from './bindings/LogLine'
+import type { Misspelling } from './bindings/Misspelling'
 import type { NotesAnswer } from './bindings/NotesAnswer'
 import type { PageData } from './bindings/PageData'
 import type { PageSummary } from './bindings/PageSummary'
@@ -255,6 +256,13 @@ export const api = {
   settings: () => fetchOnline<Settings>('/api/settings'),
   /** Changes `.tracker`, at once in effect. `base`: its text when the change was started. */
   saveSettings: (base: string, change: SettingsChange) => sendJson<Settings>('PUT', '/api/settings', { base, change }),
+  /** The misspelt words in a block on page `title`; none if that can't be found out. */
+  spelling: async (title: string, text: string): Promise<Misspelling[]> => {
+    if (!connection.online) return []
+    return sendJson<Misspelling[]>('POST', '/api/spelling', { title, text }).catch(() => [])
+  },
+  /** Adds a word to those that are right. */
+  addWord: (word: string) => sendJson<null>('PUT', '/api/words', { word }),
   /** How many empty bullets all notes have. */
   emptyBullets: () => fetchOnline<EmptyBullets>('/api/empty-bullets'),
   removeEmptyBullets: async () => {

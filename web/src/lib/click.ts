@@ -6,7 +6,7 @@
  * point (null when the browser can't tell), for `sourceOffset`.
  */
 export function clickToEdit(event: MouseEvent, edit: (before: string | null) => void) {
-  if ((event.target as Element).closest('a, button')) return
+  if ((event.target as Element).closest('a, button, .spelling')) return
   if (window.getSelection()?.toString()) return
   edit(textBefore(event, event.currentTarget as Element))
 }

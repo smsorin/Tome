@@ -5,4 +5,12 @@ export type SettingsForm = { assistant: ModelForm, embeddings: ModelForm,
 /**
  * From 0 to 1.
  */
-min_similarity: number, };
+min_similarity: number, 
+/**
+ * Correct misspellings (D-061).
+ */
+spelling: boolean, 
+/**
+ * More words that are right.
+ */
+words: Array<string>, };

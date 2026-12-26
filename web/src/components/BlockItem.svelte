@@ -12,6 +12,7 @@
     editor,
     onedit,
     onswitch,
+    onword,
     veil,
   }: {
     node: BlockNode
@@ -20,26 +21,38 @@
     editor?: Snippet
     onedit?: (segment: number, before: string | null) => void
     onswitch?: (segment: number) => void
+    /** A word marked by lib/spelling.ts was clicked: the `n`-th in the block. */
+    onword?: (segment: number, n: number, word: HTMLElement) => void
     /** Top-level blocks: set when blurred (lib/privacy.svelte.ts). */
     veil?: string
   } = $props()
 
   const segment = $derived(node.index + offset)
+
+  function openWord(e: Event) {
+    const word = (e.target as Element).closest<HTMLElement>('.spelling')
+    if (word) onword?.(segment, [...(e.currentTarget as Element).querySelectorAll('.spelling')].indexOf(word), word)
+  }
+
+  function onclick(e: MouseEvent) {
+    openWord(e)
+    if (onedit) clickToEdit(e, (before) => onedit(segment, before))
+  }
 </script>
 
 <li class={["block", { preamble: node.block.preamble, editing: editing === segment }]} data-veiled={veil}>
   {#if editing === segment && editor}
     {@render editor()}
   {:else}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="block-body" onclick={(e) => onedit && clickToEdit(e, (before) => onedit(segment, before))}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="block-body" {onclick} onkeydown={(e) => e.key === 'Enter' && openWord(e)}>
       <BlockContent text={node.block.text} properties={node.block.properties} onswitch={onswitch && (() => onswitch(segment))} />
     </div>
   {/if}
   {#if node.children.length}
     <ul class="blocks">
       {#each node.children as child (child.block.line)}
-        <BlockItem node={child} {offset} {editing} {editor} {onedit} {onswitch} />
+        <BlockItem node={child} {offset} {editing} {editor} {onedit} {onswitch} {onword} />
       {/each}
     </ul>
   {/if}

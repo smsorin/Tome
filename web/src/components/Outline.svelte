@@ -19,6 +19,7 @@
     editor,
     onedit,
     onswitch,
+    onword,
   }: {
     /** The page's title: names its blocks in privacy mode. */
     title: string
@@ -28,6 +29,7 @@
     editor?: Snippet
     onedit?: (segment: number, before: string | null) => void
     onswitch?: (segment: number) => void
+    onword?: (segment: number, n: number, word: HTMLElement) => void
   } = $props()
 
   const parsed = $derived(parsePage(content))
@@ -48,6 +50,6 @@
 {/if}
 <ul class="blocks root">
   {#each tree as node (node.block.line)}
-    <BlockItem {node} {offset} {editing} {editor} {onedit} {onswitch} veil={veiled(blockKey(title, node.index))} />
+    <BlockItem {node} {offset} {editing} {editor} {onedit} {onswitch} {onword} veil={veiled(blockKey(title, node.index))} />
   {/each}
 </ul>
