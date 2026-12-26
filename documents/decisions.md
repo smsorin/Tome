@@ -31,7 +31,7 @@ The network is trusted (LAN/VPN). The server speaks plain HTTP behind a user-man
 "Today" and all timestamps use the server's timezone. The client gets it from `/api/config` and uses it offline.
 
 ## D-010 — Batched auto-commits (2026-12-24, accepted)
-Commit after 10 min idle or 1 h of continuous editing. The message lists file names. Only UI-written paths are committed.
+Commit after 10 min idle or 1 h of continuous editing. The message lists file names. ~~Only UI-written paths are committed.~~ (Everything is: D-052.)
 
 ## D-011 — Client tracks the jj version; stale edits are merged (2026-12-24, accepted; merge mechanics amended by D-026)
 Offline/stale edits are applied on top of the client's base version and merged with the current state. If it's clean, it's applied silently. If it conflicts, the file is left conflicted and the user is notified.
@@ -281,3 +281,9 @@ The user's wish: a section at the bottom of the Tasks page with the `TODO`s, `LA
 - **Open markers:** `TODO`, `DOING`, `LATER`, `NOW` and `WAITING`. `CANCELED` and `CANCELLED` are left out like `DONE`. `done/` isn't indexed, so nothing in done tasks shows either.
 - **Most recent:** a block has no date of its own. One in a journal counts from the journal's day, and one on a page from the day the file was last edited, so any edit of a page brings its to-dos up. Finding when each line was written (`jj file annotate`) would be too slow for every page. On one page they stay in the order they're written in.
 - **Limited by the server,** which also sends the total, so a long backlog isn't downloaded after each save.
+
+## D-052 — Auto-commits take everything (2026-12-26, accepted)
+The user's choice, to keep it simple (amends D-010; not built yet, FR-3):
+- **Only edits made in Tracker start a commit,** with the timing of D-010, and its message lists the files they changed.
+- **It commits the whole working copy** (`jj commit` without paths), so changes made by something else go along.
+- **Changes made by something else aren't looked for.** Without an edit in Tracker, they stay uncommitted until the next one. The same goes for edits left behind by a crash; a clean shutdown commits them.

@@ -68,8 +68,8 @@ D-011 originally planned to rebase in a separate jj workspace. A spike showed th
 **(Not implemented yet: UI writes currently stay in the working-copy commit until committed by hand.)** The backend auto-commits UI edits:
 - A **batch** starts with the first uncommitted UI write.
 - Commit when **10 minutes pass with no writes** (idle), or when the batch is **1 hour old** (continuous typing), whichever comes first.
-- Message: the list of changed files, e.g. `tracker: journals/2026_12_24.md, pages/Foo.md`.
-- Only the paths written by the UI are committed (`jj commit <paths> -m ...`). Unrelated changes the user has in the working copy stay in the working copy.
+- Message: the list of files written by the UI, e.g. `tracker: journals/2026_12_24.md, pages/Foo.md`.
+- Everything in the working copy is committed (`jj commit -m ...`), including changes made outside Tracker. Those don't start a batch: they wait for the next UI write (D-052).
 - A clean shutdown (SIGTERM/Ctrl-C) flushes the pending batch.
 - Conflicted files are **committed as-is**, conflict included (jj represents conflicts in commits natively). A later commit resolves them.
 - Commits land in the **main history**: after committing, the server moves the `main` bookmark (configurable name) to the new commit.

@@ -84,7 +84,7 @@ IDs are for cross-referencing in issues and commits.
 - **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost. *(Done: a notice per conflicted page; D-031.)*
 
 ## Version control
-- **V1** The backend auto-commits UI changes in batches: a commit after **10 minutes idle** or **1 hour of continuous editing**, whichever comes first. The commit message lists the changed file names. Only UI-written paths are committed. *(Not built yet, FR-3.)*
+- **V1** The backend auto-commits UI changes in batches: a commit after **10 minutes idle** or **1 hour of continuous editing**, whichever comes first. The commit message lists the files edited in Tracker. The commit takes everything in the working copy, but changes made outside Tracker don't start one (D-052). *(Not built yet, FR-3.)*
 - **V2** The client always knows the jj version its content is based on. Offline or stale edits are applied **on top of that version** and then rebased/merged by jj onto the current state.
 - **V3** If jj merges cleanly, nothing is shown to the user. If it conflicts, the file stays in the conflicted state, is **committed as-is** (jj supports conflicted commits), and the user is notified, then fixes it manually (for now).
 - **V4** Auto-commits go into the **main history**: the server advances the `main` bookmark (configurable) to each new commit. *(Not built yet, FR-3.)*

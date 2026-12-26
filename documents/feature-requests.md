@@ -30,8 +30,8 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 **Open:**
 - Should the cursor be ready there too, as with the Today button? On a phone, that may open the keyboard each time the app is opened.
 
-## FR-3 — Commit changes to the notes by itself (2026-12-26, to be checked)
-**Wish:** the user noticed that changes to the notes haven't been committed, and thought this was covered. Some uncommitted changes are fine, but not for longer than a few hours.
+## FR-3 — Commit changes to the notes by itself (2026-12-26, requested)
+**Wish:** the user noticed that changes to the notes haven't been committed, and thought this was covered. Some uncommitted changes are fine, but not for longer than a few hours. Keep it simple: Tracker's own edits decide when to commit, everything is committed, and changes made by something else aren't looked for (D-052).
 
 **Notes:**
 - It was decided (V1, V4, D-010, D-022) but never built, as [offline-and-sync.md](offline-and-sync.md#commit-batching) says: what's written in Tracker stays in the working-copy commit until someone commits by hand.
@@ -39,6 +39,5 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 - The text isn't lost meanwhile: it's in the files, and jj snapshots them when Tracker reads the version. What's missing is a described commit, and `main` moving to it.
 
 **To check when building it:**
-- Changes left from before a restart must be committed too, including those that have piled up until now. A timer that only knows the edits since the start would miss them.
-- Only what's written in Tracker is committed (D-010), so files changed outside it would stay uncommitted for longer than a few hours. Is that fine, or should they be committed too?
+- What has piled up until now goes into the first commit, after the first edit.
 - A failing commit must be noticed: logged, and shown on the settings page (FR-1) with the time of the last commit.
