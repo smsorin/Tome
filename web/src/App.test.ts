@@ -53,7 +53,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('App', () => {
   it("shows journals in a calendar of the server's month, and pages in a list", async () => {
-    mockFetch({ '/api/pages': pages, '/api/today': { date: '2026-12-24' } })
+    mockFetch({ '/api/pages': pages, '/api/today': { date: '2026-12-24' }, '/api/journals/today': { ...alphaView, title: '2026/12/24' } })
     render(App)
 
     const nav = screen.getByRole('navigation')
@@ -71,7 +71,18 @@ describe('App', () => {
       ['Undated', '/page/Undated'],
     ])
     expect(within(nav).getByRole('link', { name: '2026/12/24' })).toHaveClass('is-today')
-    expect(screen.getByText(/Pick a page/)).toBeInTheDocument()
+    // The start page: today's journal, without a cursor.
+    expect(await screen.findByRole('heading', { level: 1, name: '2026/12/24' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+
+    // The page list is closed at first (hidden by the styles), and remembered.
+    const toggle = within(nav).getByRole('button', { name: 'Pages' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(localStorage.getItem('tracker:pages-open')).toBe('1')
+    await fireEvent.click(toggle)
+    expect(localStorage.getItem('tracker:pages-open')).toBe('0')
   })
 
   it('navigates to a page when a sidebar link is clicked, and closes the menu', async () => {
@@ -328,7 +339,7 @@ describe('App', () => {
   it('leaves clicks that are not links alone', async () => {
     mockFetch({ '/api/pages': pages })
     render(App)
-    await fireEvent.click(screen.getByText(/Pick a page/))
+    await fireEvent.click(screen.getByRole('main'))
     expect(window.location.pathname).toBe('/')
   })
 })

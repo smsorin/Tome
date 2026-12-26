@@ -329,7 +329,7 @@ test('create a page by writing in it', async ({ page }, info) => {
   await page.keyboard.type('Hello from a new page')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('status')).toHaveText('Saved')
-  if (info.project.use.isMobile) await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('button', { name: info.project.use.isMobile ? 'Menu' : 'Pages' }).click()
   await expect(page.getByRole('navigation').getByRole('link', { name: title })).toBeVisible()
   const saved = await (await page.request.get(api(title))).json()
   expect(saved.path).toBe(`pages/${title}.md`)

@@ -21,14 +21,10 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 **Open:**
 - Nothing. Decided on 2026-12-26: the last 1,000 log lines, not kept after a restart.
 
-## FR-2 — Today as the landing page (2026-12-26, requested)
+## FR-2 — Today as the landing page (2026-12-26, built)
 **Wish:** opening Tracker shows today's journal. The empty start page is quite useless.
 
-**Notes:**
-- `/` now says "Pick a page or journal from the sidebar." (D-047). `/today` already opens today's journal with the cursor in a new empty block (J1), and creates no file until something is typed (D-027).
-
-**Open:**
-- Nothing. Decided on 2026-12-26: no cursor there, so that a phone's keyboard stays closed; the Today button still places it.
+**Built** as described in D-057.
 
 ## FR-3 — Commit changes to the notes by itself (2026-12-26, built)
 **Wish:** the user noticed that changes to the notes haven't been committed, and thought this was covered. Some uncommitted changes are fine, but not for longer than a few hours. Keep it simple: Tracker's own edits decide when to commit, everything is committed, and changes made by something else aren't looked for (D-052).
@@ -58,12 +54,10 @@ The user sees it as new lines being eaten, with nothing else changing the files.
 
 **Decided** on 2026-12-26: empty lines *inside* a block (Shift-Enter) stay drawn as Markdown does, so several in a row look like one, and those at the end aren't shown.
 
-## FR-6 — Collapsible page list (2026-12-26, requested)
+## FR-6 — Collapsible page list (2026-12-26, built)
 **Wish:** on desktop, the Pages list in the sidebar can be collapsed, and is by default.
 
-**Notes:**
-- Remembered per browser, like the Recent toggle (B1), which is hidden along with the list.
-- On phones the list is in the menu, and stays as it is.
+**Built** as described in D-057.
 
 ## FR-7 — Spelling correction (2026-12-26, requested)
 **Wish:**

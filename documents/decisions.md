@@ -327,3 +327,7 @@ The user's rule: "Anything that has user focus should not change by anything oth
 - **A refresh** skipped because of what's edited (D-049) is made up for afterwards.
 - **What counts as edited:** a block or the page properties with the cursor in it, and the raw view once it was clicked or typed into. A raw view that only got the focus when it was opened doesn't, nor does the untouched empty block on Today: they'd keep showing old text otherwise.
 - **The page list's error** is shown above the page, not instead of it.
+
+## D-057 — Start page and page list (2026-12-26, accepted)
+- **`/` shows today's journal,** as the empty start page was of no use. Without a cursor, or a phone's keyboard would open each time the app is. The Today button (`/today`) still puts it in a new block (J1). The installed app starts at `/`.
+- **The page list on desktop** is closed at first and remembers how it was left. The Recent toggle is hidden along with it. In the phone's menu the list is always open.
