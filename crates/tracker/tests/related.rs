@@ -33,6 +33,8 @@ const TOPICS: [&[&str]; 3] = [
 struct Provider {
     sent: Arc<Mutex<Vec<String>>>,
     down: Arc<AtomicBool>,
+    /// Refuses every other request, like a quota that one request uses up.
+    quota: Arc<AtomicBool>,
 }
 
 #[async_trait::async_trait]
@@ -44,7 +46,13 @@ impl Embedder for Provider {
         TOPICS.len() + 1 + NOISE
     }
     async fn embed(&self, texts: &[String], purpose: Purpose) -> ai::Result<Vec<Vec<f32>>> {
-        if self.down.load(Ordering::SeqCst) {
+        let quota = self.quota.load(Ordering::SeqCst);
+        let refused = if quota {
+            self.down.fetch_xor(true, Ordering::SeqCst)
+        } else {
+            self.down.load(Ordering::SeqCst)
+        };
+        if refused {
             return Err(ai::Error::RateLimited {
                 message: "down".into(),
                 retry_after: Some(Duration::from_millis(1)),
@@ -232,6 +240,24 @@ async fn recovers_when_the_provider_is_back() {
     tokio::time::sleep(Duration::from_millis(150)).await;
     provider.down.store(false, Ordering::SeqCst);
     server.wait_for("giraffe", &["Notes", "Zoo"]).await;
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn does_not_wait_longer_and_longer_while_it_gets_on() {
+    let dir = notes();
+    let sentences: String = (0..1200).map(|i| format!("- Sentence {i}\n")).collect();
+    std::fs::write(dir.path().join("pages/Long.md"), sentences).unwrap();
+    let provider = Provider::default();
+    provider.quota.store(true, Ordering::SeqCst);
+    let start_time = std::time::Instant::now();
+    let server = start(dir.path(), &provider, PLENTY);
+    // At least 12 requests, with a refusal between them. Doubling the wait of
+    // 10 ms each time would take 20 s; without, it's 0.1 s and the work itself.
+    while provider.sent.lock().unwrap().len() < 1200 {
+        assert!(start_time.elapsed() < Duration::from_secs(5), "too slow");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     server.stop().await;
 }
 
