@@ -295,3 +295,11 @@ The user's wishes: a click below the last entry should start a new one, Delete o
 - **Tidying** (amends D-013 and E6) only removes empty bullets, for now; nothing else in the file is reformatted. It happens when the page is left, not while it's open, as one may be about to type into them, and only if the page was edited since it was opened. Switching to another app or tab isn't leaving. Pages with conflicts are left alone.
 - An empty bullet with text somewhere under it stays, as removing it would change the outline.
 - **Empty bullets are as tall as a line.** They used to have no height unless they were being edited, so they couldn't be seen or clicked, and went unnoticed in the files.
+
+## D-054 — What a task blocks (2026-12-26, accepted; details proposed)
+The user's wish: chain tasks by naming one as another's blocker, and see how many wait for each, to weigh which one to do first.
+- **Counted:** other open tasks and sparks that link to it in `blocker::`, by title or alias, each once. Done ones aren't. Plain text doesn't count, only links (`[[Task]]` or `#Task`).
+- **Only directly:** if C waits for B and B for A, A counts one. Counting the whole chain would hide which tasks can start right after.
+- **Shown** only from 1 up, on the Tasks page and in the banner. Which tasks they are is in the linked references. The order of the Tasks page stays by deadline.
+- A page that isn't a task (a person, say) can be named as a blocker too, but has no banner to show the count in.
+- Marking a task done doesn't change those that wait for it: their `blocker::` stays until it's edited.

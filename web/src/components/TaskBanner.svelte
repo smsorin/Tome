@@ -1,19 +1,21 @@
 <script lang="ts">
   import type { TaskInfo } from '../lib/bindings/TaskInfo'
   import { md } from '../lib/markdown'
-  import { KIND_LABEL, REASON_LABEL, STATE_LABEL, relativeDeadline } from '../lib/tasks'
+  import { blocksLabel, KIND_LABEL, REASON_LABEL, STATE_LABEL, relativeDeadline } from '../lib/tasks'
 
   // With `onedit`, clicking the banner edits the task's properties; `key`
   // is the property clicked (next, blocker, deadline), null for the rest.
   // `onmove` adds the Mark done / Reopen button; `disabled` greys it out (offline).
   // `veil` is set when the fields are blurred (lib/privacy.svelte.ts).
+  // `blocks`: how many others name it as their blocker.
   let {
     task,
+    blocks = 0,
     onedit,
     onmove,
     disabled = false,
     veil,
-  }: { task: TaskInfo; onedit?: (key: string | null) => void; onmove?: () => void; disabled?: boolean; veil?: string } = $props()
+  }: { task: TaskInfo; blocks?: number; onedit?: (key: string | null) => void; onmove?: () => void; disabled?: boolean; veil?: string } = $props()
   const done = $derived(task.state === 'done')
   const kind = $derived(KIND_LABEL[task.kind] ?? KIND_LABEL.task) // offline copies from before D-045 have none
   // Only a task that nothing blocks must have a next step and a deadline: that they're missing is shown.
@@ -34,6 +36,7 @@
     <span class="task-label">{kind.toUpperCase()}</span>
     <span class="task-state">{STATE_LABEL[task.state]}</span>
     {#each task.reasons as reason (reason)}<span class="task-reason">{REASON_LABEL[reason]}</span>{/each}
+    {#if blocks}<span class="task-blocks">{blocksLabel(blocks)}</span>{/if}
     {#if onmove}
       <button class="move-task" onclick={onmove} {disabled} title={disabled ? 'Not possible right now' : null}>
         {done ? 'Reopen' : 'Mark done'}

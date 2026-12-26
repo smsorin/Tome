@@ -2,7 +2,7 @@
   import type { TaskSummary } from '../lib/bindings/TaskSummary'
   import { md } from '../lib/markdown'
   import { pageHref } from '../lib/router.svelte'
-  import { REASON_LABEL, relativeDeadline } from '../lib/tasks'
+  import { blocksLabel, REASON_LABEL, relativeDeadline } from '../lib/tasks'
 
   let { title, tasks, empty }: { title: string; tasks: TaskSummary[]; empty: string } = $props()
 </script>
@@ -21,6 +21,7 @@
             {#if t.task.deadline}
               <span class="task-deadline">{[t.task.deadline, relativeDeadline(t.task)].filter(Boolean).join(' · ')}</span>
             {/if}
+            {#if t.blocks}<span class="task-blocks">{blocksLabel(t.blocks)}</span>{/if}
           </div>
           {#if t.task.blocker}
             <div class="task-next"><span class="task-key">Blocked by</span> {@html md.renderInline(t.task.blocker)}</div>

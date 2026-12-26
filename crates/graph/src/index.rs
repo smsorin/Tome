@@ -1,6 +1,6 @@
 //! In-memory index over all pages: name/alias resolution and backlinks.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -43,6 +43,8 @@ pub struct Index {
     pages: Vec<IndexedPage>,
     by_name: HashMap<String, usize>,
     backlinks: HashMap<String, Vec<Occurrence>>,
+    /// By page id: how many other open tasks link to it in their blocker.
+    blocks: HashMap<String, usize>,
 }
 
 /// Linked references to a page, grouped by the page they occur in.
@@ -151,6 +153,27 @@ impl Index {
             }
         }
         self.backlinks = backlinks;
+
+        let mut blocks = HashMap::new();
+        for page in &self.pages {
+            let refs = page.task.iter().flat_map(Task::blocker_refs);
+            // Once per task, also if it's linked twice or by several names.
+            let ids: HashSet<String> = refs.map(|r| self.canonical_id(&r)).collect();
+            for id in ids {
+                if id != page.summary.id {
+                    *blocks.entry(id).or_default() += 1;
+                }
+            }
+        }
+        self.blocks = blocks;
+    }
+
+    /// How many other open tasks and sparks name the page `name` in their blocker.
+    pub fn blocks(&self, name: &str) -> usize {
+        self.blocks
+            .get(&self.canonical_id(name))
+            .copied()
+            .unwrap_or(0)
     }
 
     pub fn pages(&self) -> impl Iterator<Item = &IndexedPage> {
@@ -163,6 +186,7 @@ impl Index {
             Some(TaskSummary {
                 title: p.summary.title.clone(),
                 task: p.task.as_ref()?.info(today, false),
+                blocks: self.blocks(&p.summary.id),
             })
         }))
     }
@@ -385,6 +409,45 @@ mod tests {
         assert_eq!(list.waiting[0].title, "T1");
         assert_eq!(list.attention[0].title, "T2");
         assert_eq!(list.attention.len() + list.waiting.len(), 2);
+    }
+
+    #[test]
+    fn counts_the_tasks_each_one_blocks() {
+        let mut idx = Index::build([
+            (
+                page("Permit", PageKind::Page, None),
+                "type:: task\nalias:: Paperwork\nblocker:: [[Permit]] itself doesn't count\n".into(),
+            ),
+            (
+                page("Dig", PageKind::Page, None),
+                "type:: task\nblocker:: [[permit]], also known as [[Paperwork]]\n".into(),
+            ),
+            (
+                page("Build", PageKind::Page, None),
+                "type:: task\nblocker:: [[Dig]] and #Paperwork\n".into(),
+            ),
+            (
+                page("Party", PageKind::Page, None),
+                "type:: spark\nblocker:: [[Build]]\n".into(),
+            ),
+            // Neither a mention elsewhere nor a blocker on another kind of page counts.
+            (
+                page("Call", PageKind::Page, None),
+                "type:: task\nnext:: ask about the [[Permit]]\n\n- [[Permit]]\n  blocker:: [[Permit]]\n".into(),
+            ),
+            (page("Plain", PageKind::Page, None), "blocker:: [[Permit]]\n".into()),
+        ]);
+        let counts =
+            |idx: &Index| ["Permit", "PAPERWORK", "Dig", "Build", "Party"].map(|n| idx.blocks(n));
+        // Only directly: Party isn't counted for Dig.
+        assert_eq!(counts(&idx), [2, 2, 1, 1, 0]);
+        let list = idx.tasks(NaiveDate::from_ymd_opt(2026, 12, 24).unwrap());
+        let permit = list.blocked.iter().find(|t| t.title == "Permit").unwrap();
+        assert_eq!(permit.blocks, 2);
+
+        // Build is done (moved out of the index): it isn't waiting any more. Party still names it.
+        idx.remove("Build.md");
+        assert_eq!(counts(&idx), [1, 1, 0, 1, 0]);
     }
 
     #[test]

@@ -84,6 +84,10 @@ pub struct PageView {
     pub aliases: Vec<String>,
     /// Set for task pages (`type:: task` or `type:: spark`).
     pub task: Option<TaskInfo>,
+    /// How many other open tasks and sparks name this page in their blocker
+    /// (0 for a done task: it no longer stands in the way).
+    #[ts(type = "number")]
+    pub blocks: usize,
     /// Raw file content, exactly as on disk.
     pub content: String,
     pub backlinks: Vec<BacklinkGroup>,
@@ -243,6 +247,7 @@ impl Graph {
                 color: s.color.clone(),
                 aliases: page.aliases.clone(),
                 task: page.task.as_ref().map(|t| t.info(today, false)),
+                blocks: index.blocks(name),
                 content: self.read(&s.path)?,
                 backlinks: index.backlinks(name),
             });
@@ -260,6 +265,7 @@ impl Graph {
                 color: None,
                 aliases,
                 task: task::Task::from_properties(&props).map(|t| t.info(today, true)),
+                blocks: 0,
                 content,
             });
         }
@@ -276,6 +282,7 @@ impl Graph {
             color: None,
             aliases: Vec::new(),
             task: None,
+            blocks: index.blocks(name),
             content: String::new(),
             backlinks: index.backlinks(name),
         })

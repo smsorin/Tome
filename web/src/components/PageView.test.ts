@@ -21,6 +21,7 @@ const view = (over: Partial<View> = {}): View => ({
   color: null,
   aliases: ['Alpha'],
   task: null,
+  blocks: 0,
   content:
     'alias:: Alpha\ntags:: project, [[Big Ideas]]\n\n- DONE ship #v1\n\t- child with **bold** and [[Other]]\n\t  owner:: [[Bob]]\n- TODO next\n- CANCELED dropped\n',
   backlinks: [
@@ -482,6 +483,19 @@ describe('PageView', () => {
     const banner = await screen.findByRole('region', { name: 'Task' })
     expect([...banner.querySelectorAll('dt')].map((e) => e.textContent)).toEqual(['Blocker', 'Next', 'Deadline'])
     expect(banner).toHaveTextContent('in 7 days')
+  })
+
+  it('shows how many others a task blocks', async () => {
+    const task: TaskInfo = { kind: 'task', state: 'waiting', next: 'call', blocker: null, deadline: '2026-12-31', days_left: 7, reasons: [] }
+    mockFetch({
+      '/api/pages/T': { ...withTask('T', 'type:: task', task), blocks: 3 },
+      '/api/pages/U': withTask('U', 'type:: task', task),
+    })
+    const { unmount } = render(PageView, { title: 'T' })
+    expect(await screen.findByRole('region', { name: 'Task' })).toHaveTextContent('Blocks 3 others')
+    unmount()
+    render(PageView, { title: 'U' })
+    expect(await screen.findByRole('region', { name: 'Task' })).not.toHaveTextContent('Blocks')
   })
 
   describe('a task without a blocker', () => {

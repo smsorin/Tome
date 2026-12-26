@@ -24,6 +24,11 @@ color: string | null, aliases: Array<string>,
  */
 task: TaskInfo | null, 
 /**
+ * How many other open tasks and sparks name this page in their blocker
+ * (0 for a done task: it no longer stands in the way).
+ */
+blocks: number, 
+/**
  * Raw file content, exactly as on disk.
  */
 content: string, backlinks: Array<BacklinkGroup>, };

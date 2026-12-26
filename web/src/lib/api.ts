@@ -173,7 +173,7 @@ async function today(): Promise<PageData> {
       journal_date: date,
       color: null,
       aliases: [],
-      task: null,
+      task: null, blocks: 0,
       content: '',
       backlinks: [],
       version: info.version,

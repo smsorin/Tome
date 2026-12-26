@@ -138,7 +138,7 @@ describe('offline', () => {
       journal_date: '2026-12-25',
       color: null,
       aliases: [],
-      task: null,
+      task: null, blocks: 0,
       content: '',
       backlinks: [],
       version: 'v9',

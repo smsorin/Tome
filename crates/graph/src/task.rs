@@ -11,7 +11,7 @@ use chrono::NaiveDate;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::parse::Property;
+use crate::parse::{Property, property_refs};
 
 /// What `type::` says the page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, TS)]
@@ -85,6 +85,14 @@ impl Task {
             blocker: get("blocker"),
             deadline: get("deadline"),
         })
+    }
+
+    /// The pages its blocker links to.
+    pub fn blocker_refs(&self) -> Vec<String> {
+        self.blocker
+            .iter()
+            .flat_map(|b| property_refs(&Property("blocker".into(), b.clone())))
+            .collect()
     }
 
     /// The task's state as of `today` (the server's date).
@@ -175,6 +183,9 @@ pub struct TaskInfo {
 pub struct TaskSummary {
     pub title: String,
     pub task: TaskInfo,
+    /// How many other open tasks and sparks name this one in their blocker.
+    #[ts(type = "number")]
+    pub blocks: usize,
 }
 
 /// Open tasks and sparks, split by state for the tasks page.
@@ -395,6 +406,7 @@ mod tests {
             task: Task::from_properties(&props(pairs))
                 .unwrap()
                 .info(today(), done),
+            blocks: 0,
         };
         let list = TaskList::new([
             summary("undated", &[("type", "task"), ("next", "x")], false),

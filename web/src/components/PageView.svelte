@@ -297,7 +297,7 @@
         const moved = await api.moveTask(page!.title, to)
         // Only what the move changed: edits made meanwhile stay, and are
         // merged into the moved file from the version they're based on.
-        Object.assign(page!, { path: moved.path, task: moved.task, backlinks: moved.backlinks })
+        Object.assign(page!, { path: moved.path, task: moved.task, blocks: moved.blocks, backlinks: moved.backlinks })
         void loadPages()
       } catch (e) {
         moveError = `${to === 'done' ? 'Not marked done' : 'Not reopened'}: ${e instanceof Error ? e.message : String(e)}`
@@ -471,6 +471,7 @@
     {#if page.task && editing?.index !== 0}
       <TaskBanner
         task={page.task}
+        blocks={page.blocks}
         onedit={hasProps && !rawView ? bannerEdit : undefined}
         onmove={page.kind === 'page' && !conflict ? moveTask : undefined}
         disabled={moving || !connection.online}
