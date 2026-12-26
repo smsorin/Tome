@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use crate::{Answer, Assistant, Error, Question, Result, Usage};
 
 pub(crate) const DEFAULT_MODEL: &str = "claude-opus-5-6";
+pub(crate) const DEFAULT_QUICK_MODEL: &str = "claude-haiku-5-5";
 /// Limit for thinking plus answer; about the most that works unstreamed.
 const MAX_TOKENS: i64 = 16_000;
 /// Where Claude is told to cache the context, in parts from its end. It only
@@ -38,12 +39,17 @@ impl Claude {
 #[async_trait]
 impl Assistant for Claude {
     async fn ask(&self, question: &Question) -> Result<Answer> {
+        let effort = if question.quick {
+            BetaEffortLevel::Low
+        } else {
+            BetaEffortLevel::Medium
+        };
         let mut params = MessageCreateParams::new(
             self.model.as_str(),
             [BetaMessageParam::user(content(question))],
             MAX_TOKENS,
         )
-        .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Medium))
+        .output_config(BetaOutputConfig::new().effort(effort))
         // If the model's safety filter declines a harmless question, Anthropic
         // retries it on another Claude model.
         .add_beta("server-side-fallback-2026-07-01")
@@ -150,6 +156,7 @@ mod tests {
             instructions: Some("Be brief.".into()),
             context: vec![],
             text: "What's next?".into(),
+            quick: false,
         }
     }
 
@@ -224,12 +231,14 @@ mod tests {
         let api = FakeApi::start(200, message(content, "max_tokens")).await;
         let question = Question {
             instructions: None,
+            quick: true,
             ..question()
         };
         let claude = claude(&api, Some("claude-haiku-5-5"));
         assert!(claude.ask(&question).await.unwrap().truncated);
         let body = api.request().body;
         assert_eq!(body["model"], "claude-haiku-5-5");
+        assert_eq!(body["output_config"]["effort"], "low");
         assert_eq!(body.get("system"), None);
     }
 

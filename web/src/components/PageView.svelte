@@ -33,6 +33,7 @@
   import { Saver } from '../lib/saver.svelte'
   import { correct, replaceWord, withMarks, wordOf, type Mark, type Marked } from '../lib/spelling'
   import Backlinks from './Backlinks.svelte'
+  import Fragments, { type Writing } from './Fragments.svelte'
   import Icon from './Icon.svelte'
   import Editor, { type EditorKey } from './Editor.svelte'
   import Outline from './Outline.svelte'
@@ -85,6 +86,8 @@
   let grabbed = false
   /** Edited since it was opened: only then is it tidied when it's left. */
   let edited = false
+  /** The text in the editor with this key, once it was typed into. */
+  let typed = $state.raw<{ key: number; text: string } | null>(null)
   /** What's being edited was typed into: its spelling is checked when it's left. */
   let touched = false
   /** The marked words of blocks, by the block's text. */
@@ -261,6 +264,15 @@
       const found = i === editing?.index ? undefined : marks.get(text)
       return found?.length ? setSegmentText(out, i, withMarks({ text, marks: found })) : out
     }, content)
+  })
+
+  /** The block being written, for finding related notes. */
+  const writing = $derived.by((): Writing | null => {
+    if (!editing || rawView || segs[editing.index]?.kind !== 'block') return null
+    const texts = segmentTexts(content)
+    const parents: string[] = []
+    for (let p = segs[editing.index].parent; p !== null; p = segs[p].parent) parents.unshift(texts[p])
+    return { key: editing.key, text: typed?.key === editing.key ? typed.text : texts[editing.index], parents }
   })
 
   /** Corrects and marks the words in a block that was just left (D-061). */
@@ -532,6 +544,7 @@
 
   function onchange(text: string) {
     draft = text
+    typed = { key: editing!.key, text }
     touched = true
     if (editing!.index === 0) deadline.typed(text) // the page properties, if any
     beforeAppend = null
@@ -766,6 +779,7 @@
     {#if page.backlinks.length}
       <Backlinks groups={page.backlinks} />
     {/if}
+    <Fragments title={page.title} {writing} />
     {#if steps.length && !rawView}
       <button class="undo" title="Undo" aria-label="Undo the last change" onclick={() => undo()}><Icon name="undo" /></button>
     {/if}

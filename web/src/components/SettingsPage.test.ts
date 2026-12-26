@@ -12,13 +12,15 @@ const settings: Settings = {
     assistant: { on: false, provider: 'claude', model: null },
     embeddings: { on: true, provider: 'gemini', model: null },
     min_similarity: 0.5,
+    fragments: true,
+    ranking: { on: false, provider: 'claude', model: null },
     spelling: true,
     words: ['traefik'],
   },
   error: null,
   providers: [
-    { name: 'claude', default_model: 'claude-x', default_embedding_model: null, key_variable: 'ANTHROPIC_API_KEY', has_key: false },
-    { name: 'gemini', default_model: 'gemini-x', default_embedding_model: 'gemini-e', key_variable: 'GEMINI_API_KEY', has_key: true },
+    { name: 'claude', default_model: 'claude-x', default_quick_model: 'claude-q', default_embedding_model: null, key_variable: 'ANTHROPIC_API_KEY', has_key: false },
+    { name: 'gemini', default_model: 'gemini-x', default_quick_model: 'gemini-q', default_embedding_model: 'gemini-e', key_variable: 'GEMINI_API_KEY', has_key: true },
   ],
 }
 const quiet: Status = { embeddings: null, commits: { last: null, waiting: 0, due: null, error: null } }
@@ -32,6 +34,16 @@ afterEach(() => {
 })
 
 describe('SettingsPage: .tracker', () => {
+  it('offers to rank the notes shown while writing, if they are shown', async () => {
+    mockFetch(base)
+    render(SettingsPage)
+    const rank = within(await screen.findByRole('group', { name: 'Most relevant notes' }))
+    await fireEvent.click(rank.getByRole('checkbox'))
+    expect(rank.getByLabelText('Model')).toHaveAttribute('placeholder', 'claude-q (default)')
+    await fireEvent.click(screen.getByLabelText(/Show related notes/))
+    expect(screen.queryByRole('group', { name: 'Most relevant notes' })).toBeNull()
+  })
+
   it('changes the spelling settings', async () => {
     let sent: Settings['form'] = null
     mockFetch({

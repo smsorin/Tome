@@ -49,6 +49,8 @@ pub struct Question {
     pub context: Vec<String>,
     /// The question.
     pub text: String,
+    /// A short answer soon is better than a thorough one: think little.
+    pub quick: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +138,14 @@ impl Provider {
         }
     }
 
+    /// The model for [`Question::quick`] questions if none is chosen: fast and cheap.
+    pub fn default_quick_model(self) -> &'static str {
+        match self {
+            Self::Claude => claude::DEFAULT_QUICK_MODEL,
+            Self::Gemini => gemini::DEFAULT_QUICK_MODEL,
+        }
+    }
+
     /// The embedding model if none is chosen. `None` if the provider has none.
     pub fn default_embedding_model(self) -> Option<&'static str> {
         match self {
@@ -217,6 +227,7 @@ mod tests {
     fn default_models_are_the_ones_used() {
         for provider in Provider::ALL {
             assert!(provider.default_model().starts_with(provider.name()));
+            assert!(provider.default_quick_model().starts_with(provider.name()));
             let embedder = provider.embedder("key", None).ok();
             let used = embedder.as_ref().map(|e| e.model());
             assert_eq!(provider.default_embedding_model(), used);

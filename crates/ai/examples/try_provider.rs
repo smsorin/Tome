@@ -20,6 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         instructions: Some("Answer in one short paragraph.".into()),
         context: Vec::new(),
         text: text.clone(),
+        quick: false,
     };
     println!(
         "{:#?}",

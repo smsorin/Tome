@@ -7,6 +7,7 @@ const providers = [
   {
     name: 'claude',
     default_model: 'claude-opus-5-6',
+    default_quick_model: 'claude-haiku-5-5',
     default_embedding_model: null,
     key_variable: 'ANTHROPIC_API_KEY',
     has_key: false,
@@ -14,6 +15,7 @@ const providers = [
   {
     name: 'gemini',
     default_model: 'gemini-helium',
+    default_quick_model: 'gemini-3.5-flash-lite',
     default_embedding_model: 'gemini-embedding-2',
     key_variable: 'GEMINI_API_KEY',
     has_key: true,
@@ -24,6 +26,8 @@ const form = {
   assistant: { on: false, provider: 'claude', model: null },
   embeddings: { on: true, provider: 'gemini', model: null },
   min_similarity: 0.62,
+  fragments: true,
+  ranking: { on: false, provider: 'claude', model: null },
   spelling: true,
   words: ['homelab', 'traefik'],
 }

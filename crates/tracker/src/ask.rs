@@ -50,6 +50,7 @@ pub async fn ask(state: &Arc<AppState>, question: &str) -> anyhow::Result<NotesA
         instructions: Some(INSTRUCTIONS.to_owned()),
         context,
         text: format!("Today is {today}. The question:\n\n{}", question.trim()),
+        quick: false,
     };
     let answer = assistant.ask(&question).await?;
     tracing::info!(notes, model = answer.model, usage = ?answer.usage, "answered a question");

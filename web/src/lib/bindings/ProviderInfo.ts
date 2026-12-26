@@ -2,6 +2,10 @@
 
 export type ProviderInfo = { name: string, default_model: string, 
 /**
+ * For ranking.
+ */
+default_quick_model: string, 
+/**
  * `None`: it has no embeddings.
  */
 default_embedding_model: string | null, 

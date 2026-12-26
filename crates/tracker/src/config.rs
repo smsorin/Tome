@@ -53,6 +53,23 @@ impl Default for SpellingConfig {
 pub struct AiConfig {
     pub assistant: Option<ModelConfig>,
     pub embeddings: Option<EmbeddingsConfig>,
+    pub fragments: FragmentsConfig,
+    /// The fast model that ranks the fragments.
+    pub ranking: Option<ModelConfig>,
+}
+
+/// Showing fragments of other notes while writing (D-063). On by default, but
+/// needs the embeddings.
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FragmentsConfig {
+    pub enabled: bool,
+}
+
+impl Default for FragmentsConfig {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
@@ -103,6 +120,10 @@ pub struct Services {
     pub related: Option<Arc<Related>>,
     /// What `related` was made from.
     pub embeddings: Option<EmbeddingsConfig>,
+    /// Show fragments found with `related` while writing.
+    pub fragments: bool,
+    /// Ranks them.
+    pub ranking: Option<Box<dyn Assistant>>,
     /// The words added to the dictionaries, in lowercase. `None`: the
     /// spelling isn't checked (D-061).
     pub words: Option<HashSet<String>>,
@@ -183,6 +204,16 @@ impl Config {
                 },
             );
         }
+        services.fragments = self.ai.fragments.enabled && services.related.is_some();
+        if let Some(config) = self.ai.ranking.as_ref().filter(|c| c.enabled)
+            && services.fragments
+            && let Some(key) = key(config.provider, "ranking")
+        {
+            let model = config.model.as_deref();
+            let model = model.unwrap_or(config.provider.default_quick_model());
+            let ranking = config.provider.assistant(&key, Some(model));
+            services.ranking = Some(ranking.with_context(|| format!("[ai.ranking] in {FILE}"))?);
+        }
         Ok(services)
     }
 }
@@ -262,6 +293,23 @@ mod tests {
             assert!(err.contains(expected), "{err}");
             assert!(!err.contains("sk-secret"), "{err}");
         }
+    }
+
+    #[test]
+    fn fragments_need_embeddings_and_ranking_needs_fragments() {
+        let on = |text: &str| {
+            let config = load(text).unwrap();
+            let services = config.connect(|_| Some("key".into()), &Services::default());
+            let services = services.unwrap();
+            (services.fragments, services.ranking.is_some())
+        };
+        let ranking = "[ai.ranking]\nprovider = \"claude\"\n";
+        let embeddings = "[ai.embeddings]\nprovider = \"gemini\"\n";
+        let off = "[ai.fragments]\nenabled = false\n";
+        assert_eq!(on(ranking), (false, false));
+        assert_eq!(on(embeddings), (true, false));
+        assert_eq!(on(&format!("{embeddings}{ranking}")), (true, true));
+        assert_eq!(on(&format!("{embeddings}{ranking}{off}")), (false, false));
     }
 
     #[test]

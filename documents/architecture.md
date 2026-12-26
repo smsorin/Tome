@@ -106,8 +106,10 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | PUT | `/api/words` | `{word}`: adds it to the words that are right, in `.tracker`. **Implemented.** |
 | GET, PUT | `/api/empty-bullets` | `{bullets, pages}`: how many empty bullets all notes have. PUT removes them (D-060). **Implemented.** |
 | GET | `/api/logs?after=` | Log lines after the one with that id, at most 1,000. **Implemented.** |
-| GET | `/api/ai` | `AiFeatures {assistant, embeddings}`: what's set up in `.tracker`, for the search page (D-046). **Implemented.** |
+| GET | `/api/ai` | `AiFeatures {assistant, embeddings, fragments, ranking}`: what's set up in `.tracker` (D-046, D-063). **Implemented.** |
 | POST | `/api/ask` | `AskRequest {question}` → `NotesAnswer {text, truncated, model}`: the assistant's answer from all the notes; 500 with the reason if there's none (D-046). **Implemented.** |
+| POST | `/api/fragments` | `FragmentsRequest {title, text, parents}` → `BacklinkGroup[]`: up to 12 blocks on pages other than `title`, one per page, closest in meaning first; empty if switched off or the text is too short, 500 if embedding fails (D-063). **Implemented.** |
+| POST | `/api/ranking` | `RankingRequest {text, parents, fragments}` → positions of up to 5 of the fragments, most helpful first; empty if switched off, 500 if there's no usable answer (D-063). **Implemented.** |
 | GET | `/api/events` | SSE stream: page changed/created/deleted, conflicts |
 | GET | `/assets/*` | Files from the graph's `assets/` dir |
 | GET | `/api/conflicts` | Outstanding unresolved conflicts |

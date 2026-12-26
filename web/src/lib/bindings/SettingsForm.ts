@@ -7,6 +7,14 @@ export type SettingsForm = { assistant: ModelForm, embeddings: ModelForm,
  */
 min_similarity: number, 
 /**
+ * Show fragments of other notes while writing (D-063).
+ */
+fragments: boolean, 
+/**
+ * Rank them.
+ */
+ranking: ModelForm, 
+/**
  * Correct misspellings (D-061).
  */
 spelling: boolean, 

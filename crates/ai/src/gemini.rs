@@ -12,6 +12,7 @@ use crate::{Answer, Assistant, Embedder, Error, Purpose, Question, Result, Usage
 
 const BASE_URL: &str = "https://generativelanguage.googleapis.com";
 pub(crate) const DEFAULT_MODEL: &str = "gemini-helium";
+pub(crate) const DEFAULT_QUICK_MODEL: &str = "gemini-3.5-flash-lite";
 /// Limit for thinking plus answer.
 const MAX_TOKENS: u32 = 16_000;
 
@@ -153,7 +154,7 @@ impl Assistant for Gemini {
             "store": false,
             "generation_config": {
                 "max_output_tokens": MAX_TOKENS,
-                "thinking_level": "medium",
+                "thinking_level": if question.quick { "low" } else { "medium" },
             },
         });
         if let Some(instructions) = &question.instructions {
@@ -301,6 +302,7 @@ mod tests {
             instructions: Some("Be brief.".into()),
             context: vec![],
             text: "What's next?".into(),
+            quick: false,
         }
     }
 
@@ -361,6 +363,7 @@ mod tests {
         let question = Question {
             instructions: None,
             context: vec!["note 1".into(), "note 2".into()],
+            quick: true,
             ..question()
         };
         let gemini = gemini(&api, Some("gemini-4-carbon"));
@@ -369,6 +372,7 @@ mod tests {
         assert_eq!(answer.model, "gemini-4-carbon");
         let body = api.request().body;
         assert_eq!(body["model"], "gemini-4-carbon");
+        assert_eq!(body["generation_config"]["thinking_level"], "low");
         assert_eq!(body["input"], "note 1\n\nnote 2\n\nWhat's next?");
         assert_eq!(body.get("system_instruction"), None);
     }

@@ -187,10 +187,10 @@ async fn tells_which_features_are_set_up() {
     };
     assert_eq!(
         features(app(dir.path(), None)).await,
-        json!({"assistant": false, "embeddings": false})
+        json!({"assistant": false, "embeddings": false, "fragments": false, "ranking": false})
     );
     assert_eq!(
         features(app(dir.path(), Some(&Provider::default()))).await,
-        json!({"assistant": true, "embeddings": false})
+        json!({"assistant": true, "embeddings": false, "fragments": false, "ranking": false})
     );
 }

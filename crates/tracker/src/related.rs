@@ -27,6 +27,8 @@ use crate::store::{Key, Store};
 const MAX_PAGES: usize = 5;
 /// The most pages found by a search.
 const MAX_SIMILAR: usize = 10;
+/// The most fragments shown while writing.
+const MAX_FRAGMENTS: usize = 12;
 /// How many passages to look at to find them: many can be about one page.
 const MAX_PASSAGES: usize = 100;
 /// Pages less similar than this aren't suggested (cosine similarity), unless
@@ -182,12 +184,13 @@ impl Live {
     }
 
     /// The most similar pages, best first, each with its most similar passage.
-    /// `titles` picks the pages that a passage counts for.
+    /// `titles` picks the pages that a passage counts for. Not the page `except`.
     fn search(
         &self,
         vector: &[i8],
         min: f32,
         titles: fn(&Titles) -> &BTreeSet<String>,
+        except: &str,
     ) -> anyhow::Result<Vec<(SimilarPage, f32)>> {
         let mut found: Vec<(SimilarPage, f32)> = Vec::new();
         if self.passages.is_empty() {
@@ -195,7 +198,7 @@ impl Live {
         }
         let counts = |id| {
             let passage = self.passages.get(&id);
-            passage.is_some_and(|p| !titles(&p.titles).is_empty())
+            passage.is_some_and(|p| titles(&p.titles).iter().any(|t| t != except))
         };
         let matches = self.vectors.filtered_search(vector, MAX_PASSAGES, counts)?;
         for (id, distance) in matches.keys.iter().zip(&matches.distances) {
@@ -205,7 +208,7 @@ impl Live {
             }
             let passage = &self.passages[id];
             for title in titles(&passage.titles) {
-                if !found.iter().any(|(page, _)| page.title == *title) {
+                if title != except && !found.iter().any(|(page, _)| page.title == *title) {
                     let (title, text) = (title.clone(), passage.text.clone());
                     found.push((SimilarPage { title, text }, similarity));
                 }
@@ -265,7 +268,7 @@ impl Related {
     /// Titles of the pages closest in meaning to `query`, best first, but not
     /// of the page called that. No journals.
     pub async fn search(&self, query: &str) -> anyhow::Result<Vec<String>> {
-        let found = self.closest(query, QUERY_TIMEOUT, |t| &t.about).await?;
+        let found = self.closest(query, QUERY_TIMEOUT, |t| &t.about, "").await?;
         let typed = query.trim().to_lowercase();
         let titles = found.into_iter().map(|page| page.title);
         Ok(titles
@@ -277,8 +280,16 @@ impl Related {
     /// The pages and journals with the sentences closest in meaning to
     /// `query`, best first.
     pub async fn similar(&self, query: &str) -> anyhow::Result<Vec<SimilarPage>> {
-        let mut found = self.closest(query, SEARCH_TIMEOUT, |t| &t.on).await?;
+        let mut found = self.closest(query, SEARCH_TIMEOUT, |t| &t.on, "").await?;
         found.truncate(MAX_SIMILAR);
+        Ok(found)
+    }
+
+    /// The same for what's being written on page `except`, from other pages.
+    pub async fn fragments(&self, text: &str, except: &str) -> anyhow::Result<Vec<SimilarPage>> {
+        let found = self.closest(text, SEARCH_TIMEOUT, |t| &t.on, except);
+        let mut found = found.await?;
+        found.truncate(MAX_FRAGMENTS);
         Ok(found)
     }
 
@@ -287,6 +298,7 @@ impl Related {
         query: &str,
         timeout: Duration,
         titles: fn(&Titles) -> &BTreeSet<String>,
+        except: &str,
     ) -> anyhow::Result<Vec<SimilarPage>> {
         let query = query.trim();
         // Not worth a request while there's nothing to find.
@@ -301,7 +313,7 @@ impl Related {
             .context("the AI provider is too slow")??;
         let vector = quantize(vectors.first().context("no vector")?);
         let live = self.live.read().expect("lock poisoned");
-        let found = live.search(&vector, self.min_similarity, titles)?;
+        let found = live.search(&vector, self.min_similarity, titles, except)?;
         tracing::debug!(query, ?found, "related pages");
         Ok(found.into_iter().map(|(page, _)| page).collect())
     }
@@ -561,7 +573,7 @@ mod tests {
     #[test]
     fn finds_pages_by_their_best_passage() {
         let mut live = Live::new(2).unwrap();
-        assert_eq!(live.search(&[127, 0], 0.5, |t| &t.about).unwrap(), []);
+        assert_eq!(live.search(&[127, 0], 0.5, |t| &t.about, "").unwrap(), []);
         live.add([1; 32], &[127, 0], passage("a", &["Best"], &["Journal"]))
             .unwrap();
         live.add([2; 32], &[127, 60], passage("b", &["Best", "Good"], &[]))
@@ -569,7 +581,7 @@ mod tests {
         live.add([3; 32], &[0, 127], passage("c", &["Unrelated"], &["Best"]))
             .unwrap();
         let find = |live: &Live, min, titles: fn(&Titles) -> &BTreeSet<String>| -> Vec<String> {
-            let found = live.search(&[127, 0], min, titles).unwrap();
+            let found = live.search(&[127, 0], min, titles, "").unwrap();
             let pages = found.into_iter().map(|(page, _)| page);
             pages.map(|p| format!("{}: {}", p.title, p.text)).collect()
         };
@@ -611,9 +623,9 @@ mod tests {
                 .unwrap();
         }
         let query = [60; SIZE];
-        let journals = live.search(&query, 0.5, |t| &t.on).unwrap();
+        let journals = live.search(&query, 0.5, |t| &t.on, "").unwrap();
         assert_eq!(journals.len(), 1);
-        let found = live.search(&query, 0.5, |t| &t.about).unwrap();
+        let found = live.search(&query, 0.5, |t| &t.about, "").unwrap();
         assert!(found.len() > 90, "{} of 100", found.len());
     }
 }

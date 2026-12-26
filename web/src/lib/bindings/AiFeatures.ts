@@ -11,4 +11,12 @@ assistant: boolean,
 /**
  * `/api/similar` finds pages by meaning.
  */
-embeddings: boolean, };
+embeddings: boolean, 
+/**
+ * `/api/fragments` finds what's related to a block.
+ */
+fragments: boolean, 
+/**
+ * `/api/ranking` picks the most helpful ones.
+ */
+ranking: boolean, };

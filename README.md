@@ -56,6 +56,13 @@ provider = "gemini"                # only gemini has embeddings
 model = "gemini-embedding-2"       # optional
 min_similarity = 0.5               # optional, 0 to 1: raise it if suggestions are too far-fetched
 
+[ai.fragments]                     # related notes next to the text while writing; needs the embeddings
+enabled = true                     # optional: on by default
+
+[ai.ranking]                       # a fast model picks the most relevant of them; off without this section
+provider = "claude"                # claude or gemini
+model = "claude-haiku-5-5"         # optional: the provider's fast one (gemini: gemini-3.5-flash-lite)
+
 [spelling]                         # on without this section; sends nothing anywhere
 enabled = true
 words = ["traefik"]                # more words that are right
@@ -65,6 +72,8 @@ API keys don't go in this file, because it's versioned with the notes. Set `ANTH
 **With an assistant, each question sends all your notes to that provider**, complete, with code, URLs and done tasks. That only happens when you press Enter or "Ask AI" on the Search page, never while typing (D-046). A question can cost a lot more than usual if the provider hasn't seen the notes in the last few minutes: with Claude Opus 5.6, 800 KB of notes come to very roughly $1, and a few cents for further questions within 5 minutes.
 
 **With embeddings on, all your notes are sent to that provider**, sentence by sentence (without code and URLs), along with what you type after `#` or `[[`. In return, the autocomplete also suggests pages by meaning, on a purple background (D-041), and the Search page finds sentences by meaning, for which it sends what you type there (D-046). The results are kept in `.jj/tracker/embeddings.redb`, which can be deleted at any time.
+
+In wide windows (from 1300 px), related notes then show next to the text while you write; for that, the entry is sent each time you pause. **With ranking on, the entry and the notes found are also sent to its provider**, each time you pause (D-063).
 
 ### Docker
 ```sh

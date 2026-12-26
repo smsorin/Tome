@@ -118,6 +118,17 @@ fn sentences(text: &str) -> Vec<Sentence> {
     out
 }
 
+/// The prose of a block's Markdown text, as plain text.
+pub fn prose(text: &str) -> String {
+    let sentences: Vec<_> = sentences(text).into_iter().map(|s| s.text).collect();
+    sentences.join(" ")
+}
+
+/// Whether a block with this Markdown text has a passage `sentence`.
+pub(crate) fn says(text: &str, sentence: &str) -> bool {
+    sentences(text).iter().any(|s| s.text == sentence)
+}
+
 /// `[text](https://...)` becomes `[text]()`, which is still a link.
 fn remove_urls(line: &str) -> String {
     let mut out = String::new();
