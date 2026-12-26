@@ -114,10 +114,7 @@ The user sees it as new lines being eaten, with nothing else changing the files.
 
 **Built** as described in D-055.
 
-## FR-11 — Remove the empty bullets already in the notes (2026-12-26, requested)
+## FR-11 — Remove the empty bullets already in the notes (2026-12-26, built)
 **Wish:** a one-time clean-up of the empty bullets that piled up in all notes. New ones are removed when an edited page is left (E8).
 
-**Notes:**
-- After auto-commit (FR-3), with a commit right before and after, so that it can be undone.
-- The same rules as when leaving a page (D-053): bullets with text under them stay, and pages with conflicts are left alone. That code (`tidy`) is in the browser, and would be needed on the server.
-- Started by the user, with a button on the settings page (FR-1) that first says how many bullets on how many pages. This changes files that weren't edited, an exception to D-013.
+**Built** as described in D-060.

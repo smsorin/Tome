@@ -60,6 +60,7 @@ test('settings, status and log', async ({ page, isMobile }) => {
         : [],
     }),
   )
+  await page.route('**/api/empty-bullets', (route) => route.fulfill({ json: { bullets: 214, pages: 31 } }))
   await page.goto('/')
   await page.locator(isMobile ? '.topbar' : '.sidebar').getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByText('5,300 of 12,480 sentences')).toBeVisible()
@@ -72,6 +73,8 @@ test('settings, status and log', async ({ page, isMobile }) => {
   await expect(page.locator('.settings section').first()).toHaveScreenshot('settings-changed.png')
   await page.getByRole('button', { name: 'Undo' }).click()
 
+  await page.getByRole('button', { name: 'Look for them' }).click()
+  await expect(page.getByText('Found 214 empty bullets on 31 pages.')).toBeVisible()
   await page.getByRole('button', { name: 'Raw' }).click()
   await page.getByRole('textbox', { name: '.tracker' }).fill(text.replace('embeddings', 'embedings'))
   await page.getByRole('button', { name: 'Save' }).click()

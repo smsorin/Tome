@@ -193,24 +193,11 @@ impl AppState {
             }
         }
 
-        self.commit_all(None)
-            .context("nothing was renamed, as the notes can't be committed first")?;
-        if let Err(e) = self.write_renamed(&texts, &moves) {
-            // Back to how it was: there's nothing but this since the commit.
-            self.repo.restore().map_err(anyhow::Error::from)?;
-            return Err(e.context("nothing was renamed").into());
-        }
         let changed = moves.iter().map(|m| m.to.as_str());
         let changed: Vec<_> = changed.chain(texts.iter().map(|(path, _)| *path)).collect();
-        let index = self.graph.build_index().map_err(anyhow::Error::from)?;
-        self.update_index(|current| *current = index);
-        tracing::info!(old, new, files = changed.len(), "renamed");
-        if self
-            .commit_all(Some(&format!("tracker: rename {old} to {new}")))
-            .is_err()
-        {
-            self.commits.edited(changed); // tried again later
-        }
+        self.in_one_commit(&format!("tracker: rename {old} to {new}"), &changed, || {
+            self.write_renamed(&texts, &moves)
+        })?;
         Ok(self.page_data(new)?)
     }
 

@@ -1,0 +1,13 @@
+[
+  { "name": "nothing to remove", "before": "- a\n\t- b\n", "after": "- a\n\t- b\n" },
+  { "name": "empty bullets anywhere", "before": "-\n- a\n\t-\n- \n- b\n-", "after": "- a\n- b" },
+  { "name": "one with text under it stays", "before": "-\n\t-\n\t\t- x\n\t-\n", "after": "-\n\t-\n\t\t- x\n" },
+  { "name": "properties and markers count as text", "before": "- id:: 1\n-\n  a:: b\n- TODO\n", "after": "- id:: 1\n-\n  a:: b\n- TODO\n" },
+  { "name": "blank lines stay", "before": "tags:: x\n\n-\n\n- a\n", "after": "tags:: x\n\n\n- a\n" },
+  { "name": "text without bullets", "before": "Hello\n\nthere\n", "after": "Hello\n\nthere\n" },
+  { "name": "text before the first bullet", "before": "Hello\n-\n- a\n", "after": "Hello\n- a\n" },
+  { "name": "code", "before": "- ```\n  -\n  ```\n-\n", "after": "- ```\n  -\n  ```\n" },
+  { "name": "Windows line endings", "before": "- a\r\n-\r\n- b\r\n", "after": "- a\r\n- b\r\n" },
+  { "name": "nothing but empty bullets", "before": "-\n\t-\n", "after": "" },
+  { "name": "conflicts are left alone", "before": "<<<<<<< a\n-\n=======\n- b\n>>>>>>> c\n", "after": "<<<<<<< a\n-\n=======\n- b\n>>>>>>> c\n" }
+]

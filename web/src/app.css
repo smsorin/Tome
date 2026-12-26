@@ -38,7 +38,7 @@ button { font: inherit; color: inherit; }
 .sidebar {
   width: 15rem;
   flex-shrink: 0;
-  padding: 0 0.75rem 0.75rem;
+  padding: 0 12px 0.75rem; /* whole pixels, for the buttons */
   border-right: 1px solid var(--line);
   /* Scrolls on its own, so a long page list doesn't make every page as tall. */
   box-sizing: border-box;
@@ -48,7 +48,8 @@ button { font: inherit; color: inherit; }
   overflow-y: auto;
 }
 /* Stays in view when the page list scrolls. */
-.sidebar-top { position: sticky; top: 0; z-index: 1; padding-top: 0.75rem; background: var(--bg); }
+/* A layer of its own from the start, or its icons are drawn slightly differently once it gets one. */
+.sidebar-top { will-change: transform; position: sticky; top: 0; z-index: 1; padding-top: 12px; background: var(--bg); }
 .sidebar h2 {
   font-size: 0.75rem;
   text-transform: uppercase;
@@ -477,6 +478,8 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .setting input:focus, .setting select:focus, .settings textarea:focus { outline: none; border-color: var(--accent); }
 .settings textarea { display: block; font: 0.85rem/1.5 var(--mono); font-variant-ligatures: none; resize: vertical; }
 .settings .hint { margin: 0.4rem 0 0; font-size: 0.85rem; }
+.settings h2 + .hint { margin-top: 0; }
+.settings [role='status']:not(.hint) { margin: 0.5rem 0 0; }
 .settings .warning { margin: 0.4rem 0 0; font-size: 0.85rem; color: #b45309; }
 .settings .error { margin: 0.5rem 0; overflow-wrap: anywhere; }
 .settings-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }

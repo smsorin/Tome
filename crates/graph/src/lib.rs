@@ -10,6 +10,7 @@ pub mod parse;
 pub mod passages;
 pub mod rename;
 pub mod task;
+pub mod tidy;
 pub mod todo;
 
 use std::collections::BTreeMap;

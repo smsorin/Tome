@@ -102,6 +102,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/api/similar?q=` | `SimilarPage[] {title, text}`: up to 10 pages and journals, best first, each with its sentence closest in meaning to `q`; empty if embeddings are off, 500 if they fail (D-046). **Implemented.** |
 | GET, PUT | `/api/settings` | `.tracker` as text and as a form, and the providers. PUT `{base, change: {text} or {form}}` → the same; 400 with the mistake, 409 if the file isn't `base` any more (D-058). **Implemented.** |
 | GET | `/api/status` | `Status {embeddings, commits}`: how the work in the background is going. **Implemented.** |
+| GET, PUT | `/api/empty-bullets` | `{bullets, pages}`: how many empty bullets all notes have. PUT removes them (D-060). **Implemented.** |
 | GET | `/api/logs?after=` | Log lines after the one with that id, at most 1,000. **Implemented.** |
 | GET | `/api/ai` | `AiFeatures {assistant, embeddings}`: what's set up in `.tracker`, for the search page (D-046). **Implemented.** |
 | POST | `/api/ask` | `AskRequest {question}` → `NotesAnswer {text, truncated, model}`: the assistant's answer from all the notes; 500 with the reason if there's none (D-046). **Implemented.** |

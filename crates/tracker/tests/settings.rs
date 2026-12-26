@@ -151,3 +151,35 @@ async fn logs_come_in_parts() {
     assert_eq!(lines.as_array().unwrap().len(), 1);
     assert_eq!(lines[0]["level"], "WARN");
 }
+
+#[tokio::test]
+async fn removes_empty_bullets_in_all_notes() {
+    let dir = common::fixture_repo();
+    let write = |path: &str, text: &str| std::fs::write(dir.path().join(path), text).unwrap();
+    let read = |path: &str| std::fs::read_to_string(dir.path().join(path)).unwrap();
+    let state = open(dir.path());
+    let before = get(&state, "/api/empty-bullets").await;
+    assert_eq!(before, json!({ "bullets": 0, "pages": 0 }));
+    write("pages/A.md", "-\n- a\n\t-\n");
+    write("journals/2026_12_01.md", "- [[A]]\n-\n");
+    write("done/B.md", "- b\n-\n");
+    let found = json!({ "bullets": 4, "pages": 3 });
+    assert_eq!(get(&state, "/api/empty-bullets").await, found);
+    assert_eq!(read("pages/A.md"), "-\n- a\n\t-\n", "only counted");
+
+    let put = || Request::put("/api/empty-bullets").body(Body::empty());
+    assert_eq!(send(&state, put().unwrap()).await, (200, found));
+    assert_eq!(read("pages/A.md"), "- a\n");
+    assert_eq!(read("journals/2026_12_01.md"), "- [[A]]\n");
+    assert_eq!(read("done/B.md"), "- b\n");
+    let none = json!({ "bullets": 0, "pages": 0 });
+    assert_eq!(send(&state, put().unwrap()).await, (200, none));
+
+    let log = std::process::Command::new("jj")
+        .args(["log", "--no-graph", "-r", "::main ~ root()"])
+        .args(["-T", "description.first_line() ++ '\n'"])
+        .current_dir(dir.path())
+        .output();
+    let expected = "tracker: remove empty bullets\ntracker: changes made elsewhere\n";
+    assert_eq!(String::from_utf8_lossy(&log.unwrap().stdout), expected);
+}

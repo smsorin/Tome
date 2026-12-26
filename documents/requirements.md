@@ -64,7 +64,7 @@ IDs are for cross-referencing in issues and commits.
 - **E4** Create new pages.
 - **E5** **Autosave**: debounced (~1 s after typing stops) and on blur. Each save carries the base jj version (see offline-and-sync.md).
 - **E6** Preserve the file format. Only the edited block's text is spliced in, and everything else (properties, tabs, unknown syntax) stays byte-for-byte. The one exception: empty bullets are removed when an edited page is left (E8).
-- **E8** Leaving a page that was edited (opening another, or closing the app) removes its **empty bullets**, unless there's text under them. Pages that were only read aren't changed (D-053).
+- **E8** Leaving a page that was edited (opening another, or closing the app) removes its **empty bullets**, unless there's text under them. Pages that were only read aren't changed (D-053). Those already in the notes can be removed on the settings page (D-060).
 - **E9** Clicking anywhere **below the last entry** adds a new top-level one at the end, with the cursor in it. It's dropped again if nothing is typed (D-053).
 - **E7** Use ready-made components for Markdown rendering and text editing, not hand-written ones (see architecture.md).
 

@@ -6,6 +6,10 @@ test('privacy mode blurs all but the current root', async ({ page }) => {
   const privacy = page.getByRole('button', { name: 'Privacy' })
   await privacy.click()
   await expect(privacy).toHaveAttribute('aria-pressed', 'true')
+  // Drawn anew, all at once: when Chromium only redraws the button, its rounded
+  // corners can come out a shade different.
+  await page.reload()
+  await expect(page.locator('.blocks.root > .block').first()).toBeVisible()
   await page.mouse.move(0, 0)
   await expect(page).toHaveScreenshot('privacy-all-blurred.png', { fullPage: true })
 

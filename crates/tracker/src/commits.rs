@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use anyhow::Context;
 use serde::Serialize;
 use tokio::sync::Notify;
 use tokio::time::Instant;
@@ -146,6 +147,33 @@ impl AppState {
             error
         });
         self.commits.failed(error);
+        Ok(())
+    }
+}
+
+impl AppState {
+    /// Changes many files at once, in a commit of its own so that it can be
+    /// undone: all of `changed`, or none if `write` fails. Call it with the
+    /// lock on writes held.
+    pub(crate) fn in_one_commit(
+        &self,
+        message: &str,
+        changed: &[&str],
+        write: impl FnOnce() -> anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        self.commit_all(None)
+            .context("nothing was changed, as the notes can't be committed first")?;
+        if let Err(e) = write() {
+            // Back to how it was: there's nothing but this since the commit.
+            self.repo.restore()?;
+            return Err(e.context("nothing was changed"));
+        }
+        let index = self.graph.build_index()?;
+        self.update_index(|current| *current = index);
+        tracing::info!(files = changed.len(), "{message}");
+        if self.commit_all(Some(message)).is_err() {
+            self.commits.edited(changed.iter().copied()); // tried again later
+        }
         Ok(())
     }
 }

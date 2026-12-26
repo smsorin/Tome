@@ -1,3 +1,4 @@
+import tidyCases from '../../../tests/fixtures/tidy.json'
 import { describe, expect, it } from 'vitest'
 import {
   appendBlock,
@@ -194,6 +195,10 @@ describe('tidy', () => {
     ]
     for (const content of same) expect(tidy(content)).toBe(content)
     expect(tidy('- a\r\n-\r\n\r\n- b')).toBe('- a\r\n\r\n- b')
+  })
+
+  it('agrees with the server', () => {
+    for (const { name, before, after } of tidyCases) expect(tidy(before), name).toBe(after)
   })
 
   it('leaves a page with a conflict alone', () => {
