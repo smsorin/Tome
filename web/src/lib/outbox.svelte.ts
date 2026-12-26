@@ -88,7 +88,7 @@ async function send(title: string): Promise<boolean> {
   const result = await api.save(e.title, e.content, e.base, false, e.baseContent)
   await done(e.title, e.at)
   await updateCopy(e.title, result)
-  if (result.conflict) reportConflict(e.title)
+  if (result.conflict) reportConflict(result.renamed_to ?? e.title)
   return true
 }
 

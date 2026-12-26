@@ -32,4 +32,9 @@ task: TaskInfo | null,
 /**
  * The journal's day color for `content` (`None` for other pages).
  */
-color: string | null, };
+color: string | null, 
+/**
+ * The page was renamed to this since `base_version`, and the edit is
+ * there. Later ones have to be sent there as well.
+ */
+renamed_to?: string, };

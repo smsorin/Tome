@@ -5,6 +5,7 @@
   import { md } from '../lib/markdown'
   import { splitMarker, switchedMarker } from '../lib/outline'
   import { badgeClass } from '../lib/pages.svelte'
+  import { propertyRefs } from '../lib/refs'
   import { pageHref } from '../lib/router.svelte'
 
   let {
@@ -18,11 +19,6 @@
   const next = $derived(switchedMarker(parts.marker))
   const html = $derived(md.render(parts.text))
   const isList = (key: string) => ['tags', 'alias'].includes(key.toLowerCase())
-  const names = (value: string) =>
-    value
-      .split(',')
-      .map((v) => v.trim().replace(/^#/, '').replace(/^\[\[(.*)\]\]$/, '$1').trim())
-      .filter(Boolean)
 </script>
 
 <div class={['block-content', { done: parts.marker === 'DONE' || parts.marker?.startsWith('CANCEL') }]}>
@@ -40,7 +36,7 @@
         <span class="prop-key">{key}</span>
         <span class="prop-value">
           {#if isList(key)}
-            {#each names(value) as name, j (j)}<a class={['ref', badgeClass(name)]} href={pageHref(name)}>{name}</a>{/each}
+            {#each propertyRefs([key, value]) as name, j (j)}<a class={['ref', badgeClass(name)]} href={pageHref(name)}>{name}</a>{/each}
           {:else}
             {@html md.renderInline(value)}
           {/if}

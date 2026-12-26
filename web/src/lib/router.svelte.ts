@@ -39,6 +39,13 @@ export function navigate(path: string) {
   window.scrollTo(0, 0)
 }
 
+/** The page shown has another address now: Back doesn't lead to the old one. */
+export function redirect(path: string) {
+  history.replaceState({}, '', path)
+  location.path = path
+  location.search = ''
+}
+
 /** Keeps the text searched for in the URL, for reloads and for coming back from a result. */
 export function setQuery(query: string) {
   location.search = query ? `?q=${encodeURIComponent(query)}` : ''

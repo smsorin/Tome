@@ -8,6 +8,7 @@ pub mod index;
 mod names;
 pub mod parse;
 pub mod passages;
+pub mod rename;
 pub mod task;
 pub mod todo;
 
@@ -323,7 +324,7 @@ impl Graph {
     }
 
     /// The pages in `done/`: (title, path), sorted by file name.
-    fn done_files(&self) -> Result<Vec<(String, String)>> {
+    pub fn done_files(&self) -> Result<Vec<(String, String)>> {
         let dir = self.root.join(DONE_DIR);
         if !dir.is_dir() {
             return Ok(Vec::new());

@@ -9,6 +9,7 @@ import { recall } from '../lib/offline'
 import { pendingFor, queue } from '../lib/outbox.svelte'
 import { loadPages, pageList } from '../lib/pages.svelte'
 import { privacy } from '../lib/privacy.svelte'
+import { location } from '../lib/router.svelte'
 import { mockFetch } from '../test/fetch'
 import PageView from './PageView.svelte'
 
@@ -106,6 +107,102 @@ describe('PageView', () => {
     expect(crumbs.textContent!.replace(/\s+/g, '')).toBe('Morning›Planning')
     expect(crumbs.querySelector('a')).toBeNull()
     expect(screen.getByRole('link', { name: 'project-alpha' })).toBeInTheDocument()
+  })
+
+  describe('renaming', () => {
+    const start = async () => {
+      render(PageView, { title: 'Project Alpha' })
+      await fireEvent.click(await screen.findByRole('button', { name: 'Project Alpha' }))
+      return screen.getByRole('textbox', { name: 'Title' })
+    }
+
+    it('saves first, renames the page and goes there', async () => {
+      const fetch = mockFetch({
+        '/api/pages/Project%20Alpha': view(),
+        'PUT /api/pages/Project%20Alpha': accept(),
+        'PUT /api/rename/Project%20Alpha': ({ title }: { title: string }) => view({ title }),
+      })
+      const { container } = render(PageView, { title: 'Project Alpha' })
+      await fireEvent.click(await screen.findByText('dropped'))
+      type(await editor(), '!')
+      await fireEvent.click(screen.getByRole('button', { name: 'Project Alpha' }))
+      const input = screen.getByRole('textbox', { name: 'Title' })
+      expect(input).toHaveFocus()
+      expect(input).toHaveValue('Project Alpha')
+      expect(screen.getByText('The links to it on 1 page are changed too.')).toBeInTheDocument()
+      await fireEvent.input(input, { target: { value: ' Project Beta ' } })
+      await fireEvent.submit(container.querySelector('form')!)
+      await waitFor(() => expect(location.path).toBe('/page/Project%20Beta'))
+      expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([url]) => url)).toEqual([
+        '/api/pages/Project%20Alpha',
+        '/api/rename/Project%20Alpha',
+      ])
+      expect(sent(fetch, 1)).toEqual({ title: 'Project Beta' })
+      expect(await recall('/api/pages/project%20alpha')).toBeUndefined()
+      expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull()
+    })
+
+    it('says why it was refused, and can be cancelled', async () => {
+      mockFetch({ '/api/pages/Project%20Alpha': view({ backlinks: [] }), 'PUT /api/rename/Project%20Alpha': 409 })
+      const input = await start()
+      expect(screen.getByText('No page links to it.')).toBeInTheDocument()
+      await fireEvent.input(input, { target: { value: 'Taken' } })
+      await fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not renamed: failed with 409')
+      expect(input).toHaveValue('Taken')
+      await fireEvent.keyDown(input, { key: 'Escape' })
+      // The same title is no change.
+      await fireEvent.keyDown(screen.getByRole('button', { name: 'Project Alpha' }), { key: 'Enter' })
+      await fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
+      await fireEvent.click(screen.getByRole('button', { name: 'Project Alpha' }))
+      await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.getByRole('heading', { level: 1, name: 'Project Alpha' })).toBeInTheDocument()
+    })
+
+    it("doesn't while the page can't be saved", async () => {
+      const fetch = mockFetch({ '/api/pages/Project%20Alpha': view(), 'PUT /api/pages/Project%20Alpha': 500 })
+      render(PageView, { title: 'Project Alpha' })
+      await fireEvent.click(await screen.findByText('dropped'))
+      type(await editor(), '!')
+      await fireEvent.click(screen.getByRole('button', { name: 'Project Alpha' }))
+      await fireEvent.input(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'B' } })
+      await fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent("last changes couldn't be saved")
+      expect(fetch.mock.calls.some(([url]) => url.startsWith('/api/rename'))).toBe(false)
+    })
+
+    it("isn't offered for journals", async () => {
+      mockFetch({ '/api/pages/2026%2F12%2F24': view({ title: '2026/12/24', kind: 'journal' }) })
+      render(PageView, { title: '2026/12/24' })
+      await screen.findByRole('heading', { level: 1, name: '2026/12/24' })
+      expect(screen.queryByRole('button', { name: '2026/12/24' })).toBeNull()
+    })
+
+    it('leads on from the old name', async () => {
+      mockFetch({ '/api/pages/Old': view({ title: 'Old', path: null, content: '', aliases: [], backlinks: [], renamed_to: 'New' }) })
+      render(PageView, { title: 'Old' })
+      expect(await screen.findByRole('link', { name: 'New' })).toHaveAttribute('href', '/page/New')
+    })
+
+    it('goes on under the new name when it was renamed elsewhere', async () => {
+      const fetch = mockFetch({
+        '/api/pages/Project%20Alpha': view(),
+        'PUT /api/pages/Project%20Alpha': (body: unknown) => ({ ...accept('pages/New.md')(body), renamed_to: 'New' }),
+        'PUT /api/pages/New': accept('pages/New.md'),
+      })
+      render(PageView, { title: 'Project Alpha' })
+      await fireEvent.click(await screen.findByText('dropped'))
+      const ed = await editor()
+      type(ed, '!')
+      window.dispatchEvent(new Event('pagehide'))
+      expect(await screen.findByRole('heading', { level: 1, name: 'New' })).toBeInTheDocument()
+      expect(ed.contentDOM).toHaveFocus() // still being edited
+      type(ed, '?')
+      await press(ed, 'Escape')
+      await waitFor(() => expect(puts(fetch)).toBe(2))
+      expect(fetch.mock.calls.at(-1)![0]).toBe('/api/pages/New')
+      expect(await recall<View>('/api/pages/new')).toMatchObject({ title: 'New' })
+    })
   })
 
   it('toggles raw view and remembers it per page', async () => {

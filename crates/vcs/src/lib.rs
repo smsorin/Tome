@@ -77,6 +77,11 @@ impl Repo {
         Ok(true)
     }
 
+    /// Drops every change since the last commit.
+    pub fn restore(&self) -> Result<()> {
+        run_jj(&self.root, &["restore", "--quiet"]).map(drop)
+    }
+
     /// When the last commit was made, as Unix time. `None` before the first one.
     pub fn last_commit_time(&self) -> Result<Option<i64>> {
         let template = r#"committer.timestamp().utc().format("%s") ++ "\n""#;
@@ -213,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn knows_when_the_last_commit_was_made() {
+    fn knows_and_returns_to_the_last_commit() {
         let dir = init_repo();
         let repo = Repo::open(dir.path()).unwrap();
         assert_eq!(repo.last_commit_time().unwrap(), None);
@@ -222,6 +227,13 @@ mod tests {
         let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() as i64;
         let time = repo.last_commit_time().unwrap().unwrap();
         assert!((now - 60..=now).contains(&time), "{time}");
+
+        std::fs::write(dir.path().join("a.md"), "two\n").unwrap();
+        std::fs::write(dir.path().join("b.md"), "new\n").unwrap();
+        repo.restore().unwrap();
+        let text = std::fs::read_to_string(dir.path().join("a.md")).unwrap();
+        assert_eq!(text, "one\n");
+        assert!(!dir.path().join("b.md").exists());
     }
 
     #[test]

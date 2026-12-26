@@ -132,12 +132,32 @@ export function scanRefs(text: string): string[] {
   return out
 }
 
+/** The parts of a `tags::` or `alias::` value: separated by commas, except for those inside `[[...]]`. */
+function splitNames(value: string): string[] {
+  const out: string[] = []
+  let start = 0
+  let i = 0
+  while (i < value.length) {
+    const b = value.startsWith('[[', i) ? bracket(value, i) : null
+    if (b) {
+      i = b.end
+      continue
+    }
+    if (value[i] === ',') {
+      out.push(value.slice(start, i))
+      start = i + 1
+    }
+    i++
+  }
+  out.push(value.slice(start))
+  return out
+}
+
 /** The page names a property value refers to. */
 export function propertyRefs([key, value]: Property): string[] {
   const k = key.toLowerCase()
   if (k !== 'tags' && k !== 'alias') return scanRefs(value)
-  return value
-    .split(',')
+  return splitNames(value)
     .map((v) => {
       let s = v.trim()
       if (s.startsWith('#')) s = s.slice(1)

@@ -342,3 +342,13 @@ At `/settings`, with a button next to Privacy. Amends D-040.
 - **Log:** the latest 1,000 lines, kept in memory next to the output on stderr, and gone after a restart (the user's choice). They name pages, so they're blurred in privacy mode.
 - **Status:** sentences embedded, and an error with the time of the next try; the last commit, by Tracker or not, the files waiting for the next one, and why the last one failed. The page looks again every 5 seconds while it's visible.
 - **Needs the server,** so none of it is kept for offline use.
+
+## D-059 — Renaming pages (2026-12-26, accepted; details proposed)
+A click on a page's title edits it. Rename or Enter does it, Escape or Cancel doesn't. Leaving the field does nothing, as a rename changes many files.
+- **References** are changed wherever they're recognised (`crates/graph/src/rename.rs`), also in done tasks: `[[Page]]`, `#Page`, `#[[Page]]` and names in `tags::`. A `#Page` becomes `[[New title]]` if the new title doesn't work as a tag. References by an alias still work, and stay. So do names in `alias::`, which say what a page is called. The rest of each file stays byte for byte.
+- **Pages below it** (`Old/Child`), and references to them, are renamed along.
+- **Refused:** a title that another page has or goes by, one that references or file names can't hold (`[[`, `]]`, `___`), the name of a journal, and renaming a journal. The user decided against merging the two pages.
+- **All or nothing:** everything is worked out before anything is written. Whatever isn't committed yet is committed first, and the rename gets a commit of its own. If writing fails, `jj restore` brings the notes back to the first commit.
+- **Devices that don't know yet:** the server keeps the old names in `.jj/tracker/renamed.json`. An edit that's based on the page before the rename goes to the new one, and the answer tells the device the new title. A page written later under the old name is a new page. Opening the old name says where the page went.
+- **"Recent":** pages whose links were changed count as edited.
+- **Commas:** `tags:: [[a, b]]` is now one name instead of two, in both parsers, or a title with a comma couldn't be used there.

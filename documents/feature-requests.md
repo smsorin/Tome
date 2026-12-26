@@ -74,22 +74,10 @@ The user sees it as new lines being eaten, with nothing else changing the files.
 **Open:**
 - Nothing now. Decided on 2026-12-26: American English. How to add a Plover dictionary is left until it's needed; there only has to be a way.
 
-## FR-8 — Rename pages (2026-12-26, requested)
+## FR-8 — Rename pages (2026-12-26, built)
 **Wish:** edit a page's title. All references to it are then changed to the new one. A `#tag` may have to become `[[…]]`, so that longer titles work.
 
-**Notes:**
-- Was planned as R8. The index already knows every reference, by title or alias.
-- References are written as `[[Page]]`, `#Page`, `#[[Page]]`, and as plain names in `tags::`. A `#Page` can stay one if the new title works as a tag; else it becomes `[[New title]]`. References by an alias still work and stay.
-- It changes many files at once, unlike anything so far. It has to be done by the server in one go, like Mark done. Only the references change; the rest of each file stays byte-for-byte (E6).
-- **Auto-commit (FR-3) should come first,** with a commit right before and after a rename, so that it can be undone.
-- Done tasks aren't indexed (T5), but can contain references too, and can be renamed themselves.
-- An edit of the old page that's still waiting on an offline device would create the old page again. The server has to know the page was renamed, or the old title is kept as an alias.
-- Other pages that are being edited at that moment: their next save merges, which FR-5 has to get right first.
-
-**Open:**
-- The new title already exists: refuse, or merge the two pages? (Decided on 2026-12-26: refuse.)
-- Pages below it (`Old/Child`): renamed along? (Decided on 2026-12-26: yes.)
-- Journals can't be renamed, as their title is their date.
+**Built** as described in D-059.
 
 ## FR-9 — Related fragments while writing (2026-12-26, requested; big, split into tasks)
 **Wish:** on desktop, with AI set up, show fragments from other pages that are related to the block being edited, floating to the right of the text.

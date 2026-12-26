@@ -10,7 +10,11 @@ export type PageData = {
 /**
  * Send back as `base_version` when saving an edit of this content.
  */
-version: string, title: string, kind: PageKind, 
+version: string, 
+/**
+ * There's no page of this name any more: it was renamed to this.
+ */
+renamed_to?: string, title: string, kind: PageKind, 
 /**
  * `None` if the page has no file yet (it's only referenced).
  */

@@ -48,8 +48,13 @@ export function acknowledge(sent: Pick<Pending, 'title' | 'at'> & Partial<Pendin
         read.onsuccess = () => {
           const now = read.result as Pending | undefined
           if (now?.at === sent.at) s.delete(id)
-          else if (now && result && now.lineage === sent.lineage && now.base === sent.base)
-            s.put({ ...now, base: result.version, baseContent: result.content === sent.content ? undefined : sent.content }, id)
+          else if (now && result && now.lineage === sent.lineage && now.base === sent.base) {
+            // Renamed meanwhile: there, `result.version` has nothing by the old name.
+            const title = result.renamed_to ?? now.title
+            const baseContent = result.content === sent.content ? undefined : sent.content
+            s.delete(id)
+            s.put({ ...now, title, base: result.version, baseContent }, pageId(title))
+          }
         }
       }),
   )
@@ -72,7 +77,7 @@ export async function newConflicts(skip: (id: string) => boolean): Promise<strin
     if (Date.now() - r.at > RECEIPT_DAYS * 86_400_000) await del(id, receipts())
     else if (r.result.conflict && !r.reported && !skip(id)) {
       await putReceipt({ ...r, reported: true })
-      found.push(r.title)
+      found.push(r.result.renamed_to ?? r.title)
     }
   }
   return found

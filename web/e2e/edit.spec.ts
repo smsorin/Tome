@@ -448,3 +448,32 @@ test("Today opens today's journal ready to type", async ({ page, isMobile }) => 
   await expect(editor(page)).toBeFocused()
   await shot(page, 'today.png')
 })
+
+test('rename a page, with the links to it', async ({ page, isMobile }, info) => {
+  const [title, other, now] = [pageName(info, 'Zoo'), pageName(info, 'Outings'), pageName(info, 'Animal park')]
+  await put(page.request, title, `- Open every day\n- Home of [[${title}/Apes]]\n`)
+  await put(page.request, `${title}/Apes`, '- Bananas\n')
+  await put(page.request, other, `- Went to [[${title}]] with Anna\n`)
+  await page.goto(url(title))
+  await page.getByRole('button', { name: title }).click()
+  const input = page.getByRole('textbox', { name: 'Title' })
+  await input.fill('Fix bike')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toHaveText('Not renamed: there is already a page called Fix bike')
+  await page.mouse.move(0, 0)
+  await shot(page, 'rename.png')
+
+  await input.fill(now)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: now })).toBeVisible()
+  await expect(page).toHaveURL(url(now))
+  await expect(page.locator('.backlinks')).toContainText(`Went to ${now} with Anna`)
+  if (!isMobile) await page.mouse.move(0, 0)
+  await shot(page, 'renamed.png')
+  await block(page, 'Home of').getByRole('link').click()
+  await expect(block(page, 'Bananas')).toBeVisible()
+
+  await page.goto(url(title))
+  await expect(page.getByText('This page was renamed to')).toBeVisible()
+  await shot(page, 'renamed-old-name.png')
+})

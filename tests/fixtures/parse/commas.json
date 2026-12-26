@@ -1,0 +1,15 @@
+{
+  "page_properties": [["tags", "plain, [[With, comma]], #[[Also, this]], [[open, end"]],
+  "page_refs": ["plain", "With, comma", "Also, this", "[[open", "end"],
+  "blocks": [
+    {
+      "depth": 0,
+      "parent": null,
+      "preamble": false,
+      "line": 3,
+      "text": "x",
+      "properties": [["alias", "[[a, b]], c"]],
+      "refs": ["a, b", "c"]
+    }
+  ]
+}
