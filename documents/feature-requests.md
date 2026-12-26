@@ -78,20 +78,35 @@ What it takes:
 - Remembered per browser, like the Recent toggle (B1), which is hidden along with the list.
 - On phones the list is in the menu, and stays as it is.
 
-## FR-7 — Spelling correction (2026-12-26, options given)
-**Wish:** some spelling correction, preferably without AI, but AI may be used too if it's set up. It can be switched on and off on the settings page (FR-1) and in `.tracker`.
+## FR-7 — Spelling correction (2026-12-26, requested)
+**Wish:**
+- Misspellings are corrected, not only marked. That needs some confidence in the fix: an unknown word may be a project's name, while other mistakes are very obvious.
+- Without AI first; AI may help where it's set up.
+- The user writes English with stenography, using the Plover dictionary. Something specific to that would be ideal; plain English will do.
+- Tracker comes with English, and others can add their own dictionaries.
+- Can be switched on and off on the settings page (FR-1) and in `.tracker`.
 
 **Notes:**
-- Today there's none: CodeMirror switches off the browser's spell check and the phone's autocorrection.
-- The user types on a steno keyboard, where a wrong stroke often gives another real word. A dictionary doesn't notice those; AI can.
-- Options:
-  1. **The browser's own:** no dependency, works offline, in the languages set up there. Only in the block being edited. Chrome's "enhanced" check sends the text to Google, which Tracker can't prevent (D-014).
-  2. **A dictionary in Tracker** (e.g. `spellbook` with Hunspell dictionaries, or `harper`, English only): the same everywhere, for the whole page, and could know the page titles. A significant dependency, and it has to run in the browser to work offline.
-  3. **AI, on request:** a button sends the page to `[ai.assistant]` and shows each correction to accept or refuse.
-- Proposed: 1 and 3, each with its own switch; 2 only if 1 isn't good enough. Corrections are never made by themselves (FR-5).
+- **Not the browser's check:** a web page can't see what it finds or suggests, so Tracker couldn't apply it. It also doesn't know steno mistakes. So this needs a library: `spellbook` (Rust, MPL-2.0) reads Hunspell dictionaries, which exist for most languages. It calls itself alpha, so its results are to be checked first, and the licence of the English dictionary too.
+- **On the server:** a block is sent when the focus leaves it, and the corrections come back. Dictionaries then don't make the app bigger, and are added in one place. Offline nothing is corrected.
+- **Never in the block being edited** (FR-5), only after it was left.
+- **When to correct** without asking: the word is in no dictionary, one candidate is clearly the closest, and nothing says it's a name. Otherwise it's only marked, with suggestions to click.
+- **What counts as a name:** page titles and aliases, words that are used elsewhere in the notes, and words with capitals or digits. Links, code, URLs and properties are left alone.
+- **Taking it back:** a corrected word is marked for a while. A click restores it, and it's not corrected again.
+- **Steno:** strokes that Plover doesn't know come out as raw steno (`TKPWH`), which is easy to recognise. With a Plover dictionary (JSON, strokes to words), the closest strokes give the likely words, a much better guess than similar letters. The user's own file could be used, with the names they've added; whether Plover's may be shipped with Tracker depends on its licence.
+- **Wrong but real words,** which steno often gives, are in every dictionary. Only AI would notice them: on request, showing each correction to accept or refuse.
+
+**Tasks,** in order:
+1. Find misspelt words with `spellbook` and English, on made-up notes: how often is the first suggestion right, and how often is a name taken for a mistake?
+2. Mark them, with suggestions to click.
+3. Correct the obvious ones, and take it back with a click.
+4. Own dictionaries, and the switches.
+5. Raw steno, with a Plover dictionary.
+6. AI, on request.
 
 **Open:**
-- Which of the options, and in which languages are the notes written?
+- American or British English?
+- Can the user's Plover dictionaries be put where Tracker can read them, such as in the notes directory?
 
 ## FR-8 — Rename pages (2026-12-26, requested)
 **Wish:** edit a page's title. All references to it are then changed to the new one. A `#tag` may have to become `[[…]]`, so that longer titles work.
