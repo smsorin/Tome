@@ -3,6 +3,7 @@
 //! The file is versioned with the notes, so it must not hold secrets: API
 //! keys come from environment variables.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -25,6 +26,25 @@ fn yes() -> bool {
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub ai: AiConfig,
+    pub spelling: SpellingConfig,
+}
+
+/// On by default: it needs nothing else, and sends nothing anywhere.
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SpellingConfig {
+    pub enabled: bool,
+    /// More words that are right.
+    pub words: Vec<String>,
+}
+
+impl Default for SpellingConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            words: Vec::new(),
+        }
+    }
 }
 
 /// Without a section, that part of the AI integration is off.
@@ -83,6 +103,9 @@ pub struct Services {
     pub related: Option<Arc<Related>>,
     /// What `related` was made from.
     pub embeddings: Option<EmbeddingsConfig>,
+    /// The words added to the dictionaries, in lowercase. `None`: the
+    /// spelling isn't checked (D-061).
+    pub words: Option<HashSet<String>>,
 }
 
 impl Config {
@@ -131,6 +154,10 @@ impl Config {
             key
         };
         let mut services = Services::default();
+        if self.spelling.enabled {
+            let words = self.spelling.words.iter().map(|w| w.to_lowercase());
+            services.words = Some(words.collect());
+        }
         if let Some(config) = self.ai.assistant.as_ref().filter(|c| c.enabled)
             && let Some(key) = key(config.provider, "assistant")
         {
@@ -235,6 +262,21 @@ mod tests {
             assert!(err.contains(expected), "{err}");
             assert!(!err.contains("sk-secret"), "{err}");
         }
+    }
+
+    #[test]
+    fn spelling_is_on_unless_switched_off() {
+        let words = |text: &str| {
+            let config = load(text).unwrap();
+            config
+                .connect(|_| None, &Services::default())
+                .unwrap()
+                .words
+        };
+        assert_eq!(words(""), Some(HashSet::new()));
+        let own = words("[spelling]\nwords = [\"Traefik\"]").unwrap();
+        assert!(own.contains("traefik"));
+        assert_eq!(words("[spelling]\nenabled = false"), None);
     }
 
     #[test]

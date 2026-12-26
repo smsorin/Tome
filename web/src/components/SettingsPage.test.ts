@@ -12,6 +12,8 @@ const settings: Settings = {
     assistant: { on: false, provider: 'claude', model: null },
     embeddings: { on: true, provider: 'gemini', model: null },
     min_similarity: 0.5,
+    spelling: true,
+    words: ['traefik'],
   },
   error: null,
   providers: [
@@ -30,6 +32,31 @@ afterEach(() => {
 })
 
 describe('SettingsPage: .tracker', () => {
+  it('changes the spelling settings', async () => {
+    let sent: Settings['form'] = null
+    mockFetch({
+      ...base,
+      'PUT /api/settings': (body: { change: { form: Settings['form'] } }) => {
+        sent = body.change.form
+        return { ...settings, form: sent }
+      },
+    })
+    render(SettingsPage)
+    const spelling = within(await screen.findByRole('group', { name: 'Spelling' }))
+    const words = spelling.getByLabelText('Your words')
+    expect(words).toHaveValue('traefik')
+    // A new line stays while it's typed, though there's no word on it yet.
+    await fireEvent.input(words, { target: { value: 'traefik\n' } })
+    expect(words).toHaveValue('traefik\n')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await fireEvent.input(words, { target: { value: 'traefik\n homelab\n' } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(words).toHaveValue('traefik\nhomelab'))
+    expect(sent!.words).toEqual(['traefik', 'homelab'])
+    await fireEvent.click(spelling.getByRole('checkbox'))
+    expect(spelling.queryByLabelText('Your words')).toBeNull()
+  })
+
   it('changes it with the form', async () => {
     const sent: unknown[] = []
     mockFetch({

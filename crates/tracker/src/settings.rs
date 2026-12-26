@@ -30,6 +30,10 @@ pub struct SettingsForm {
     pub embeddings: ModelForm,
     /// From 0 to 1.
     pub min_similarity: f32,
+    /// Correct misspellings (D-061).
+    pub spelling: bool,
+    /// More words that are right.
+    pub words: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -114,6 +118,8 @@ impl SettingsForm {
             min_similarity: embeddings
                 .as_ref()
                 .map_or(crate::related::MIN_SIMILARITY, |c| c.min_similarity),
+            spelling: config.spelling.enabled,
+            words: config.spelling.words.clone(),
         }
     }
 
@@ -129,35 +135,49 @@ impl SettingsForm {
             set_model(&mut doc, "embeddings", &self.embeddings, &old.embeddings);
         }
         if self.min_similarity != old.min_similarity
-            && let Some(table) = section(&mut doc, "embeddings", false)
+            && let Some(table) = section(&mut doc, &["ai", "embeddings"], false)
         {
             // By its shortest text: 0.62 as f32 is 0.6200000047 as f64.
             let number: f64 = self.min_similarity.to_string().parse().expect("a number");
             set(table, "min_similarity", number.into());
         }
+        if (self.spelling, &self.words) != (old.spelling, &old.words)
+            && let Some(table) = section(&mut doc, &["spelling"], true)
+        {
+            // On is the default, so it's only written over something else.
+            if self.spelling != old.spelling && (!self.spelling || table.contains_key("enabled")) {
+                set(table, "enabled", self.spelling.into());
+            }
+            if self.words != old.words {
+                set(table, "words", self.words.iter().collect());
+            }
+        }
         Ok(doc.to_string())
     }
 }
 
-/// `[ai.<name>]`, made if it's missing and `create` is set.
+/// The table at `path`, such as `[ai.assistant]`, made if it's missing and
+/// `create` is set.
 fn section<'a>(
     doc: &'a mut DocumentMut,
-    name: &str,
+    path: &[&str],
     create: bool,
 ) -> Option<&'a mut dyn TableLike> {
-    if create {
-        let mut ai = toml_edit::Table::new();
-        ai.set_implicit(true); // no [ai] line
-        let ai = doc.entry("ai").or_insert(Item::Table(ai));
-        let ai = ai.as_table_like_mut()?;
-        ai.entry(name).or_insert(toml_edit::table());
+    let mut table: &mut dyn TableLike = doc.as_table_mut();
+    for (i, name) in path.iter().enumerate() {
+        if create && !table.contains_key(name) {
+            let mut new = toml_edit::Table::new();
+            new.set_implicit(i + 1 < path.len()); // no [ai] line
+            table.insert(name, Item::Table(new));
+        }
+        table = table.get_mut(name)?.as_table_like_mut()?;
     }
-    doc.get_mut("ai")?.get_mut(name)?.as_table_like_mut()
+    Some(table)
 }
 
 fn set_model(doc: &mut DocumentMut, name: &str, new: &ModelForm, old: &ModelForm) {
     // What is off and was never set up has nowhere to be written, and no use.
-    let Some(table) = section(doc, name, new.on) else {
+    let Some(table) = section(doc, &["ai", name], new.on) else {
         return;
     };
     if new.provider != old.provider || !table.contains_key("provider") {
@@ -237,6 +257,26 @@ impl AppState {
         Ok(self.settings()?)
     }
 
+    /// Adds a word to those that are right.
+    pub fn add_word(&self, word: &str) -> Result<(), SettingsError> {
+        let word = word.trim();
+        if word.is_empty() || word.contains(char::is_whitespace) {
+            return Err(SettingsError::Invalid("not a word".into()));
+        }
+        let settings = self.settings()?;
+        let invalid = |e| SettingsError::Invalid(format!("{FILE}, {e}"));
+        let mut form = settings.form.ok_or(settings.error.unwrap_or_default());
+        let form = form.as_mut().map_err(|e| invalid(std::mem::take(e)))?;
+        if !form.words.iter().any(|w| w == word) {
+            form.words.push(word.into());
+            self.save_settings(&SettingsRequest {
+                base: settings.text,
+                change: SettingsChange::Form(form.clone()),
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn status(&self) -> anyhow::Result<Status> {
         let related = &self.services().related;
         Ok(Status {
@@ -306,6 +346,23 @@ provider   =   \"gemini\"
             "{text}"
         );
         assert!(!text.contains("[ai]"), "{text}");
+    }
+
+    #[test]
+    fn changes_the_spelling_settings() {
+        let mut new = form(COMMENTED);
+        assert!(new.spelling);
+        new.words = vec!["traefik".into()];
+        let text = new.apply(COMMENTED).unwrap();
+        let expected = format!("{COMMENTED}\n[spelling]\nwords = [\"traefik\"]\n");
+        assert_eq!(text, expected);
+        new.spelling = false;
+        let text = new.apply(&text).unwrap();
+        assert_eq!(text, format!("{expected}enabled = false\n"));
+        assert_eq!(form(&text), new);
+        new.spelling = true;
+        new.words.clear();
+        assert_eq!(form(&new.apply(&text).unwrap()), new);
     }
 
     #[test]

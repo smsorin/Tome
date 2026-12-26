@@ -55,6 +55,10 @@ enabled = true                     # optional: false switches it off and keeps t
 provider = "gemini"                # only gemini has embeddings
 model = "gemini-embedding-2"       # optional
 min_similarity = 0.5               # optional, 0 to 1: raise it if suggestions are too far-fetched
+
+[spelling]                         # on without this section; sends nothing anywhere
+enabled = true
+words = ["traefik"]                # more words that are right
 ```
 API keys don't go in this file, because it's versioned with the notes. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in the server's environment (in Docker: `-e ANTHROPIC_API_KEY`).
 

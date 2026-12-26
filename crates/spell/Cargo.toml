@@ -1,0 +1,11 @@
+[package]
+name = "spell"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde_json = "1.0.157"
+spellbook = "0.4.2"
+thiserror = "2.0.24"
+typos-dict = "0.14.6"
+unicase = "2.9.0"

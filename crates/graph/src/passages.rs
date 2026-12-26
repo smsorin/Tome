@@ -14,7 +14,7 @@ use crate::{Config, Index, PageKind};
 /// embedding models have an input limit.
 const MAX_CHARS: usize = 2000;
 
-const MARKERS: [&str; 8] = [
+pub(crate) const MARKERS: [&str; 8] = [
     "TODO",
     "DOING",
     "DONE",

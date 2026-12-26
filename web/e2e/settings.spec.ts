@@ -24,6 +24,8 @@ const form = {
   assistant: { on: false, provider: 'claude', model: null },
   embeddings: { on: true, provider: 'gemini', model: null },
   min_similarity: 0.62,
+  spelling: true,
+  words: ['homelab', 'traefik'],
 }
 const lines = [
   ['INFO', 'opened graph root=/notes pages=1204'],

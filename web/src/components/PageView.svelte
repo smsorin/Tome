@@ -12,6 +12,7 @@
     outdentBlock,
     segments,
     segmentText,
+    segmentTexts,
     setSegmentText,
     splitBlock,
     switchMarker,
@@ -29,11 +30,13 @@
   import { rememberPage } from '../lib/offline'
   import { pendingFor } from '../lib/outbox.svelte'
   import { Saver } from '../lib/saver.svelte'
+  import { correct, replaceWord, withMarks, wordOf, type Mark, type Marked } from '../lib/spelling'
   import Backlinks from './Backlinks.svelte'
   import Editor, { type EditorKey } from './Editor.svelte'
   import Outline from './Outline.svelte'
   import PageTitle from './PageTitle.svelte'
   import TaskBanner from './TaskBanner.svelte'
+  import WordMenu from './WordMenu.svelte'
 
   /** How long nothing must be edited before changes from elsewhere are shown (ms). */
   const SETTLE_MS = 300
@@ -75,6 +78,12 @@
   let keys = 0
   /** Edited since it was opened: only then is it tidied when it's left. */
   let edited = false
+  /** What's being edited was typed into: its spelling is checked when it's left. */
+  let touched = false
+  /** The marked words of blocks, by the block's text. */
+  let marks = $state.raw(new Map<string, Mark[]>())
+  /** The marked word that was clicked, and the block it's in. */
+  let word = $state.raw<{ in: Marked; mark: Mark; anchor: HTMLElement } | null>(null)
   /** The page is being left: what's saved is tidied. */
   let leaving = false
 
@@ -236,8 +245,60 @@
   }
   $effect.pre(reveal)
 
+  /** `content`, with the marked words. */
+  const shown = $derived.by(() => {
+    if (marks.size === 0) return content
+    return segmentTexts(content).reduce((out, text, i) => {
+      const found = i === editing?.index ? undefined : marks.get(text)
+      return found?.length ? setSegmentText(out, i, withMarks({ text, marks: found })) : out
+    }, content)
+  })
+
+  /** Corrects and marks the words in a block that was just left (D-061). */
+  async function checkSpelling(text: string) {
+    if (text.trim() === '') return
+    const found = await api.spelling(page!.title, text)
+    if (found.length) rewrite(text, correct(text, found))
+  }
+
+  /** Changes the block with the text `old`, unless it was changed since, or is being edited. */
+  function rewrite(old: string, { text, marks: found }: Marked) {
+    if (destroyed || moving || rawView) return
+    const i = segmentTexts(content).findIndex((text, i) => i !== editing?.index && text === old)
+    if (i < 0) return
+    marks = new Map(marks).set(text, found)
+    if (text === old) return
+    content = setSegmentText(content, i, text)
+    if (beforeAppend !== null) beforeAppend = setSegmentText(beforeAppend, i, text)
+    changed()
+  }
+
+  function openWord(index: number, n: number, anchor: HTMLElement) {
+    const text = segmentText(content, index)
+    const found = marks.get(text)
+    if (found?.[n]) word = { in: { text, marks: found }, mark: found[n], anchor }
+  }
+
+  function replaceIt(to: string) {
+    rewrite(word!.in.text, replaceWord(word!.in, word!.mark, to))
+    word = null
+  }
+
+  /** The word is right as it was written: puts it back if it was corrected, and never reports it again. */
+  function keepWord() {
+    const right = word!.mark.was ?? wordOf(word!.in.text, word!.mark)
+    replaceIt(right)
+    api.addWord(right).catch((e: Error) => (moveError = `“${right}” isn't kept as a word: ${e.message}`))
+  }
+
   /** Puts the editor's pending text into `content`, when leaving the editor. */
   function commit() {
+    putDraft()
+    if (touched && editing && segs[editing.index].kind !== 'props') void checkSpelling(segmentText(content, editing.index))
+    touched = false
+  }
+
+  function putDraft() {
     if (!editing || draft === null) return
     const text = draft
     draft = null
@@ -408,6 +469,7 @@
 
   function onchange(text: string) {
     draft = text
+    touched = true
     if (editing!.index === 0) deadline.typed(text) // the page properties, if any
     beforeAppend = null
     changed()
@@ -419,6 +481,7 @@
     switch (key) {
       case 'enter':
         apply(splitBlock(content, i, text, cursor))
+        if (touched && editing!.index !== i) void checkSpelling(segmentText(content, i))
         return true
       case 'indent':
       case 'outdent': {
@@ -594,13 +657,27 @@
     {:else}
       <Outline
         title={page.title}
-        {content}
+        content={shown}
         hideProps={page.task ? TASK_KEYS : []}
         editing={editing?.index ?? null}
         editor={blockEditor}
         onedit={clickEdit}
         onswitch={clickMarker}
+        onword={openWord}
       />
+      {#if word}
+        {#key word}
+          <WordMenu
+            anchor={word.anchor}
+            word={wordOf(word.in.text, word.mark)}
+            was={word.mark.was}
+            suggestions={word.mark.suggestions}
+            onreplace={replaceIt}
+            onadd={keepWord}
+            onclose={() => (word = null)}
+          />
+        {/key}
+      {/if}
     {/if}
     {#if editing && !rawView}
       <div class="edit-toolbar" role="toolbar" aria-label="Block">

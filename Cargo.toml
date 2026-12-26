@@ -9,4 +9,5 @@ version = "0.0.1"
 [workspace.dependencies]
 ai = { path = "crates/ai" }
 graph = { path = "crates/graph" }
+spell = { path = "crates/spell" }
 vcs = { path = "crates/vcs" }
