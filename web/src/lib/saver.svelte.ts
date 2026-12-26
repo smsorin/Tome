@@ -84,6 +84,12 @@ export class Saver {
   #sent(sent: string, result: SaveResult) {
     this.#version = result.version
     this.#base = result.content === sent ? undefined : sent
+    if (result.renamed_to) {
+      // Under the old name, the next save would make a new page.
+      this.dispose()
+      this.#opts.title = result.renamed_to
+      openPages.add(result.renamed_to.toLowerCase())
+    }
   }
 
   /** The content changed: save it after a pause in typing. */
@@ -127,7 +133,7 @@ export class Saver {
   }
 
   async #deliver(sent: string, keepalive: boolean): Promise<void> {
-    const title = this.#opts.title
+    let title = this.#opts.title
     let at: number
     try {
       at = await queue(title, sent, this.#version, this.#lineage, this.#base)
@@ -149,6 +155,7 @@ export class Saver {
       if (receipt.content === sent) return receipt.result
       // Edited since: go on from what the server has, or that would conflict with itself.
       this.#sent(receipt.content, receipt.result)
+      title = this.#opts.title
       at = await queue(title, sent, this.#version, this.#lineage, this.#base)
       return undefined
     }

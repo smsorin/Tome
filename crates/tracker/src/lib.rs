@@ -10,6 +10,7 @@ pub mod logs;
 pub mod merge;
 pub mod mount;
 pub mod related;
+mod rename;
 pub mod search;
 pub mod settings;
 mod store;
@@ -63,6 +64,10 @@ pub struct PageData {
     pub page: graph::PageView,
     /// Send back as `base_version` when saving an edit of this content.
     pub version: String,
+    /// There's no page of this name any more: it was renamed to this.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renamed_to: Option<String>,
 }
 
 /// Body of `PUT /api/pages/{name}`: the page's full new content.
@@ -99,6 +104,11 @@ pub struct SaveResult {
     pub task: Option<graph::TaskInfo>,
     /// The journal's day color for `content` (`None` for other pages).
     pub color: Option<String>,
+    /// The page was renamed to this since `base_version`, and the edit is
+    /// there. Later ones have to be sent there as well.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renamed_to: Option<String>,
 }
 
 impl AppState {
@@ -153,7 +163,17 @@ impl AppState {
     pub fn page_data(&self, name: &str) -> anyhow::Result<PageData> {
         let version = self.version()?;
         let page = self.graph.view(&self.index(), name, self.today())?;
-        Ok(PageData { page, version })
+        let renamed_to = match page.path {
+            Some(_) => None,
+            None => rename::Renamed::load(self.repo.root())?
+                .get(name)
+                .map(|r| r.to.clone()),
+        };
+        Ok(PageData {
+            page,
+            version,
+            renamed_to,
+        })
     }
 
     /// Saves an edit of page `name` made on top of `base_version`.
@@ -164,9 +184,10 @@ impl AppState {
     /// versions are kept (D-011, D-026, D-055).
     pub fn save(&self, name: &str, req: &SaveRequest) -> Result<SaveResult, SaveError> {
         let _guard = self.writes.lock().expect("write lock poisoned");
+        let renamed = self.renamed_since(name, &req.base_version)?;
         let path = self
             .graph
-            .file_for(&self.index(), name)
+            .file_for(&self.index(), renamed.as_ref().map_or(name, |r| &r.to))
             .map_err(anyhow::Error::from)?;
         let current = match std::fs::read_to_string(self.graph.root().join(&path)) {
             Ok(text) => Some(text),
@@ -179,6 +200,7 @@ impl AppState {
         };
         // A task marked done or reopened since then was in the other directory.
         let elsewhere = match path.split_once('/') {
+            _ if renamed.is_some() => renamed.as_ref().map(|r| r.path.clone()),
             Some((graph::DONE_DIR, file)) => Some(format!("pages/{file}")),
             Some(("pages", file)) => Some(format!("{}/{file}", graph::DONE_DIR)),
             _ => None,
@@ -215,6 +237,7 @@ impl AppState {
                 conflict,
                 task: None,
                 color: None,
+                renamed_to: None,
             });
         }
         if current.as_deref() != Some(content.as_str()) {
@@ -235,6 +258,7 @@ impl AppState {
             path: Some(path),
             merged,
             conflict,
+            renamed_to: renamed.map(|r| r.to),
         })
     }
 
@@ -381,6 +405,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/pages/{*name}", get(view_page).put(save_page))
         .route("/done/{*name}", put(mark_done))
         .route("/open/{*name}", put(reopen))
+        .route("/rename/{*name}", put(rename_page))
         .route("/journals/today", get(today_journal))
         .route("/today", get(today_date))
         .route("/tasks", get(list_tasks))
@@ -565,6 +590,21 @@ async fn reopen(
     Path(name): Path<String>,
 ) -> Result<Json<PageData>, MoveError> {
     Ok(Json(state.reopen(&name)?))
+}
+
+/// Body of `PUT /api/rename/{name}`.
+#[derive(Debug, Deserialize, TS)]
+#[ts(export)]
+pub struct RenameRequest {
+    pub title: String,
+}
+
+async fn rename_page(
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+    Json(req): Json<RenameRequest>,
+) -> Result<Json<PageData>, MoveError> {
+    Ok(Json(state.rename(&name, &req.title)?))
 }
 
 /// Today's journal (server date, D-009), whether or not its file exists.
@@ -797,7 +837,7 @@ impl IntoResponse for SaveError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum MoveError {
-    /// Not something that can be marked done or reopened.
+    /// Not something that can be marked done, reopened or renamed.
     #[error("{0}")]
     Refused(String),
     #[error(transparent)]

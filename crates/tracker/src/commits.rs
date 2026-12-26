@@ -63,6 +63,10 @@ impl Default for Commits {
 impl Commits {
     /// Tracker wrote `paths`.
     pub fn edited<'a>(&self, paths: impl IntoIterator<Item = &'a str>) {
+        let mut paths = paths.into_iter().peekable();
+        if paths.peek().is_none() {
+            return;
+        }
         let now = Instant::now();
         let mut batch = self.batch.lock().expect("batch lock poisoned");
         let batch = batch.get_or_insert_with(|| Batch {
@@ -71,7 +75,7 @@ impl Commits {
             paths: BTreeSet::new(),
         });
         batch.last = now;
-        batch.paths.extend(paths.into_iter().map(str::to_owned));
+        batch.paths.extend(paths.map(str::to_owned));
         self.started.notify_one();
     }
 
@@ -105,18 +109,34 @@ impl AppState {
     /// the usual wait.
     pub fn commit_edits(&self) {
         let _guard = self.writes.lock().expect("write lock poisoned");
+        if self.commits.due().is_some() {
+            // Logged, and shown on the settings page.
+            let _ = self.commit_all(None);
+        }
+    }
+
+    /// Commits everything in the working copy at once, with `message`, or else
+    /// one that lists the edited files. Call it with the lock on writes held.
+    pub(crate) fn commit_all(&self, message: Option<&str>) -> vcs::Result<()> {
         let batch = self.commits.batch.lock().expect("batch lock poisoned");
-        let paths = { batch }.take().map(|b| b.paths);
-        let Some(paths) = paths else { return };
+        let paths = { batch }.take().map(|b| b.paths).unwrap_or_default();
         let list = paths.iter().map(String::as_str).collect::<Vec<_>>();
-        match self.repo.commit(&format!("tracker: {}", list.join(", "))) {
+        let edits = match list.join(", ") {
+            none if none.is_empty() => "tracker: changes made elsewhere".to_owned(),
+            files => format!("tracker: {files}"),
+        };
+        match self.repo.commit(message.unwrap_or(&edits)) {
             Ok(true) => tracing::info!(files = paths.len(), "committed"),
-            // Edited back, or committed by the user.
-            Ok(false) => return self.commits.failed(None),
+            Ok(false) => {
+                // Edited back, or committed by the user.
+                self.commits.failed(None);
+                return Ok(());
+            }
             Err(e) => {
                 tracing::error!("committing failed, trying again later: {e}");
                 self.commits.failed(Some(e.to_string()));
-                return self.commits.edited(list);
+                self.commits.edited(list);
+                return Err(e);
             }
         }
         let moved = self.repo.advance_bookmark(BOOKMARK);
@@ -126,6 +146,7 @@ impl AppState {
             error
         });
         self.commits.failed(error);
+        Ok(())
     }
 }
 

@@ -111,6 +111,13 @@ describe('sendWaiting', () => {
       base_content: 'a',
     })
 
+    // Renamed meanwhile: the rest goes to the new name.
+    wait(saved('a', { renamed_to: 'B' }), await queue('A', 'a', 'v1'))
+    await sendWaiting(closed)
+    expect(await pendingFor('A')).toBeUndefined()
+    expect(await pendingFor('B')).toMatchObject({ title: 'B', content: 'a b', base: 'v2' })
+    await acknowledge((await pendingFor('B'))!)
+
     // Not if it's from another editor.
     await queue('A', 'a', 'v1')
     wait(saved('a'))

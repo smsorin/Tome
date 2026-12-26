@@ -3,7 +3,7 @@
 import { todayIn } from './calendar'
 import { changes } from './changes.svelte'
 import { connection } from './connection.svelte'
-import { forgetAll, pageKey, pagePath, recall, remember, rememberPage, UNREACHABLE } from './offline'
+import { forgetAll, forgetPage, pageKey, pagePath, recall, remember, rememberPage, UNREACHABLE } from './offline'
 import type { AiFeatures } from './bindings/AiFeatures'
 import type { LogLine } from './bindings/LogLine'
 import type { NotesAnswer } from './bindings/NotesAnswer'
@@ -210,6 +210,14 @@ export const api = {
   moveTask: async (title: string, to: 'done' | 'open') => {
     const p = await sendJson<PageData>('PUT', `/api/${to}/${encodeURIComponent(title)}`, null)
     changes.count++
+    await rememberPage(p)
+    return p
+  },
+  /** Renames a page, and changes the links to it; returns it as it is then. */
+  rename: async (title: string, to: string) => {
+    const p = await sendJson<PageData>('PUT', `/api/rename/${encodeURIComponent(title)}`, { title: to })
+    changes.count++
+    await forgetPage(title)
     await rememberPage(p)
     return p
   },

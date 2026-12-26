@@ -23,6 +23,7 @@
   import { sourceOffset } from '../lib/click'
   import { TypedDeadline } from '../lib/deadline'
   import { loadPages, pageList } from '../lib/pages.svelte'
+  import { pageHref, redirect } from '../lib/router.svelte'
   import { refresh } from '../lib/changes.svelte'
   import { connection } from '../lib/connection.svelte'
   import { rememberPage } from '../lib/offline'
@@ -31,6 +32,7 @@
   import Backlinks from './Backlinks.svelte'
   import Editor, { type EditorKey } from './Editor.svelte'
   import Outline from './Outline.svelte'
+  import PageTitle from './PageTitle.svelte'
   import TaskBanner from './TaskBanner.svelte'
 
   /** How long nothing must be edited before changes from elsewhere are shown (ms). */
@@ -84,7 +86,7 @@
   const titles = () => pageList.pages.map((p) => p.title)
   const rawStorageKey = (t: string) => `tracker:raw:${t.toLowerCase()}`
 
-  const fetchPage = () => (today ? api.today() : api.page(title))
+  const fetchPage = (t = title) => (today ? api.today() : api.page(t))
 
   /** Loads the page and shows it, in place of any other. */
   function load(): Promise<void> {
@@ -205,7 +207,8 @@
       missed = typing()
       if (busy()) return
       const version = saver!.version
-      const p = await fetchPage().catch(() => null)
+      // By its title now, if it was renamed on another device since.
+      const p = await fetchPage(page.title).catch(() => null)
       // A copy from this device is no news.
       missed = typing()
       if (!p || !connection.online || busy() || saver!.version !== version) return
@@ -263,6 +266,13 @@
   }
 
   function saved(result: SaveResult) {
+    if (page && result.renamed_to) {
+      // Renamed on another device. Only the title changes, not what's being edited.
+      page.title = result.renamed_to
+      document.title = `${page.title} · Tracker`
+      history.replaceState({}, '', pageHref(page.title))
+      void loadPages()
+    }
     const kindChanged = !!page && page.task?.kind !== result.task?.kind
     if (page) {
       page.task = result.task
@@ -336,6 +346,27 @@
     }
     moving = false
     settle()
+  }
+
+  /** Saves what's unsaved, then has the server rename the page and the links to it, and goes there. */
+  async function rename(to: string): Promise<string | null> {
+    moving = true
+    stopEdit()
+    await saver!.flush()
+    let error: string | null = null
+    if (['queued', 'error'].includes(saver!.status)) error = "this page's last changes couldn't be saved."
+    else {
+      try {
+        const renamed = await api.rename(page!.title, to)
+        void loadPages()
+        redirect(pageHref(renamed.title)) // opens it anew
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e)
+      }
+    }
+    moving = false
+    settle()
+    return error
   }
 
   /** Edits the page properties from the task banner, at the end of property `key`'s line.
@@ -501,7 +532,13 @@
 {:else if page}
   <article class="page">
     <header class={['page-header', { 'day-colored': page.color }]} style:--day={page.color}>
-      <h1>{page.title}</h1>
+      <PageTitle
+        title={page.title}
+        links={page.backlinks.length}
+        onrename={page.kind === 'page' && connection.online && !moving && !conflict && (page.path !== null || page.backlinks.length)
+          ? rename
+          : undefined}
+      />
       {#if statusText}
         <span class={['save-status', saver!.status]} role="status">{statusText}</span>
       {/if}
@@ -511,6 +548,9 @@
         </button>
       {/if}
     </header>
+    {#if page.renamed_to && page.path === null}
+      <p class="aliases">This page was renamed to <a href={pageHref(page.renamed_to)}>{page.renamed_to}</a>.</p>
+    {/if}
     {#if page.aliases.length}
       <p class="aliases">Also known as {page.aliases.join(', ')}</p>
     {/if}

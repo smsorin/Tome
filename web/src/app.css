@@ -82,12 +82,14 @@ button { font: inherit; color: inherit; }
 .sidebar a:not(.icon-button) { color: var(--fg); }
 /* Today, Tasks and Privacy: in the sidebar, or the top bar on phones. */
 .nav-buttons { display: flex; gap: 0.4rem; }
+/* Whole pixels for five buttons, or their icons are blurred. */
+.sidebar .nav-buttons { gap: 5px; }
 .icon-button {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
-  height: 2.25rem;
+  height: 34px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -100,7 +102,7 @@ button { font: inherit; color: inherit; }
 .icon-button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .icon-button.today { background: var(--button); border-color: var(--button); color: #fff; }
 .icon-button.today:hover { filter: brightness(1.1); }
-.icon { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* Blurred in privacy mode (lib/privacy.svelte.ts); a click makes it readable. */
 [data-veiled] { filter: blur(0.65rem); }
 [data-veiled], [data-veiled] * { cursor: pointer !important; }
@@ -179,6 +181,23 @@ main.denied { margin: 4rem auto 0; }
   margin-bottom: 0.75rem;
 }
 .page-header h1 { flex: 1; margin: 0.25rem 0 0.5rem; font-size: 1.6rem; overflow-wrap: anywhere; }
+.title[role='button'] { cursor: text; }
+.rename { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 0.75rem; }
+.rename input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--soft);
+  color: inherit;
+  font: 600 1.2rem 'Inter Variable', system-ui, sans-serif;
+}
+.rename input:focus { outline: none; }
+.rename button { padding: 0.3rem 0.9rem; border: 1px solid var(--line); border-radius: 4px; background: var(--soft); cursor: pointer; }
+.rename button.primary { background: var(--button); border-color: var(--button); color: #fff; }
+.rename button:disabled { opacity: 0.5; cursor: default; }
+.rename p { flex-basis: 100%; margin: 0; font-size: 0.85rem; }
 .view-toggle {
   border: 1px solid var(--line);
   background: var(--soft);

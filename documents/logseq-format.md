@@ -67,7 +67,7 @@ tags:: project, idea
 | `[[Page Name]]` | Link to page "Page Name" |
 | `#tag` | Link to page "tag" |
 | `#[[Multi Word]]` | Link to page "Multi Word" |
-| `tags::` / `alias::` values | Page references |
+| `tags::` / `alias::` values | Page references, separated by commas (not those inside `[[...]]`) |
 | `[[...]]` inside other property values | References |
 
 Rules:

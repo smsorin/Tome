@@ -13,6 +13,8 @@
 //! - Inside ``` / ~~~ fences nothing is a bullet, property or reference.
 //! - References: `[[Page]]`, `#[[Page]]`, `#tag`, plus `tags::`/`alias::` values.
 
+use std::ops::Range;
+
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -194,7 +196,7 @@ pub fn block_lines(content: &str) -> Vec<usize> {
 }
 
 /// Splits a bullet line into (indentation, content after `- `).
-fn bullet(line: &str) -> Option<(&str, &str)> {
+pub(crate) fn bullet(line: &str) -> Option<(&str, &str)> {
     let rest = line.trim_start_matches([' ', '\t']);
     let indent = &line[..line.len() - rest.len()];
     if let Some(content) = rest.strip_prefix("- ") {
@@ -206,7 +208,7 @@ fn bullet(line: &str) -> Option<(&str, &str)> {
     }
 }
 
-fn strip_leading_ws(line: &str, max_chars: usize) -> &str {
+pub(crate) fn strip_leading_ws(line: &str, max_chars: usize) -> &str {
     let mut start = 0;
     for (n, (i, c)) in line.char_indices().enumerate() {
         if n == max_chars || !(c == ' ' || c == '\t') {
@@ -217,7 +219,7 @@ fn strip_leading_ws(line: &str, max_chars: usize) -> &str {
     &line[start..]
 }
 
-fn update_fence(fence: Option<&'static str>, line: &str) -> Option<&'static str> {
+pub(crate) fn update_fence(fence: Option<&'static str>, line: &str) -> Option<&'static str> {
     let trimmed = line.trim_start();
     match fence {
         Some(marker) if trimmed.starts_with(marker) => None,
@@ -256,10 +258,10 @@ pub fn aliases(page_properties: &[Property]) -> Vec<String> {
 /// References contained in a property value.
 pub fn property_refs(Property(key, value): &Property) -> Vec<String> {
     match key.to_ascii_lowercase().as_str() {
-        "tags" | "alias" => value
-            .split(',')
-            .map(|v| {
-                let v = v.trim();
+        "tags" | "alias" => split_names(value)
+            .into_iter()
+            .map(|range| {
+                let v = value[range].trim();
                 let v = v.strip_prefix('#').unwrap_or(v);
                 v.strip_prefix("[[")
                     .and_then(|v| v.strip_suffix("]]"))
@@ -271,6 +273,28 @@ pub fn property_refs(Property(key, value): &Property) -> Vec<String> {
             .collect(),
         _ => scan_refs(value),
     }
+}
+
+/// The parts of a `tags::` or `alias::` value: separated by commas, except for
+/// those inside `[[...]]`.
+pub(crate) fn split_names(value: &str) -> Vec<Range<usize>> {
+    let b = value.as_bytes();
+    let (mut out, mut start, mut i) = (Vec::new(), 0, 0);
+    while i < b.len() {
+        if b[i..].starts_with(b"[[")
+            && let Some((_, end)) = bracket(value, i)
+        {
+            i = end;
+            continue;
+        }
+        if b[i] == b',' {
+            out.push(start..i);
+            start = i + 1;
+        }
+        i += 1;
+    }
+    out.push(start..b.len());
+    out
 }
 
 fn dedup(refs: Vec<String>) -> Vec<String> {
@@ -289,7 +313,7 @@ pub fn scan_refs(text: &str) -> Vec<String> {
         let was_in_fence = fence.is_some();
         fence = update_fence(fence, line);
         if !was_in_fence && fence.is_none() {
-            scan_line(line, &mut out);
+            out.extend(scan_line(line).into_iter().map(|r| r.name));
         }
     }
     out
@@ -330,7 +354,28 @@ pub(crate) fn strip_code(text: &str) -> String {
 
 const TAG_STOP: &[u8] = b",;!?\"'()[]{}*~`<>";
 
-fn scan_line(line: &str, out: &mut Vec<String>) {
+/// How a reference is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Form {
+    /// `[[Page]]`
+    Link,
+    /// `#tag`
+    Tag,
+    /// `#[[Page]]`
+    TagLink,
+}
+
+/// A reference in a line of text.
+pub(crate) struct Ref {
+    pub name: String,
+    pub form: Form,
+    /// All of it, with brackets and `#`.
+    pub range: Range<usize>,
+}
+
+/// The references in one line that isn't in a code fence.
+pub(crate) fn scan_line(line: &str) -> Vec<Ref> {
+    let mut out = Vec::new();
     let b = line.as_bytes();
     let n = b.len();
     let mut i = 0;
@@ -351,8 +396,9 @@ fn scan_line(line: &str, out: &mut Vec<String>) {
                 };
             }
             b'[' if b[i..].starts_with(b"[[") => match bracket(line, i) {
-                Some((inner, end)) => {
-                    out.push(inner);
+                Some((name, end)) => {
+                    let (form, range) = (Form::Link, i..end);
+                    out.push(Ref { name, form, range });
                     i = end;
                 }
                 None => i += 2,
@@ -360,8 +406,9 @@ fn scan_line(line: &str, out: &mut Vec<String>) {
             b'#' if i == 0 || matches!(b[i - 1], b' ' | b'\t' | b'(' | b'|') => {
                 if b[i + 1..].starts_with(b"[[") {
                     match bracket(line, i + 1) {
-                        Some((inner, end)) => {
-                            out.push(inner);
+                        Some((name, end)) => {
+                            let (form, range) = (Form::TagLink, i..end);
+                            out.push(Ref { name, form, range });
                             i = end;
                         }
                         None => i += 3,
@@ -370,7 +417,9 @@ fn scan_line(line: &str, out: &mut Vec<String>) {
                 }
                 match tag_end(b, i + 1) {
                     Some(end) => {
-                        out.push(line[i + 1..end].to_owned());
+                        let name = line[i + 1..end].to_owned();
+                        let (form, range) = (Form::Tag, i..end);
+                        out.push(Ref { name, form, range });
                         i = end;
                     }
                     None => i += 1,
@@ -379,6 +428,7 @@ fn scan_line(line: &str, out: &mut Vec<String>) {
             _ => i += 1,
         }
     }
+    out
 }
 
 /// End (exclusive) of a `#tag` whose name starts at `start`, if it is one.

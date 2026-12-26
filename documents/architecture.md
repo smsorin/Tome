@@ -91,6 +91,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/api/todos?limit=N` | `TodoList`: the N most recent blocks with an open marker (`TODO`, `DOING`, `LATER`, `NOW`, `WAITING`), grouped by page like backlinks, and the `total` (D-051). **Implemented.** |
 | PUT | `/api/done/{name}` | Marks a task done: moves its file from `pages/` to `done/` and returns its `PageData`. Repeating it is harmless. 409 if it isn't a task or the name is taken. **Implemented.** |
 | PUT | `/api/open/{name}` | Reopens a done task: moves its file from `done/` back to `pages/`. Same answers as `/api/done/{name}`. **Implemented.** |
+| PUT | `/api/rename/{name}` | `{title}`: renames a page, the pages below it and the references to them, and returns its `PageData`. 409 with the reason if it can't be. Saves and views of the old name answer with `renamed_to` (D-059). **Implemented.** |
 | GET | `/api/task-names` | Lowercase names whose links open a task, mapped to its kind (`task` or `spark`): titles and aliases of open and done tasks. For the TASK and SPARK badges on links (D-036, D-045). **Implemented.** |
 | GET | `/api/related?q=` | Titles of up to 5 pages close in meaning to `q`, best first; empty if embeddings are off or fail (D-041). **Implemented.** |
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |

@@ -75,7 +75,7 @@ async function send(title: string): Promise<boolean> {
   await putReceipt({ title: e.title, content: e.content, at: e.at, lineage: e.lineage, result, reported: false })
   await acknowledge(e, result)
   // The copy for reading offline: without it, the edit would seem lost there.
-  if (!(await updateCopy(e.title, result))) await fetchCopy(e.title)
+  if (!(await updateCopy(e.title, result))) await fetchCopy(result.renamed_to ?? e.title)
   return true
 }
 
