@@ -18,6 +18,8 @@
   const kind = $derived(KIND_LABEL[task.kind] ?? KIND_LABEL.task) // offline copies from before D-045 have none
   // Only a task that nothing blocks must have a next step and a deadline: that they're missing is shown.
   const required = $derived(task.kind !== 'spark' && !task.blocker)
+  // Not required, but an open task shows that it can have one.
+  const blockable = $derived(task.kind !== 'spark' && !done)
   const relative = $derived(relativeDeadline(task))
 
   function click(e: MouseEvent) {
@@ -40,9 +42,11 @@
   </div>
   {#if required || task.next || task.blocker || task.deadline}
     <dl class="task-fields" data-veiled={veil}>
-      {#if task.blocker}
+      {#if blockable || task.blocker}
         <dt data-key="blocker">Blocker</dt>
-        <dd data-key="blocker">{@html md.renderInline(task.blocker)}</dd>
+        <dd data-key="blocker">
+          {#if task.blocker}{@html md.renderInline(task.blocker)}{:else}<span class="missing">—</span>{/if}
+        </dd>
       {/if}
       {#if required || task.next}
         <dt data-key="next">Next</dt>

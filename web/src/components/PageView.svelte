@@ -235,6 +235,9 @@
     // Cleared page properties or text before the first bullet are gone once left: what's below moves up.
     if (editing && draft === '' && segs[editing.index].kind !== 'block' && index > editing.index) index--
     commit()
+    // Something added for typing into, but left empty, is dropped.
+    if (beforeAppend !== null) content = beforeAppend
+    beforeAppend = null
     // An unclosed code fence takes in the blocks below it.
     index = Math.min(index, segs.length - 1)
     editing = { index, cursor: cursor ?? segmentText(content, index).length, key: ++keys }
@@ -278,11 +281,17 @@
     moving = false
   }
 
-  /** Edits the page properties from the task banner, at the end of property `key`'s line. */
+  /** Edits the page properties from the task banner, at the end of property `key`'s line.
+   * If there is none, it's added, but only kept once something is typed. */
   function bannerEdit(key: string | null) {
     commit()
-    const text = segmentText(content, 0)
+    let text = segmentText(content, 0)
     const line = key === null ? -1 : text.split('\n').findIndex((l) => l.toLowerCase().startsWith(`${key}::`))
+    if (key !== null && line < 0) {
+      beforeAppend = content
+      content = setSegmentText(content, 0, `${text}\n${key}:: `)
+      text = segmentText(content, 0)
+    }
     const cursor = line < 0 ? text.length : text.split('\n').slice(0, line + 1).join('\n').length
     editing = { index: 0, cursor, key: ++keys }
   }
