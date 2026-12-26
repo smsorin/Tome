@@ -19,7 +19,7 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 - Embedding progress: how many sentences are stored out of how many, and if it's waiting after an error, the error and the time of the next try.
 
 **Open:**
-- How many log lines to keep, and whether they should survive a restart.
+- Nothing. Decided on 2026-12-26: the last 1,000 log lines, not kept after a restart.
 
 ## FR-2 — Today as the landing page (2026-12-26, requested)
 **Wish:** opening Tracker shows today's journal. The empty start page is quite useless.
@@ -28,7 +28,7 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 - `/` now says "Pick a page or journal from the sidebar." (D-047). `/today` already opens today's journal with the cursor in a new empty block (J1), and creates no file until something is typed (D-027).
 
 **Open:**
-- Should the cursor be ready there too, as with the Today button? On a phone, that may open the keyboard each time the app is opened.
+- Nothing. Decided on 2026-12-26: no cursor there, so that a phone's keyboard stays closed; the Today button still places it.
 
 ## FR-3 — Commit changes to the notes by itself (2026-12-26, requested)
 **Wish:** the user noticed that changes to the notes haven't been committed, and thought this was covered. Some uncommitted changes are fine, but not for longer than a few hours. Keep it simple: Tracker's own edits decide when to commit, everything is committed, and changes made by something else aren't looked for (D-052).
@@ -52,7 +52,7 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 - Bullets have no identity but their place in the file. One moved on one device and edited on another will probably conflict. IDs in the files would avoid that, but would be costly to go back on, so: no.
 
 **Open:**
-- Dragging to another page? Saves, the offline queue and merging all work on one page at a time, so that would need a change to how saving works, on the server and in the browser.
+- Decided on 2026-12-26: within one page only, for now. Dragging to another page? Saves, the offline queue and merging all work on one page at a time, so that would need a change to how saving works, on the server and in the browser.
 
 ## FR-5 — Never change what the user is editing (2026-12-26, requested; a bug)
 **Wish:** something keeps changing the page while a block is being edited. That's a general no-no: what has the user's focus only changes by what the user does (a key, a click on a suggestion). Fixes can be made once the focus has left the block.
@@ -72,9 +72,17 @@ What it takes:
 - A conflict should wait too: the server doesn't write it while the user is typing, and the text stays in the outbox until the focus leaves.
 - What was held back, or not refreshed, is shown when the focus leaves.
 
+**Design** (2026-12-26, not built yet; after FR-10):
+- `SaveRequest` gets an optional `base_content`: the text the edit started from, used instead of the file at `base_version`. When a merged result isn't shown yet, the next save sends what was sent before as `base_content`, with the new version. It's also kept in the outbox entry, and sent by `syncAll` and by the service worker.
+- `PageView` holds a merged result back while a block or the raw editor has the focus, and shows it once the focus has left and nothing is unsaved. A refresh that was skipped is made up for then.
+- Conflicts need nothing special: the user's version is in the merged file as it is, so the next save finds it there.
+- An empty field added from the task banner counts as being edited, unlike the empty block on Today.
+- The page list's error is shown above the page, not instead of it.
+- Tests: the two cases reproduced on 2026-12-26 (new lines at the end of a block and the cursor, with another block changed elsewhere) in a real browser.
+
 **Open:**
-- Empty lines *inside* a block (Shift-Enter) are drawn as Markdown does: several in a row look like one, and those at the end aren't shown, nor when the block is opened again, though they stay in the file. Keep that, or show every line as typed?
-- Today opens with the cursor in an empty new block. Should the page around it still refresh when the app is shown again, as long as nothing was typed? Otherwise a phone left on Today would keep showing old text.
+- Empty lines *inside* a block (Shift-Enter) are drawn as Markdown does: several in a row look like one, and those at the end aren't shown, nor when the block is opened again, though they stay in the file. Decided on 2026-12-26: keep that.
+- Today opens with the cursor in an empty new block. Should the page around it still refresh when the app is shown again, as long as nothing was typed? Otherwise a phone left on Today would keep showing old text. Decided on 2026-12-26: yes.
 
 ## FR-6 — Collapsible page list (2026-12-26, requested)
 **Wish:** on desktop, the Pages list in the sidebar can be collapsed, and is by default.
@@ -110,8 +118,7 @@ What it takes:
 6. AI, on request.
 
 **Open:**
-- American or British English?
-- Can the user's Plover dictionaries be put where Tracker can read them, such as in the notes directory?
+- Nothing now. Decided on 2026-12-26: American English. How to add a Plover dictionary is left until it's needed; there only has to be a way.
 
 ## FR-8 — Rename pages (2026-12-26, requested)
 **Wish:** edit a page's title. All references to it are then changed to the new one. A `#tag` may have to become `[[…]]`, so that longer titles work.
@@ -126,8 +133,8 @@ What it takes:
 - Other pages that are being edited at that moment: their next save merges, which FR-5 has to get right first.
 
 **Open:**
-- The new title already exists: refuse, or merge the two pages? (Proposed: refuse.)
-- Pages below it (`Old/Child`): renamed along? (Proposed: yes.)
+- The new title already exists: refuse, or merge the two pages? (Decided on 2026-12-26: refuse.)
+- Pages below it (`Old/Child`): renamed along? (Decided on 2026-12-26: yes.)
 - Journals can't be renamed, as their title is their date.
 
 ## FR-9 — Related fragments while writing (2026-12-26, requested; big, split into tasks)
@@ -156,9 +163,9 @@ What it takes:
 7. **Switches and docs:** in `.tracker` and on the settings page, apart for finding and ranking.
 
 **Open:**
-- How the ranked ones are shown: as a group of their own above the first results, or the first results put in the new order? (Proposed: a group of their own, "Most relevant", so that nothing moves around.)
+- How the ranked ones are shown: as a group of their own above the first results, or the first results put in the new order? (Decided on 2026-12-26: a group of their own, "Most relevant", so that nothing moves around.)
 - Does the block alone say enough, or should the bullets above it be sent along? Short blocks ("ask him about it") mean little by themselves. (To be tried in 4.)
-- Clicking a fragment: open its page, which leaves the block, or insert a link to it? (Proposed: open it.)
+- Clicking a fragment: open its page, which leaves the block, or insert a link to it? (Decided on 2026-12-26: open it.)
 
 ## FR-10 — Resolve conflicts automatically (2026-12-26, requested)
 **Wish:** new blocks competing for the last spot on a page will be very common. The backend should try to resolve that by itself. Other conflicts should also be resolved with a library when possible.
@@ -176,8 +183,18 @@ What it takes:
 - With auto-commit (FR-3), what was there before a merge can be found again.
 - Fewer conflicts also make FR-5 easier, and the pages an offline device sends after a rename (FR-8).
 
+**Design** (2026-12-26, not built yet), all in `write::merge`, first by line with `diffy` as now, and only on a conflict:
+- **No new dependency:** `diffy` can merge by word too, with each word and each space as a line of its own. It reports overlaps, which `reconcile-text` doesn't.
+- **Pieces:** a page is cut into its header properties (one piece per line, matched by key), the text before the first bullet, and one piece per block with its continuation lines. Blank lines after a piece aren't compared.
+- **Matching:** the pieces of each side are matched in order with those of the base: equal, or similar enough (the same beginning and end, or shared words). What isn't matched was added or removed.
+- **Added in the same place:** both are kept, the saved ones first, but first those of both sides that are indented deeper than the shallowest one, so that no child gets another parent. The same block added on both sides is kept once.
+- **Edited on one side:** that one. On both: by word, and if that overlaps, both versions as two blocks. Edited on one side and removed on the other: the edited one is kept.
+- **`conflict`** is then also true without markers, when two versions were kept or a removed block came back. The app must say so in words ("both versions were kept"), and only shows the raw view if there are markers (it already checks the text for them).
+- **Markers** stay for the rest: the same header property changed on both sides, text before the first bullet, files that have markers already, and very long pages.
+- **To test on many generated cases:** nothing typed on either side is lost, and merging a result again changes nothing (saves are sent twice after a lost answer).
+
 **Open:**
-- The same words changed on both sides: keep the markers, or keep both versions as two blocks? (Proposed: two blocks under each other, with a notice, as markers turn the whole page raw.)
+- The same words changed on both sides: keep the markers, or keep both versions as two blocks? (Decided on 2026-12-26: two blocks under each other, with a notice, as markers turn the whole page raw.)
 
 ## FR-11 — Remove the empty bullets already in the notes (2026-12-26, requested)
 **Wish:** a one-time clean-up of the empty bullets that piled up in all notes. New ones are removed when an edited page is left (E8).
