@@ -30,17 +30,10 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 **Open:**
 - Nothing. Decided on 2026-12-26: no cursor there, so that a phone's keyboard stays closed; the Today button still places it.
 
-## FR-3 — Commit changes to the notes by itself (2026-12-26, requested)
+## FR-3 — Commit changes to the notes by itself (2026-12-26, built)
 **Wish:** the user noticed that changes to the notes haven't been committed, and thought this was covered. Some uncommitted changes are fine, but not for longer than a few hours. Keep it simple: Tracker's own edits decide when to commit, everything is committed, and changes made by something else aren't looked for (D-052).
 
-**Notes:**
-- It was decided (V1, V4, D-010, D-022) but never built, as [offline-and-sync.md](offline-and-sync.md#commit-batching) says: what's written in Tracker stays in the working-copy commit until someone commits by hand.
-- The decided rule is well within the wish: a commit after 10 minutes without edits, or after 1 hour of continuous editing.
-- The text isn't lost meanwhile: it's in the files, and jj snapshots them when Tracker reads the version. What's missing is a described commit, and `main` moving to it.
-
-**To check when building it:**
-- What has piled up until now goes into the first commit, after the first edit.
-- A failing commit must be noticed: logged, and shown on the settings page (FR-1) with the time of the last commit.
+**Built** as described in D-010 and D-052. What has piled up until now goes into the first commit, after the first edit. Still to do with the settings page (FR-1): show the time of the last commit, and a failing one.
 
 ## FR-4 — Move bullets by drag and drop (2026-12-26, requested)
 **Wish:** move bullets around on a page with the mouse. No keyboard shortcut for it: the user types on a steno keyboard, which may not have one like Alt+Up.

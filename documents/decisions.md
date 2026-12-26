@@ -283,10 +283,12 @@ The user's wish: a section at the bottom of the Tasks page with the `TODO`s, `LA
 - **Limited by the server,** which also sends the total, so a long backlog isn't downloaded after each save.
 
 ## D-052 — Auto-commits take everything (2026-12-26, accepted)
-The user's choice, to keep it simple (amends D-010; not built yet, FR-3):
+The user's choice, to keep it simple (amends D-010):
 - **Only edits made in Tracker start a commit,** with the timing of D-010, and its message lists the files they changed.
 - **It commits the whole working copy** (`jj commit` without paths), so changes made by something else go along.
 - **Changes made by something else aren't looked for.** Without an edit in Tracker, they stay uncommitted until the next one. The same goes for edits left behind by a crash; a clean shutdown commits them.
+- **`main`** is moved to each commit, but only forwards. If the user moved it elsewhere, the commit is made all the same and a warning logged.
+- **A description** the user gave the working copy stays, before the list of files.
 
 ## D-053 — Adding at the end, and tidying up when leaving (2026-12-26, accepted; details proposed)
 The user's wishes: a click below the last entry should start a new one, Delete on an empty line should remove it, and empty bullets shouldn't pile up in the files.

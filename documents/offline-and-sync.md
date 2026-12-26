@@ -66,14 +66,16 @@ An unknown base version (e.g. garbage-collected) is rejected with HTTP 409, and 
 D-011 originally planned to rebase in a separate jj workspace. A spike showed that this brings hidden commits back as divergent changes in the user's repo, so the merge is done in-process (see D-026).
 
 ## Commit batching
-**(Not implemented yet: UI writes currently stay in the working-copy commit until committed by hand.)** The backend auto-commits UI edits:
+The backend auto-commits UI edits (`crates/tracker/src/commits.rs`, D-010, D-052):
 - A **batch** starts with the first uncommitted UI write.
 - Commit when **10 minutes pass with no writes** (idle), or when the batch is **1 hour old** (continuous typing), whichever comes first.
 - Message: the list of files written by the UI, e.g. `tracker: journals/2026_12_24.md, pages/Foo.md`.
 - Everything in the working copy is committed (`jj commit -m ...`), including changes made outside Tracker. Those don't start a batch: they wait for the next UI write (D-052).
 - A clean shutdown (SIGTERM/Ctrl-C) flushes the pending batch.
 - Conflicted files are **committed as-is**, conflict included (jj represents conflicts in commits natively). A later commit resolves them.
-- Commits land in the **main history**: after committing, the server moves the `main` bookmark (configurable name) to the new commit.
+- Commits land in the **main history**: after committing, the server moves the `main` bookmark to the new commit, creating it if needed. Never backwards or sideways: then the commit is made, and a warning logged.
+- A description the user gave the working copy stays, before the list of files.
+- A failed commit is logged, and tried again after the usual wait.
 
 ## No remote push (D-033)
 The server never pushes or fetches. Backing up the notes (and their `.jj`) is left to the machine they live on.

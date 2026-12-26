@@ -31,6 +31,7 @@ usearch = "2.26.6"
 vcs.workspace = true
 
 [dev-dependencies]
+tokio = { version = "1.55.0", features = ["test-util"] }
 async-trait = "0.1.92"
 chrono = "0.4.46"
 http-body-util = "0.1.5"

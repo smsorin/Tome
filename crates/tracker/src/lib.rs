@@ -3,6 +3,7 @@
 pub mod ask;
 mod assets;
 pub mod cli;
+pub mod commits;
 pub mod config;
 pub mod devices;
 pub mod merge;
@@ -43,6 +44,8 @@ pub struct AppState {
     pub assistant: Option<Box<dyn ai::Assistant>>,
     /// Finds related pages, if embeddings are set up in `.tracker` (D-041).
     pub related: Option<Arc<related::Related>>,
+    /// Edits waiting to be committed.
+    pub commits: commits::Commits,
     /// Serializes writes, so each save sees the result of the previous one.
     writes: Mutex<()>,
 }
@@ -108,6 +111,7 @@ impl AppState {
             devices: None,
             assistant: None,
             related: None,
+            commits: commits::Commits::default(),
             writes: Mutex::new(()),
         })
     }
@@ -204,6 +208,7 @@ impl AppState {
             if let Some(summary) = self.graph.summarize(&path) {
                 self.update_index(|index| index.upsert(summary, &content));
             }
+            self.commits.edited([path.as_str()]);
             tracing::info!(path, merged, conflict, "saved");
         }
         let version = self.version()?;
@@ -252,7 +257,9 @@ impl AppState {
             if let Some(other) = taken {
                 return refuse(format!("the page {other} already goes by that name"));
             }
-            self.move_file(&path, &format!("{}/{file}", graph::DONE_DIR))?;
+            let to = format!("{}/{file}", graph::DONE_DIR);
+            self.move_file(&path, &to)?;
+            self.commits.edited([to.as_str()]);
             self.update_index(|index| index.remove(&path));
             tracing::info!(path, "marked done");
         }
@@ -288,6 +295,7 @@ impl AppState {
                 return refuse(format!("{to} already exists"));
             }
             self.move_file(&path, &to)?;
+            self.commits.edited([to.as_str()]);
             let summary = self.graph.summarize(&to).expect("a .md file in pages/");
             self.update_index(|index| index.upsert(summary, &page.content));
             tracing::info!(path, "reopened");
@@ -350,10 +358,13 @@ pub async fn run(
     if let Some(related) = &state.related {
         tokio::spawn(related::run(state.clone(), related.clone()));
     }
-    let app = router(state).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let committing = tokio::spawn(commits::run(state.clone()));
+    let app = router(state.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown)
         .await?;
+    committing.abort();
+    tokio::task::spawn_blocking(move || state.commit_edits()).await?;
     tracing::info!("shut down");
     Ok(())
 }

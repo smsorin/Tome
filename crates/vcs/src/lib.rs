@@ -1,7 +1,7 @@
 //! Thin wrapper around the `jj` CLI.
 //!
-//! Planned responsibilities (see `documents/offline-and-sync.md`): current
-//! version, batched commits, merge workspace, conflict detection.
+//! Reads versions and commits the working copy (see
+//! `documents/offline-and-sync.md`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -55,6 +55,36 @@ impl Repo {
             &["log", "--no-graph", "-r", "@", "-T", "commit_id"],
         )
         .map(|s| s.trim().to_owned())
+    }
+
+    /// Commits everything in the working copy with `message`, and starts a new
+    /// commit. A description the user gave it already stays, before `message`.
+    /// False if there was nothing to commit.
+    pub fn commit(&self, message: &str) -> Result<bool> {
+        let template = r#"if(empty, "empty", "full") ++ description"#;
+        let now = run_jj(
+            &self.root,
+            &["log", "--no-graph", "-r", "@", "-T", template],
+        )?;
+        let Some(described) = now.strip_prefix("full") else {
+            return Ok(false);
+        };
+        let message = match described.trim_end() {
+            "" => message.to_owned(),
+            text => format!("{text}\n\n{message}"),
+        };
+        run_jj(&self.root, &["commit", "--quiet", "-m", &message])?;
+        Ok(true)
+    }
+
+    /// Moves the bookmark `name` to the last commit, but only forwards; creates
+    /// it if needed.
+    pub fn advance_bookmark(&self, name: &str) -> Result<()> {
+        run_jj(
+            &self.root,
+            &["bookmark", "set", "--quiet", name, "-r", "@-"],
+        )
+        .map(drop)
     }
 
     /// Content of `path` (relative to the root, `/`-separated) at commit
