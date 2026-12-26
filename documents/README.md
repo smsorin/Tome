@@ -10,6 +10,7 @@ Project name: **Tracker**. It's a self-hosted web UI for a directory of LogSeq-s
 | [logseq-format.md](logseq-format.md) | The on-disk format we read and write |
 | [offline-and-sync.md](offline-and-sync.md) | PWA, local cache, offline edits, jj-based conflict handling |
 | [decisions.md](decisions.md) | Decision log (short ADR-style entries) |
+| [feature-requests.md](feature-requests.md) | Features the user has asked for that aren't built yet |
 | [future.md](future.md) | Features we've deliberately postponed (AI backend, etc.) |
 | [open-questions.md](open-questions.md) | Things we haven't decided yet |
 | [bugs/](bugs/README.md) | Bug reports: reproduction, root cause, fix, status |
