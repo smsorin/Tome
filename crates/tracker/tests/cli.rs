@@ -72,6 +72,20 @@ fn serves_and_shuts_down_on_sigterm() {
     assert!(resp.starts_with("HTTP/1.0 200"), "{resp}");
     assert!(resp.ends_with(r#"{"status":"ok"}"#), "{resp}");
 
+    // An edit that's still waiting is committed first.
+    let body = r#"{"content":"- x\n","base_version":"","base_content":""}"#;
+    let mut stream = TcpStream::connect(&addr).unwrap();
+    let head = "Content-Type: application/json\r\nConnection: close";
+    let length = body.len();
+    write!(
+        stream,
+        "PUT /api/pages/Zoo HTTP/1.1\r\nHost: {addr}\r\n{head}\r\nContent-Length: {length}\r\n\r\n{body}"
+    )
+    .unwrap();
+    let mut resp = String::new();
+    stream.read_to_string(&mut resp).unwrap();
+    assert!(resp.starts_with("HTTP/1.1 200"), "{resp}");
+
     let status = Command::new("kill")
         .args(["-TERM", &child.id().to_string()])
         .status()
@@ -81,6 +95,12 @@ fn serves_and_shuts_down_on_sigterm() {
     let mut rest = String::new();
     stderr.read_to_string(&mut rest).unwrap();
     assert!(rest.contains("shut down"), "{rest}");
+    let last = Command::new("jj")
+        .args(["log", "--no-graph", "-r", "main", "-T", "description"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert_eq!(last.stdout, b"tracker: pages/Zoo.md\n");
 }
 
 #[test]
