@@ -10,7 +10,7 @@
 
 ## Other likely features
 - Full-text search (tantivy).
-- Drag/drop block reordering, collapse state.
+- Collapse state. (Drag and drop of blocks: [FR-4](feature-requests.md).)
 - Page rename with reference rewriting.
 - Unlinked references.
 - TODO/DONE task views across the graph.

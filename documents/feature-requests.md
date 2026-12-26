@@ -41,3 +41,15 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 **To check when building it:**
 - What has piled up until now goes into the first commit, after the first edit.
 - A failing commit must be noticed: logged, and shown on the settings page (FR-1) with the time of the last commit.
+
+## FR-4 — Move bullets by drag and drop (2026-12-26, requested)
+**Wish:** move bullets around on a page with the mouse. No keyboard shortcut for it: the user types on a steno keyboard, which may not have one like Alt+Up.
+
+**Notes:**
+- Fits the design: a move is an edit of the page's text, like Tab, and takes the bullet's children along. Saving stays as it is, and no dependency is needed.
+- Should work by touch too (O1). The bullet's dot would be the handle, so that scrolling and tapping text still work.
+- Undo only works inside the block being edited (D-027), so a wrong drop could only be dragged back. An undo for the whole page should come first; Delete and Tab would gain from it too.
+- Bullets have no identity but their place in the file. One moved on one device and edited on another will probably conflict. IDs in the files would avoid that, but would be costly to go back on, so: no.
+
+**Open:**
+- Dragging to another page? Saves, the offline queue and merging all work on one page at a time, so that would need a change to how saving works, on the server and in the browser.
