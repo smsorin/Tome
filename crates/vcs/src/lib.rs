@@ -77,6 +77,15 @@ impl Repo {
         Ok(true)
     }
 
+    /// When the last commit was made, as Unix time. `None` before the first one.
+    pub fn last_commit_time(&self) -> Result<Option<i64>> {
+        let template = r#"committer.timestamp().utc().format("%s") ++ "\n""#;
+        // As it's only looked at, no need to look for changes first.
+        let args = ["log", "--ignore-working-copy", "--no-graph"];
+        let args = [&args[..], &["-n", "1", "-r", "@- ~ root()", "-T", template]].concat();
+        Ok(run_jj(&self.root, &args)?.trim().parse().ok())
+    }
+
     /// Moves the bookmark `name` to the last commit, but only forwards; creates
     /// it if needed.
     pub fn advance_bookmark(&self, name: &str) -> Result<()> {
@@ -201,6 +210,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(visible.lines().count(), 2, "{visible}");
+    }
+
+    #[test]
+    fn knows_when_the_last_commit_was_made() {
+        let dir = init_repo();
+        let repo = Repo::open(dir.path()).unwrap();
+        assert_eq!(repo.last_commit_time().unwrap(), None);
+        std::fs::write(dir.path().join("a.md"), "one\n").unwrap();
+        assert!(repo.commit("first").unwrap());
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() as i64;
+        let time = repo.last_commit_time().unwrap().unwrap();
+        assert!((now - 60..=now).contains(&time), "{time}");
     }
 
     #[test]

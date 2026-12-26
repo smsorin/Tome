@@ -6,10 +6,12 @@ pub mod cli;
 pub mod commits;
 pub mod config;
 pub mod devices;
+pub mod logs;
 pub mod merge;
 pub mod mount;
 pub mod related;
 pub mod search;
+pub mod settings;
 mod store;
 pub mod write;
 
@@ -28,6 +30,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use settings::SettingsError;
 use ts_rs::TS;
 
 pub struct AppState {
@@ -40,10 +43,11 @@ pub struct AppState {
     pub today_override: Option<chrono::NaiveDate>,
     /// Approved devices, with `--approve-devices` (D-034); `None` answers everyone.
     pub devices: Option<devices::Devices>,
-    /// The assistant set up in `.tracker` (D-040), to ask about the notes (D-046).
-    pub assistant: Option<Box<dyn ai::Assistant>>,
-    /// Finds related pages, if embeddings are set up in `.tracker` (D-041).
-    pub related: Option<Arc<related::Related>>,
+    /// What's set up in `.tracker` (D-040); changes with it (D-058).
+    services: RwLock<Arc<config::Services>>,
+    services_changed: tokio::sync::Notify,
+    /// Looks up an environment variable. Replaced in tests.
+    pub env: fn(&str) -> Option<String>,
     /// Edits waiting to be committed.
     pub commits: commits::Commits,
     /// Serializes writes, so each save sees the result of the previous one.
@@ -109,8 +113,9 @@ impl AppState {
             repo,
             today_override: None,
             devices: None,
-            assistant: None,
-            related: None,
+            services: RwLock::default(),
+            services_changed: tokio::sync::Notify::new(),
+            env: |name| std::env::var(name).ok(),
             commits: commits::Commits::default(),
             writes: Mutex::new(()),
         })
@@ -124,10 +129,20 @@ impl AppState {
         self.index.read().expect("index lock poisoned")
     }
 
+    pub fn services(&self) -> Arc<config::Services> {
+        self.services.read().expect("lock poisoned").clone()
+    }
+
+    /// Requests that are being answered go on with the services from before.
+    pub fn set_services(&self, services: config::Services) {
+        *self.services.write().expect("lock poisoned") = Arc::new(services);
+        self.services_changed.notify_one();
+    }
+
     /// Every change to the index goes through here.
     fn update_index(&self, update: impl FnOnce(&mut graph::Index)) {
         update(&mut self.index.write().expect("index lock poisoned"));
-        if let Some(related) = &self.related {
+        if let Some(related) = &self.services().related {
             related.notes_changed();
         }
     }
@@ -330,15 +345,7 @@ pub async fn run(
     mount::require_writable(state.repo.root())?;
     state.today_override = args.today;
     let config = config::Config::load(state.repo.root())?;
-    let ai = config.ai.connect(|name| std::env::var(name).ok())?;
-    state.assistant = ai.assistant;
-    if let Some(embedder) = ai.embedder {
-        let mut related = related::Related::new(embedder)?;
-        if let Some(config) = &config.ai.embeddings {
-            related.min_similarity = config.min_similarity;
-        }
-        state.related = Some(Arc::new(related));
-    }
+    state.set_services(config.connect(state.env, &state.services())?);
     if args.approve_devices {
         state.devices = Some(devices::Devices::open(state.repo.root())?);
     }
@@ -355,9 +362,7 @@ pub async fn run(
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
     let state = Arc::new(state);
-    if let Some(related) = &state.related {
-        tokio::spawn(related::run(state.clone(), related.clone()));
-    }
+    tokio::spawn(related::run(state.clone()));
     let committing = tokio::spawn(commits::run(state.clone()));
     let app = router(state.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, app)
@@ -386,6 +391,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/similar", get(similar_pages))
         .route("/ai", get(ai_features))
         .route("/ask", post(ask_notes))
+        .route("/settings", get(get_settings).put(save_settings))
+        .route("/status", get(get_status))
+        .route("/logs", get(get_logs))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             approved_devices,
@@ -664,7 +672,7 @@ async fn related_pages(
     State(state): State<Arc<AppState>>,
     Query(TextQuery { q }): Query<TextQuery>,
 ) -> Json<Vec<String>> {
-    let Some(related) = &state.related else {
+    let Some(related) = &state.services().related else {
         return Json(Vec::new());
     };
     Json(related.search(&q).await.unwrap_or_else(|e| {
@@ -687,7 +695,7 @@ async fn similar_pages(
     State(state): State<Arc<AppState>>,
     Query(TextQuery { q }): Query<TextQuery>,
 ) -> Result<Json<Vec<related::SimilarPage>>, ApiError> {
-    Ok(Json(match &state.related {
+    Ok(Json(match &state.services().related {
         Some(related) => related.similar(&q).await?,
         None => Vec::new(),
     }))
@@ -704,9 +712,10 @@ pub struct AiFeatures {
 }
 
 async fn ai_features(State(state): State<Arc<AppState>>) -> Json<AiFeatures> {
+    let services = state.services();
     Json(AiFeatures {
-        assistant: state.assistant.is_some(),
-        embeddings: state.related.is_some(),
+        assistant: services.assistant.is_some(),
+        embeddings: services.related.is_some(),
     })
 }
 
@@ -724,6 +733,44 @@ async fn ask_notes(
     Json(req): Json<AskRequest>,
 ) -> Result<Json<ask::NotesAnswer>, ApiError> {
     Ok(Json(ask::ask(&state, &req.question).await?))
+}
+
+async fn get_settings(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<settings::Settings>, ApiError> {
+    Ok(Json(state.settings()?))
+}
+
+async fn save_settings(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<settings::SettingsRequest>,
+) -> Result<Json<settings::Settings>, SettingsError> {
+    Ok(Json(state.save_settings(&req)?))
+}
+
+async fn get_status(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<settings::Status>, ApiError> {
+    Ok(Json(state.status()?))
+}
+
+/// Query string of `/api/logs`: the id of the last line the client has.
+#[derive(Debug, Deserialize)]
+struct LogsQuery {
+    #[serde(default)]
+    after: i64,
+}
+
+async fn get_logs(Query(LogsQuery { after }): Query<LogsQuery>) -> Json<Vec<logs::LogLine>> {
+    Json(logs::LOGS.after(after))
+}
+
+/// The Unix time of a moment around now.
+fn unix_time(moment: tokio::time::Instant) -> i64 {
+    let now = tokio::time::Instant::now();
+    let ahead = moment.saturating_duration_since(now).as_secs_f64();
+    let behind = now.saturating_duration_since(moment).as_secs_f64();
+    chrono::Utc::now().timestamp() + (ahead - behind).round() as i64
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -765,6 +812,17 @@ impl IntoResponse for MoveError {
             }
             Self::Other(e) => ApiError(e).into_response(),
         }
+    }
+}
+
+impl IntoResponse for SettingsError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::Invalid(_) => StatusCode::BAD_REQUEST,
+            Self::Changed => StatusCode::CONFLICT,
+            Self::Other(e) => return ApiError(e).into_response(),
+        };
+        (status, Json(json!({ "error": self.to_string() }))).into_response()
     }
 }
 

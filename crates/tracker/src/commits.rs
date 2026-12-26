@@ -4,8 +4,10 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use serde::Serialize;
 use tokio::sync::Notify;
 use tokio::time::Instant;
+use ts_rs::TS;
 
 use crate::AppState;
 
@@ -14,6 +16,8 @@ const BOOKMARK: &str = "main";
 
 pub struct Commits {
     batch: Mutex<Option<Batch>>,
+    /// Why the last commit failed, if it did.
+    error: Mutex<Option<String>>,
     started: Notify,
     /// Commit once there was no edit for this long...
     pub idle: Duration,
@@ -28,10 +32,27 @@ struct Batch {
     paths: BTreeSet<String>,
 }
 
+/// For the settings page.
+#[derive(Debug, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct CommitsStatus {
+    /// When the last commit was made, by Tracker or not (Unix time).
+    #[ts(type = "number | null")]
+    pub last: Option<i64>,
+    /// How many files were edited in Tracker since.
+    pub waiting: usize,
+    /// When those are committed at the latest, if there are no more edits.
+    #[ts(type = "number | null")]
+    pub due: Option<i64>,
+    /// Why the last try failed, if it did.
+    pub error: Option<String>,
+}
+
 impl Default for Commits {
     fn default() -> Self {
         Self {
             batch: Mutex::new(None),
+            error: Mutex::new(None),
             started: Notify::new(),
             idle: Duration::from_secs(10 * 60),
             longest: Duration::from_secs(60 * 60),
@@ -54,6 +75,22 @@ impl Commits {
         self.started.notify_one();
     }
 
+    pub fn status(&self, last: Option<i64>) -> CommitsStatus {
+        let batch = self.batch.lock().expect("batch lock poisoned");
+        let waiting = batch.as_ref().map_or(0, |b| b.paths.len());
+        drop(batch);
+        CommitsStatus {
+            last,
+            waiting,
+            due: self.due().map(crate::unix_time),
+            error: self.error.lock().expect("error lock poisoned").clone(),
+        }
+    }
+
+    fn failed(&self, error: Option<String>) {
+        *self.error.lock().expect("error lock poisoned") = error;
+    }
+
     /// When to commit, if there's anything to.
     fn due(&self) -> Option<Instant> {
         let batch = self.batch.lock().expect("batch lock poisoned");
@@ -74,15 +111,21 @@ impl AppState {
         let list = paths.iter().map(String::as_str).collect::<Vec<_>>();
         match self.repo.commit(&format!("tracker: {}", list.join(", "))) {
             Ok(true) => tracing::info!(files = paths.len(), "committed"),
-            Ok(false) => return, // edited back, or committed by the user
+            // Edited back, or committed by the user.
+            Ok(false) => return self.commits.failed(None),
             Err(e) => {
                 tracing::error!("committing failed, trying again later: {e}");
+                self.commits.failed(Some(e.to_string()));
                 return self.commits.edited(list);
             }
         }
-        if let Err(e) = self.repo.advance_bookmark(BOOKMARK) {
-            tracing::warn!("committed, but the bookmark {BOOKMARK} can't be moved there: {e}");
-        }
+        let moved = self.repo.advance_bookmark(BOOKMARK);
+        let error = moved.err().map(|e| {
+            let error = format!("the bookmark {BOOKMARK} can't be moved to the commit: {e}");
+            tracing::warn!("committed, but {error}");
+            error
+        });
+        self.commits.failed(error);
     }
 }
 

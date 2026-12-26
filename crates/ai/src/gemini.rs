@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 use crate::{Answer, Assistant, Embedder, Error, Purpose, Question, Result, Usage};
 
 const BASE_URL: &str = "https://generativelanguage.googleapis.com";
-const DEFAULT_MODEL: &str = "gemini-helium";
+pub(crate) const DEFAULT_MODEL: &str = "gemini-helium";
 /// Limit for thinking plus answer.
 const MAX_TOKENS: u32 = 16_000;
 
-const DEFAULT_EMBEDDING_MODEL: &str = "gemini-embedding-2";
+pub(crate) const DEFAULT_EMBEDDING_MODEL: &str = "gemini-embedding-2";
 /// The model's full 3072 dimensions are hardly better in Google's benchmarks,
 /// for four times the storage.
 const DIMENSIONS: usize = 768;

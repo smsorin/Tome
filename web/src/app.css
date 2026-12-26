@@ -437,6 +437,56 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .search-line { display: block; color: var(--fg); font-size: 0.9rem; overflow-wrap: anywhere; }
 .search-line mark { border-radius: 2px; background: color-mix(in srgb, #facc15 45%, var(--bg)); color: inherit; }
 
+/* Settings */
+.settings section { margin-bottom: 1.75rem; }
+.settings h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.settings fieldset { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; }
+.settings legend { padding: 0 0.3rem; font-weight: 600; }
+.settings legend input { margin: 0 0.4rem 0 0; vertical-align: -0.1em; accent-color: var(--accent); }
+.setting { display: grid; grid-template-columns: 8.5rem 1fr; align-items: center; margin-top: 0.4rem; }
+.setting > span { color: var(--muted); font-size: 0.9rem; }
+.setting input, .setting select, .settings textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--soft);
+  color: inherit;
+  font: inherit;
+}
+.setting input:focus, .setting select:focus, .settings textarea:focus { outline: none; border-color: var(--accent); }
+.settings textarea { display: block; font: 0.85rem/1.5 var(--mono); font-variant-ligatures: none; resize: vertical; }
+.settings .hint { margin: 0.4rem 0 0; font-size: 0.85rem; }
+.settings .warning { margin: 0.4rem 0 0; font-size: 0.85rem; color: #b45309; }
+.settings .error { margin: 0.5rem 0; overflow-wrap: anywhere; }
+.settings-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+.settings-actions button { padding: 0.3rem 0.9rem; border: 1px solid var(--line); border-radius: 4px; background: var(--soft); cursor: pointer; }
+.settings-actions button.primary { background: var(--button); border-color: var(--button); color: #fff; }
+.settings-actions button:disabled, .view-toggle:disabled { opacity: 0.5; cursor: default; }
+.status-list { display: grid; grid-template-columns: 8.5rem 1fr; gap: 0.4rem 0; margin: 0; }
+.status-list dt { color: var(--muted); font-size: 0.9rem; }
+.status-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.status-list progress { display: block; width: 100%; height: 0.5rem; margin: 0.35rem 0; accent-color: var(--accent); }
+.log {
+  height: 20rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--soft);
+  font: 0.75rem/1.5 var(--mono);
+  font-variant-ligatures: none;
+}
+.log div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log time { color: var(--muted); }
+.log .level-error { color: #c0392b; }
+.log .level-warn { color: #b45309; }
+@media (prefers-color-scheme: dark) {
+  .settings .error, .log .level-error { color: #f87171; }
+  .settings .warning, .log .level-warn { color: #fbbf24; }
+}
+
 /* Links to tasks and sparks. Generated content, so it isn't part of the text that
    clicks are matched against (lib/click.ts) or that gets copied. */
 .to-task::after { content: 'TASK'; }
@@ -499,8 +549,9 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
   .topbar-tasks { font-weight: 600; color: var(--fg); }
   .topbar-tasks[aria-current='page'] { color: var(--accent); }
   /* As tall as the Menu button. */
-  .topbar .nav-buttons { margin-left: auto; align-self: stretch; }
-  .topbar .icon-button { flex: none; width: 2.75rem; height: auto; }
+  .topbar .nav-buttons { margin-left: auto; align-self: stretch; min-width: 0; }
+  /* Narrower on the smallest phones. */
+  .topbar .icon-button { flex: 0 1 2.75rem; width: 2.75rem; min-width: 1.75rem; height: auto; }
   .sidebar-top { display: none; }
   /* Phone keyboards have no Tab: indent/outdent buttons stick to the bottom while editing. */
   .edit-toolbar {

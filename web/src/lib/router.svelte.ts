@@ -1,10 +1,11 @@
 // Minimal client-side router: `/` (home), `/today`, `/tasks`,
-// `/search?q=<text>` and `/page/<title>`.
+// `/settings`, `/search?q=<text>` and `/page/<title>`.
 
 export type Route =
   | { name: 'home' }
   | { name: 'today' }
   | { name: 'tasks' }
+  | { name: 'settings' }
   | { name: 'search'; query: string }
   | { name: 'page'; title: string }
 
@@ -16,6 +17,7 @@ export function pageHref(title: string): string {
 
 export function parseRoute(path: string, search = ''): Route {
   if (path === '/tasks') return { name: 'tasks' }
+  if (path === '/settings') return { name: 'settings' }
   if (path === '/today') return { name: 'today' }
   if (path === '/search') return { name: 'search', query: new URLSearchParams(search).get('q') ?? '' }
   const m = /^\/page\/(.+)$/.exec(path)

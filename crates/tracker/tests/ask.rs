@@ -12,6 +12,7 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use tracker::config::Services;
 
 /// Remembers the questions; answers all but "fail".
 #[derive(Clone, Default)]
@@ -37,7 +38,10 @@ fn app(dir: &Path, provider: Option<&Provider>) -> axum::Router {
     let mut state = tracker::AppState::open(dir).unwrap();
     state.today_override = chrono::NaiveDate::from_ymd_opt(2026, 12, 24);
     if let Some(provider) = provider {
-        state.assistant = Some(Box::new(provider.clone()));
+        state.set_services(Services {
+            assistant: Some(Box::new(provider.clone())),
+            ..Default::default()
+        });
     }
     tracker::router(Arc::new(state))
 }

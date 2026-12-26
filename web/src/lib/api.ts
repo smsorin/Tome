@@ -5,13 +5,17 @@ import { changes } from './changes.svelte'
 import { connection } from './connection.svelte'
 import { forgetAll, pageKey, pagePath, recall, remember, rememberPage, UNREACHABLE } from './offline'
 import type { AiFeatures } from './bindings/AiFeatures'
+import type { LogLine } from './bindings/LogLine'
 import type { NotesAnswer } from './bindings/NotesAnswer'
 import type { PageData } from './bindings/PageData'
 import type { PageSummary } from './bindings/PageSummary'
 import type { PageView } from './bindings/PageView'
 import type { SaveResult } from './bindings/SaveResult'
 import type { SearchResults } from './bindings/SearchResults'
+import type { Settings } from './bindings/Settings'
+import type { SettingsChange } from './bindings/SettingsChange'
 import type { SimilarPage } from './bindings/SimilarPage'
+import type { Status } from './bindings/Status'
 import type { TaskKind } from './bindings/TaskKind'
 import type { TaskList } from './bindings/TaskList'
 import type { Today } from './bindings/Today'
@@ -21,13 +25,17 @@ import type { JournalDay } from './bindings/JournalDay'
 export type {
   AiFeatures,
   JournalDay,
+  LogLine,
   NotesAnswer,
   PageData,
   PageSummary,
   PageView,
   SaveResult,
   SearchResults,
+  Settings,
+  SettingsChange,
   SimilarPage,
+  Status,
   TaskList,
   Today,
   TodoList,
@@ -90,6 +98,13 @@ async function fetchJson<T>(path: string): Promise<T | null> {
 function offlineCopy<T>(copy: T | undefined): T {
   if (copy === undefined) throw new OfflineError()
   return copy
+}
+
+/** GETs JSON that is of no use offline. */
+async function fetchOnline<T>(path: string): Promise<T> {
+  const data = await fetchJson<T>(path)
+  if (data === null) throw new Error("this needs the server, which can't be reached.")
+  return data
 }
 
 /** GETs JSON and keeps a copy; offline, returns the copy. */
@@ -227,6 +242,12 @@ export const api = {
     (await fetchJson<AiFeatures>('/api/ai').catch(() => null)) ?? { assistant: false, embeddings: false },
   /** Has the AI answer a question from all the notes. Takes a while, and costs money. */
   ask: (question: string) => sendJson<NotesAnswer>('POST', '/api/ask', { question }),
+  settings: () => fetchOnline<Settings>('/api/settings'),
+  /** Changes `.tracker`, at once in effect. `base`: its text when the change was started. */
+  saveSettings: (base: string, change: SettingsChange) => sendJson<Settings>('PUT', '/api/settings', { base, change }),
+  status: () => fetchOnline<Status>('/api/status'),
+  /** The latest log lines, after the one with the id `after`. */
+  logs: (after: number) => fetchOnline<LogLine[]>(`/api/logs?after=${after}`),
   /** Resolves whether or not the server answers; updates `connection`. */
   ping: () => fetchJson('/api/health').then(() => {}),
 }

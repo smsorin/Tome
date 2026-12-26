@@ -9,7 +9,7 @@ use async_trait::async_trait;
 
 use crate::{Answer, Assistant, Error, Question, Result, Usage};
 
-const DEFAULT_MODEL: &str = "claude-opus-5-6";
+pub(crate) const DEFAULT_MODEL: &str = "claude-opus-5-6";
 /// Limit for thinking plus answer; about the most that works unstreamed.
 const MAX_TOKENS: i64 = 16_000;
 /// Where Claude is told to cache the context, in parts from its end. It only

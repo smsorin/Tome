@@ -17,6 +17,7 @@
   import Icon from './components/Icon.svelte'
   import PageView from './components/PageView.svelte'
   import SearchPage from './components/SearchPage.svelte'
+  import SettingsPage from './components/SettingsPage.svelte'
   import TasksPage from './components/TasksPage.svelte'
 
   let menuOpen = $state(false)
@@ -145,6 +146,13 @@
     onmousedown={(e) => e.preventDefault()}
     onclick={togglePrivacy}><Icon name={privacy.on ? 'eye-off' : 'eye'} /></button
   >
+  <a
+    class="icon-button"
+    href="/settings"
+    aria-label="Settings"
+    title="Settings and logs"
+    aria-current={route.name === 'settings' ? 'page' : undefined}><Icon name="settings" /></a
+  >
 {/snippet}
 
 {#if connection.denied}
@@ -214,6 +222,8 @@
         <TasksPage />
       {:else if route.name === 'search'}
         <SearchPage query={route.query} />
+      {:else if route.name === 'settings'}
+        <SettingsPage />
       {:else if route.name === 'page'}
         {#key route.title}
           <PageView title={route.title} />

@@ -40,7 +40,8 @@ pub struct NotesAnswer {
 }
 
 pub async fn ask(state: &Arc<AppState>, question: &str) -> anyhow::Result<NotesAnswer> {
-    let assistant = state.assistant.as_ref().context("no AI is set up")?;
+    let services = state.services();
+    let assistant = services.assistant.as_ref().context("no AI is set up")?;
     let reader = state.clone();
     let context = tokio::task::spawn_blocking(move || notes(&reader.graph)).await??;
     let notes = context.len();

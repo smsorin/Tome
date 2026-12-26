@@ -64,6 +64,7 @@ describe('App', () => {
       ['Today', '/today'],
       ['Tasks', '/tasks'],
       ['Search', '/search'],
+      ['Settings', '/settings'],
       ['2026/12/20', '/page/2026%2F12%2F20'],
       ['2026/12/24', '/page/2026%2F12%2F24'],
       // A journal whose file name isn't a date can't go in the calendar.

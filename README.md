@@ -44,11 +44,12 @@ target/release/tracker /path/to/notes --listen-all --port 8080
 The notes directory must be a jj repository root (`jj git init --colocate`).
 
 ### Settings
-Settings of a notes directory live in an optional TOML file named `.tracker` in its root. It's read at startup.
+Settings of a notes directory live in an optional TOML file named `.tracker` in its root. It's read at startup, and can be changed on the settings page.
 ```toml
 [ai.assistant]                     # answers questions about the notes; off without this section
 provider = "claude"                # claude or gemini
 model = "claude-opus-5-6"          # optional: the provider's default (gemini: gemini-helium)
+enabled = true                     # optional: false switches it off and keeps the rest
 
 [ai.embeddings]                    # finds pages by meaning; off without this section
 provider = "gemini"                # only gemini has embeddings

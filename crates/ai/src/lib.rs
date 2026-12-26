@@ -128,6 +128,22 @@ impl Provider {
         }
     }
 
+    /// The model that answers questions if none is chosen.
+    pub fn default_model(self) -> &'static str {
+        match self {
+            Self::Claude => claude::DEFAULT_MODEL,
+            Self::Gemini => gemini::DEFAULT_MODEL,
+        }
+    }
+
+    /// The embedding model if none is chosen. `None` if the provider has none.
+    pub fn default_embedding_model(self) -> Option<&'static str> {
+        match self {
+            Self::Claude => None,
+            Self::Gemini => Some(gemini::DEFAULT_EMBEDDING_MODEL),
+        }
+    }
+
     /// An assistant using `model`, or the provider's default.
     pub fn assistant(self, api_key: &str, model: Option<&str>) -> Result<Box<dyn Assistant>> {
         Ok(match self {
@@ -194,6 +210,16 @@ mod tests {
             let err = provider.assistant("bad\nkey", None).err().unwrap();
             assert!(matches!(err, Error::Config(_)), "{provider}: {err:?}");
             assert!(!err.to_string().contains("bad"), "{provider}: {err}");
+        }
+    }
+
+    #[test]
+    fn default_models_are_the_ones_used() {
+        for provider in Provider::ALL {
+            assert!(provider.default_model().starts_with(provider.name()));
+            let embedder = provider.embedder("key", None).ok();
+            let used = embedder.as_ref().map(|e| e.model());
+            assert_eq!(provider.default_embedding_model(), used);
         }
     }
 

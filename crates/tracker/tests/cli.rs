@@ -72,6 +72,10 @@ fn serves_and_shuts_down_on_sigterm() {
     assert!(resp.starts_with("HTTP/1.0 200"), "{resp}");
     assert!(resp.ends_with(r#"{"status":"ok"}"#), "{resp}");
 
+    // The settings page shows the log.
+    let resp = http_get(&addr, "/api/logs");
+    assert!(resp.contains("listening on http://"), "{resp}");
+
     // An edit that's still waiting is committed first.
     let body = r#"{"content":"- x\n","base_version":"","base_content":""}"#;
     let mut stream = TcpStream::connect(&addr).unwrap();
