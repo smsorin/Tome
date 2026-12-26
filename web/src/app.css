@@ -489,6 +489,8 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .setting input:focus, .setting select:focus, .settings textarea:focus { outline: none; border-color: var(--accent); }
 .settings textarea { display: block; font: 0.85rem/1.5 var(--mono); font-variant-ligatures: none; resize: vertical; }
 .setting.words { align-items: start; }
+.settings .check { display: block; margin-top: 0.6rem; font-size: 0.9rem; }
+.settings .check input { margin: 0 0.4rem 0 0; vertical-align: -0.1em; accent-color: var(--accent); }
 .settings .hint { margin: 0.4rem 0 0; font-size: 0.85rem; }
 .settings h2 + .hint { margin-top: 0; }
 .settings [role='status']:not(.hint) { margin: 0.5rem 0 0; }
@@ -619,3 +621,9 @@ button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .word-menu button.suggestion { color: var(--fg); font-weight: 600; }
 .word-menu button:hover, .word-menu button:focus { outline: none; background: var(--soft); }
 .word-menu p { margin: 0; padding: 0.35rem 0.6rem; color: var(--muted); font-size: 0.9rem; }
+
+/* Related notes while writing (D-063): right of the sidebar (15rem) and the page (50rem) */
+.fragments { position: fixed; top: 0; bottom: 0; left: 66rem; right: 0; max-width: 30rem; padding: 1rem 1rem 1rem 0; overflow-y: auto; overscroll-behavior: contain; font-size: 0.85rem; }
+.fragments h2 { margin: 0.5rem 0; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.fragments .backlink-group { cursor: pointer; }
+.fragments .backlink .block-content { max-height: 7.75em; overflow: hidden; }

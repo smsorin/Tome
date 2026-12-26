@@ -149,7 +149,20 @@
             <input type="number" min="0" max="1" step="0.01" bind:value={form.min_similarity} />
           </label>
           <p class="hint">From 0 to 1. Higher gives fewer pages, but closer ones.</p>
+          <label class="check"
+            ><input type="checkbox" bind:checked={form.fragments} />Show related notes next to the text while writing, in
+            wide windows</label
+          >
         </ModelSettings>
+        {#if form.embeddings.on && form.fragments}
+          <ModelSettings
+            title="Most relevant notes"
+            about="Has a fast model pick the most helpful of the notes shown while writing. Sends the entry you're writing and these notes to the provider each time you pause."
+            bind:value={form.ranking}
+            providers={settings.providers}
+            defaultModel={(p) => p.default_quick_model}
+          />
+        {/if}
         <fieldset>
           <legend><label><input type="checkbox" bind:checked={form.spelling} />Spelling</label></legend>
           <p class="hint">

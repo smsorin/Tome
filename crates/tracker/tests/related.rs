@@ -224,6 +224,101 @@ async fn searches_by_meaning_in_pages_and_journals() {
     server.stop().await;
 }
 
+/// Answers with what it's told to, and remembers the question.
+#[derive(Clone, Default)]
+struct Ranking {
+    answer: String,
+    asked: Arc<Mutex<Vec<ai::Question>>>,
+}
+
+#[async_trait::async_trait]
+impl ai::Assistant for Ranking {
+    async fn ask(&self, question: &ai::Question) -> ai::Result<ai::Answer> {
+        self.asked.lock().unwrap().push(question.clone());
+        Ok(ai::Answer {
+            text: self.answer.clone(),
+            truncated: false,
+            model: "fake".into(),
+            usage: ai::Usage::default(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn finds_and_ranks_fragments_of_other_pages() {
+    let dir = notes();
+    let journal = "- Trip\n\t- Fed an **elephant**. It was #fun\n";
+    std::fs::write(dir.path().join("journals/2026_12_01.md"), journal).unwrap();
+    std::fs::write(dir.path().join("pages/Here.md"), "- The giraffe\n").unwrap();
+    let server = start(dir.path(), &Provider::default(), PLENTY);
+    server.wait_for("giraffe", &["Here", "Zoo"]).await;
+    let post = async |path: &str, body: serde_json::Value| {
+        let request = Request::post(path)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()));
+        let response = server.app.clone().oneshot(request.unwrap()).await.unwrap();
+        let status = response.status().as_u16();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        )
+    };
+    let find = async |text: &str, parents: &[&str]| {
+        let body = serde_json::json!({ "title": "Here", "text": text, "parents": parents });
+        let (status, found) = post("/api/fragments", body).await;
+        assert_eq!(status, 200, "{found}");
+        found
+    };
+    // Not on yet: only the embeddings are set up.
+    let text = "What do giraffes like to eat?";
+    assert_eq!(find(text, &[]).await, serde_json::json!([]));
+
+    let set = |ranking: Option<Ranking>| {
+        let related = server.state.services().related.clone();
+        server.state.set_services(Services {
+            related,
+            fragments: true,
+            ranking: ranking.map(|r| Box::new(r) as Box<dyn ai::Assistant>),
+            ..Default::default()
+        });
+    };
+    set(None);
+    let found = find(text, &[]).await;
+    // Zoo has only code, but its name is about it.
+    let titles: Vec<_> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| &g["title"])
+        .collect();
+    assert_eq!(titles, ["2026/12/01", "Zoo"]);
+    let block = &found[0]["blocks"][0];
+    assert_eq!(block["text"], "Fed an **elephant**. It was #fun");
+    assert_eq!(block["breadcrumbs"], serde_json::json!(["Trip"]));
+    // Too short, unless the bullets above say more.
+    assert_eq!(find("Ask him", &[]).await, serde_json::json!([]));
+    assert_eq!(find("Ask him", &["About the giraffe"]).await, found);
+
+    let body = serde_json::json!({ "text": text, "parents": [], "fragments": ["a", "b"] });
+    let none = (200, serde_json::json!([]));
+    assert_eq!(post("/api/ranking", body.clone()).await, none);
+    let answering = |answer: &str| Ranking {
+        answer: answer.into(),
+        ..Default::default()
+    };
+    let ranking = answering("2, 1");
+    set(Some(ranking.clone()));
+    let ranked = (200, serde_json::json!([1, 0]));
+    assert_eq!(post("/api/ranking", body.clone()).await, ranked);
+    assert!(ranking.asked.lock().unwrap()[0].text.contains(text));
+    set(Some(answering("The second one!")));
+    let (status, error) = post("/api/ranking", body).await;
+    assert_eq!(status, 500);
+    assert_eq!(error["error"], "the AI didn't answer with numbers");
+    server.stop().await;
+}
+
 #[tokio::test]
 async fn embeds_each_sentence_only_once() {
     let dir = notes();

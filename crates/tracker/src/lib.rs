@@ -6,6 +6,7 @@ pub mod cli;
 pub mod commits;
 pub mod config;
 pub mod devices;
+pub mod fragments;
 pub mod logs;
 pub mod merge;
 pub mod mount;
@@ -420,6 +421,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/similar", get(similar_pages))
         .route("/ai", get(ai_features))
         .route("/ask", post(ask_notes))
+        .route("/fragments", post(find_fragments))
+        .route("/ranking", post(rank_fragments))
         .route("/settings", get(get_settings).put(save_settings))
         .route("/status", get(get_status))
         .route("/spelling", post(check_spelling))
@@ -759,6 +762,10 @@ pub struct AiFeatures {
     pub assistant: bool,
     /// `/api/similar` finds pages by meaning.
     pub embeddings: bool,
+    /// `/api/fragments` finds what's related to a block.
+    pub fragments: bool,
+    /// `/api/ranking` picks the most helpful ones.
+    pub ranking: bool,
 }
 
 async fn ai_features(State(state): State<Arc<AppState>>) -> Json<AiFeatures> {
@@ -766,6 +773,8 @@ async fn ai_features(State(state): State<Arc<AppState>>) -> Json<AiFeatures> {
     Json(AiFeatures {
         assistant: services.assistant.is_some(),
         embeddings: services.related.is_some(),
+        fragments: services.fragments,
+        ranking: services.ranking.is_some(),
     })
 }
 
@@ -783,6 +792,22 @@ async fn ask_notes(
     Json(req): Json<AskRequest>,
 ) -> Result<Json<ask::NotesAnswer>, ApiError> {
     Ok(Json(ask::ask(&state, &req.question).await?))
+}
+
+/// Fragments of other notes related to the block being written (D-063).
+async fn find_fragments(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<fragments::FragmentsRequest>,
+) -> Result<Json<Vec<graph::index::BacklinkGroup>>, ApiError> {
+    Ok(Json(fragments::find(&state, &req).await?))
+}
+
+/// The most helpful of them. Each request costs a little money.
+async fn rank_fragments(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<fragments::RankingRequest>,
+) -> Result<Json<Vec<usize>>, ApiError> {
+    Ok(Json(fragments::rank(&state, &req).await?))
 }
 
 async fn get_settings(

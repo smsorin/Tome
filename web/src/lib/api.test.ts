@@ -191,7 +191,7 @@ describe('offline', () => {
     down()
     await expect(api.similar('a & b')).rejects.toThrow("back online")
     expect(fetch).toHaveBeenCalledWith('/api/similar?q=a%20%26%20b', expect.anything())
-    await expect(api.ai()).resolves.toEqual({ assistant: false, embeddings: false })
+    await expect(api.ai()).resolves.toEqual({ assistant: false, embeddings: false, fragments: false, ranking: false })
     connection.online = true
   })
 

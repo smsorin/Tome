@@ -21,11 +21,13 @@ import type { TaskKind } from './bindings/TaskKind'
 import type { TaskList } from './bindings/TaskList'
 import type { Today } from './bindings/Today'
 import type { TodoList } from './bindings/TodoList'
+import type { BacklinkGroup } from './bindings/BacklinkGroup'
 import type { EmptyBullets } from './bindings/EmptyBullets'
 import type { JournalDay } from './bindings/JournalDay'
 
 export type {
   AiFeatures,
+  BacklinkGroup,
   EmptyBullets,
   JournalDay,
   LogLine,
@@ -250,12 +252,20 @@ export const api = {
   },
   /** Which AI features are set up; none if that can't be found out. */
   ai: async (): Promise<AiFeatures> =>
-    (await fetchJson<AiFeatures>('/api/ai').catch(() => null)) ?? { assistant: false, embeddings: false },
+    (await fetchJson<AiFeatures>('/api/ai').catch(() => null)) ?? { assistant: false, embeddings: false, fragments: false, ranking: false },
   /** Has the AI answer a question from all the notes. Takes a while, and costs money. */
   ask: (question: string) => sendJson<NotesAnswer>('POST', '/api/ask', { question }),
   settings: () => fetchOnline<Settings>('/api/settings'),
   /** Changes `.tracker`, at once in effect. `base`: its text when the change was started. */
   saveSettings: (base: string, change: SettingsChange) => sendJson<Settings>('PUT', '/api/settings', { base, change }),
+  /** Blocks on other pages that are related to a block being written on page `title`. */
+  fragments: (title: string, text: string, parents: string[]) =>
+    sendJson<BacklinkGroup[]>('POST', '/api/fragments', { title, text, parents }),
+  /** The most helpful of these fragments for writing `text`, best first, as positions. */
+  rank: (text: string, parents: string[], found: BacklinkGroup[]) => {
+    const fragments = found.map(({ title, blocks: [b] }) => `${title}: ${[...b.breadcrumbs, b.text].join(' › ')}`)
+    return sendJson<number[]>('POST', '/api/ranking', { text, parents, fragments })
+  },
   /** The misspelt words in a block on page `title`; none if that can't be found out. */
   spelling: async (title: string, text: string): Promise<Misspelling[]> => {
     if (!connection.online) return []

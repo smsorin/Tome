@@ -59,35 +59,12 @@ The user sees it as new lines being eaten, with nothing else changing the files.
 
 **Built** as described in D-059.
 
-## FR-9 — Related fragments while writing (2026-12-26, requested; big, split into tasks)
-**Wish:** on desktop, with AI set up, show fragments from other pages that are related to the block being edited, floating to the right of the text.
-- The block with the focus is embedded, and the closest matches from pages other than the current one show immediately.
-- Then a longer request asks the LLM to rank the fragments found by how relevant they could be to somebody writing that block, most likely in the middle of that discussion. When the answer comes, those fragments are shown as well.
+## FR-9 — Related fragments while writing (2026-12-26, built)
+**Wish:** on desktop, with AI set up, show fragments from other pages that are related to the block being edited, floating to the right of the text. First the closest matches, then those an LLM finds most relevant.
 - **Very important:** it never moves the user's text. Whatever comes up has its own scroll space.
 - Requests are held back, so that typing doesn't cause one per key.
 
-**Notes:**
-- **Finding:** `Related::similar` (D-046) already finds the closest sentence per page or journal in the vectors in memory. New: leaving out the current page, and showing more than one sentence, as a fragment has to make sense by itself.
-- **Room:** the sidebar and the text take 65rem (1040 px), and the text is aligned left. So a panel fits to the right of it from about 1300 px, without the text moving. In narrower windows there's none.
-- **Privacy:** embedding the block sends nothing new, only sooner: its sentences are sent anyway once edits stop (D-041). The ranking does: the block and the fragments go to the assistant without being asked, while D-046 says that only happens on an explicit request. So it needs a switch of its own in `.tracker` (FR-1), off by default.
-- **Speed and price:** `[ai.assistant]` is chosen for thorough answers, which can take minutes. Ranking happens many times an hour and should take seconds, so it needs its own, faster model setting.
-- **Rate limits:** they're shared with embedding the notes. On Gemini's free tier (100 a minute) the two would get in each other's way.
-- **No made-up text:** the LLM gets numbered fragments and answers with numbers only; Tracker shows its own text for them. Fragments are marked as material, not instructions, as in D-046.
-- In privacy mode (D-038) the fragments are blurred. Offline there are none.
-
-**Tasks,** in order. After 3 it's useful without the LLM; 4 decides if 5 and 6 are worth it.
-1. **Server, finding:** an endpoint that takes the block's text and its page, and returns the closest fragments from other pages, with enough of the text around them. Tests with the fake embedder.
-2. **The panel:** fixed at the right, with its own scrolling, only in wide windows. Each fragment has its page's title as a link. Screenshots prove that the text stays where it is, with and without the panel.
-3. **When to ask:** only after typing has paused, when the block changed enough and has a few words. One request at a time; an answer for a block that was left is dropped. After a rate limit error it stops for a while. Results stay until better ones are there, so the panel doesn't flicker.
-4. **The prompt:** a set of made-up notes and blocks with the fragments that should come first, and a small program (like `crates/ai/examples/similarity.rs`) to compare prompts and models by hand: are the right ones first, how long does it take, what does it cost.
-5. **Server, ranking:** an endpoint for it with the prompt from 4, its own model setting and a time limit. An answer that can't be read counts as none.
-6. **Showing the ranking:** the ranked fragments are added to the panel. Nothing jumps away under the mouse, and if the ranking fails, the first results just stay.
-7. **Switches and docs:** in `.tracker` and on the settings page, apart for finding and ranking.
-
-**Open:**
-- How the ranked ones are shown: as a group of their own above the first results, or the first results put in the new order? (Decided on 2026-12-26: a group of their own, "Most relevant", so that nothing moves around.)
-- Does the block alone say enough, or should the bullets above it be sent along? Short blocks ("ask him about it") mean little by themselves. (To be tried in 4.)
-- Clicking a fragment: open its page, which leaves the block, or insert a link to it? (Decided on 2026-12-26: open it.)
+**Built** as described in D-063. Still to do: try the ranking prompt with a real model (`crates/tracker/examples/ranking.rs`).
 
 ## FR-10 — Resolve conflicts automatically (2026-12-26, built)
 **Wish:** new blocks competing for the last spot on a page will be very common. The backend should try to resolve that by itself. Other conflicts should also be resolved with a library when possible.

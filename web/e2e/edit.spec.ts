@@ -543,3 +543,49 @@ test('drag a block by its dot, and undo', async ({ page }, info) => {
   await expect(page.getByRole('button', { name: 'Undo the last change' })).toHaveCount(0)
   await expect.poll(content).toBe(before)
 })
+
+test('related notes show next to the text, and never move it', async ({ page, isMobile }, info) => {
+  test.skip(isMobile, 'only in wide windows')
+  // The provider is replaced here; crates/tracker/tests/related.rs tests the server.
+  const fragment = (title: string, breadcrumbs: string[], text: string) => ({
+    title,
+    kind: 'page',
+    journal_date: null,
+    blocks: [{ line: 1, breadcrumbs, text, properties: [] }],
+  })
+  const long = 'The plumber needs the size of the sink two weeks ahead. '.repeat(8)
+  const found = [
+    fragment('Budget', ['Renovation'], '14,000 left for the kitchen, without the appliances'),
+    fragment('Kitchen', [], 'Decided on the **oak** worktop, the stone one is too heavy, see [[Budget]]'),
+    fragment('Plumber', ['Calls', 'November'], long),
+    ...Array.from({ length: 6 }, (_, i) => fragment(`Quote ${i + 1}`, [], 'Asked for a price')),
+  ]
+  await page.route('**/api/ai', (r) => r.fulfill({ json: { assistant: false, embeddings: true, fragments: true, ranking: true } }))
+  await page.route('**/api/fragments', (r) => r.fulfill({ json: found }))
+  await page.route('**/api/ranking', (r) => r.fulfill({ json: [1, 2] }))
+  await page.setViewportSize({ width: 1500, height: 800 })
+  const title = pageName(info, 'Fragments')
+  await put(page.request, title, '- Kitchen\n\t- Order the worktop\n- Something else\n')
+  await page.goto(url(title))
+  await block(page, 'Order the worktop').click()
+  const text = page.locator('.blocks.root')
+  const [before, width] = [await text.boundingBox(), await page.evaluate(() => document.documentElement.scrollWidth)]
+  await page.keyboard.type(' this week or wait')
+  const panel = page.getByRole('complementary', { name: 'Related notes' })
+  await expect(panel.getByRole('heading', { name: 'Most relevant' })).toBeVisible()
+  expect(await text.boundingBox()).toEqual(before)
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth, scrollY])).toEqual([width, 0])
+  await expect(editor(page)).toBeFocused()
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  // Without the sidebar, which lists the other projects' pages.
+  const clip = { x: 225, y: 0, width: 1275, height: 800 }
+  await expect(page).toHaveScreenshot('fragments.png', { clip })
+
+  // It scrolls by itself, and a click opens the page.
+  await panel.hover()
+  await page.mouse.wheel(0, 2000)
+  await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  await panel.getByText('Asked for a price').last().click()
+  await expect(page).toHaveURL(/Quote%206/)
+})

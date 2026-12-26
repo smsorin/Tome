@@ -61,7 +61,8 @@ async fn changes_take_effect_at_once() {
     assert_eq!(settings["form"], form);
     let file = dir.path().join(".tracker");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
-    let features = json!({"assistant": false, "embeddings": true});
+    let features =
+        json!({"assistant": false, "embeddings": true, "fragments": true, "ranking": false});
     assert_eq!(get(&state, "/api/ai").await, features);
 
     // It's versioned with the notes, so it's committed like them.
@@ -77,7 +78,8 @@ async fn changes_take_effect_at_once() {
 
     let (status, settings) = put(&state, text, json!({ "text": "# Off\n" })).await;
     assert_eq!((status, &settings["text"]), (200, &json!("# Off\n")));
-    let features = json!({"assistant": false, "embeddings": false});
+    let features =
+        json!({"assistant": false, "embeddings": false, "fragments": false, "ranking": false});
     assert_eq!(get(&state, "/api/ai").await, features);
 }
 

@@ -30,6 +30,10 @@ pub struct SettingsForm {
     pub embeddings: ModelForm,
     /// From 0 to 1.
     pub min_similarity: f32,
+    /// Show fragments of other notes while writing (D-063).
+    pub fragments: bool,
+    /// Rank them.
+    pub ranking: ModelForm,
     /// Correct misspellings (D-061).
     pub spelling: bool,
     /// More words that are right.
@@ -50,6 +54,8 @@ pub struct ModelForm {
 pub struct ProviderInfo {
     pub name: String,
     pub default_model: String,
+    /// For ranking.
+    pub default_quick_model: String,
     /// `None`: it has no embeddings.
     pub default_embedding_model: Option<String>,
     /// The environment variable for its API key, and whether that's set.
@@ -95,18 +101,23 @@ pub enum SettingsError {
     Other(#[from] anyhow::Error),
 }
 
+impl ModelForm {
+    fn new(config: Option<&crate::config::ModelConfig>) -> Self {
+        Self {
+            on: config.is_some_and(|c| c.enabled),
+            provider: config
+                .map_or(ai::Provider::Claude, |c| c.provider)
+                .to_string(),
+            model: config.and_then(|c| c.model.clone()),
+        }
+    }
+}
+
 impl SettingsForm {
     fn new(config: &Config) -> Self {
         let (assistant, embeddings) = (&config.ai.assistant, &config.ai.embeddings);
         Self {
-            assistant: ModelForm {
-                on: assistant.as_ref().is_some_and(|c| c.enabled),
-                provider: assistant
-                    .as_ref()
-                    .map_or(ai::Provider::Claude, |c| c.provider)
-                    .to_string(),
-                model: assistant.as_ref().and_then(|c| c.model.clone()),
-            },
+            assistant: ModelForm::new(assistant.as_ref()),
             embeddings: ModelForm {
                 on: embeddings.as_ref().is_some_and(|c| c.enabled),
                 provider: embeddings
@@ -118,6 +129,8 @@ impl SettingsForm {
             min_similarity: embeddings
                 .as_ref()
                 .map_or(crate::related::MIN_SIMILARITY, |c| c.min_similarity),
+            fragments: config.ai.fragments.enabled,
+            ranking: ModelForm::new(config.ai.ranking.as_ref()),
             spelling: config.spelling.enabled,
             words: config.spelling.words.clone(),
         }
@@ -140,6 +153,14 @@ impl SettingsForm {
             // By its shortest text: 0.62 as f32 is 0.6200000047 as f64.
             let number: f64 = self.min_similarity.to_string().parse().expect("a number");
             set(table, "min_similarity", number.into());
+        }
+        if self.fragments != old.fragments
+            && let Some(table) = section(&mut doc, &["ai", "fragments"], true)
+        {
+            set(table, "enabled", self.fragments.into());
+        }
+        if self.ranking != old.ranking {
+            set_model(&mut doc, "ranking", &self.ranking, &old.ranking);
         }
         if (self.spelling, &self.words) != (old.spelling, &old.words)
             && let Some(table) = section(&mut doc, &["spelling"], true)
@@ -220,6 +241,7 @@ impl AppState {
         let providers = ai::Provider::ALL.map(|p| ProviderInfo {
             name: p.to_string(),
             default_model: p.default_model().into(),
+            default_quick_model: p.default_quick_model().into(),
             default_embedding_model: p.default_embedding_model().map(Into::into),
             key_variable: p.key_variable().into(),
             has_key: (self.env)(p.key_variable()).is_some_and(|key| !key.is_empty()),
@@ -346,6 +368,21 @@ provider   =   \"gemini\"
             "{text}"
         );
         assert!(!text.contains("[ai]"), "{text}");
+    }
+
+    #[test]
+    fn changes_what_is_shown_while_writing() {
+        let mut new = form(COMMENTED);
+        assert!(new.fragments && !new.ranking.on);
+        new.fragments = false;
+        new.ranking.on = true;
+        let text = new.apply(COMMENTED).unwrap();
+        assert_eq!(form(&text), new, "{text}");
+        assert!(text.contains("[ai.fragments]\nenabled = false\n"), "{text}");
+        assert!(
+            text.contains("[ai.ranking]\nprovider = \"claude\"\n"),
+            "{text}"
+        );
     }
 
     #[test]

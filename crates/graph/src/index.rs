@@ -97,6 +97,18 @@ impl Index {
         self.reindex();
     }
 
+    /// The block on page `title` that has the passage `sentence` (see
+    /// [`crate::passages`]). If it's the page's name, its first block.
+    pub fn block_saying(&self, title: &str, sentence: &str) -> Option<BacklinkGroup> {
+        let page = self.resolve(title)?;
+        let blocks = &page.parsed.blocks;
+        let block = blocks
+            .iter()
+            .position(|b| crate::passages::says(&b.text, sentence))
+            .or_else(|| blocks.iter().position(|b| !b.text.is_empty()))?;
+        Some(group_of(page, [Some(block)]))
+    }
+
     /// Drops the page at `path` (moved to `done/`).
     pub fn remove(&mut self, path: &str) {
         self.pages.retain(|p| p.summary.path != path);
@@ -471,6 +483,23 @@ mod tests {
         );
         assert_eq!(mentioned(&idx, "Alpha").as_deref(), Some("2026-12-30"));
         assert_eq!(mentioned(&idx, "Beta").as_deref(), Some("2026-12-20"));
+    }
+
+    #[test]
+    fn finds_the_block_with_a_sentence() {
+        let content = "- \n- First\n\t- Fed an **elephant**. Rested\n";
+        let empty = (page("Empty", PageKind::Page, None), String::new());
+        let index = Index::build([(page("Zoo", PageKind::Page, None), content.into()), empty]);
+        let group = index.block_saying("zoo", "Rested").unwrap();
+        assert_eq!(group.title, "Zoo");
+        assert_eq!(group.blocks[0].text, "Fed an **elephant**. Rested");
+        assert_eq!(group.blocks[0].breadcrumbs, ["First"]);
+        assert_eq!(
+            index.block_saying("Zoo", "Zoo").unwrap().blocks[0].text,
+            "First"
+        );
+        assert!(index.block_saying("Empty", "Empty").is_none());
+        assert!(index.block_saying("Gone", "Rested").is_none());
     }
 
     #[test]
