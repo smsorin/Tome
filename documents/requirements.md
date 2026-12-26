@@ -28,7 +28,7 @@ IDs are for cross-referencing in issues and commits.
 - **R6** Name matching is case-insensitive, and aliases (`alias::` property) resolve to the same page.
 - **R7** When editing, typing `[[` or `#` gives autocomplete over existing page names.
 - **R9** The same autocomplete also suggests pages close in meaning to what's typed (`#gifts` → `Christmas`), below the matches by name and on a different background. Needs embeddings to be set up and the server to be reachable. *(Done, D-041.)*
-- **R8** Renaming a page optionally rewrites references to it. Post-MVP, but the index must support it.
+- **R8** Renaming a page rewrites the references to it. *(Not built yet, FR-8.)*
 
 ## Journal
 - **J1** A **Today** button that's always visible (header on mobile, sidebar on desktop). It opens today's journal **immediately**, with the cursor in a new empty block at the end, ready to type. Journal pages are small, so this must feel instant.
