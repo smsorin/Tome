@@ -400,6 +400,38 @@ async fn overlapping_stale_edits_leave_conflict_markers() {
 }
 
 #[tokio::test]
+async fn stale_edits_of_the_same_spot_are_all_kept() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let page = get_json(&app, "/api/pages/2026%2F12%2F24").await;
+    let original = page["content"].as_str().unwrap();
+    let add = async |text: &str| {
+        let ours = format!("{original}- {text}\n");
+        save(&app, "2026%2F12%2F24", &ours, &page["version"]).await
+    };
+    add("from the phone").await;
+    let result = add("from the laptop").await;
+    assert_eq!(result["merged"], true);
+    assert_eq!(result["conflict"], false);
+    let both = format!("{original}- from the phone\n- from the laptop\n");
+    assert_eq!(result["content"], both);
+
+    // The same words: both versions, and it says so.
+    let edit = async |text: &str| {
+        let ours = both.replace("from the phone", text);
+        save(&app, "2026%2F12%2F24", &ours, &result["version"]).await
+    };
+    edit("from the train").await;
+    let result = edit("from the bus").await;
+    assert_eq!(result["conflict"], true);
+    let content = result["content"].as_str().unwrap();
+    assert!(
+        content.ends_with("- from the train\n- from the bus\n- from the laptop\n"),
+        "{content}"
+    );
+}
+
+#[tokio::test]
 async fn editing_a_missing_page_creates_its_file() {
     let dir = common::fixture_repo();
     let app = app(dir.path());

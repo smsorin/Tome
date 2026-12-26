@@ -1013,6 +1013,12 @@ describe('PageView editing', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Saved (merged with changes made elsewhere)')
     expect((await editor()).state.doc.toString()).toBe('a!')
 
+    reply = { content: '- theirs\n- a!?\n', merged: true, conflict: true }
+    type(await editor(), '?')
+    const notice = 'Saved. Also changed elsewhere: both versions kept'
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(notice), { timeout: 2500 })
+    expect(screen.queryByRole('region', { name: 'Conflict' })).toBeNull()
+
     reply = { content: conflicted, merged: true, conflict: true }
     type(await editor(), '!')
     await press(await editor(), 'Escape')

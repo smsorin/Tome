@@ -186,8 +186,9 @@ main.denied { margin: 4rem auto 0; }
   border-radius: 6px;
   padding: 0.75rem 1rem;
 }
-.save-status { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
-.save-status.error { color: #c0392b; white-space: normal; }
+/* Long ones wrap, to leave room for the title on phones. */
+.save-status { max-width: 45%; font-size: 0.8rem; color: var(--muted); text-align: right; }
+.save-status.error { color: #c0392b; }
 .conflict-banner {
   border: 1px solid var(--line);
   border-left: 4px solid #c0392b;

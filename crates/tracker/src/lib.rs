@@ -5,6 +5,7 @@ mod assets;
 pub mod cli;
 pub mod config;
 pub mod devices;
+pub mod merge;
 pub mod mount;
 pub mod related;
 pub mod search;
@@ -79,7 +80,8 @@ pub struct SaveResult {
     pub path: Option<String>,
     /// The edit was merged with changes made elsewhere.
     pub merged: bool,
-    /// The merge conflicted: `content` holds conflict markers.
+    /// The merge left something to look at: two versions of a block, one that
+    /// was removed and is back, or conflict markers in `content`.
     pub conflict: bool,
     /// The task banner for `content` (`None` if the page isn't a task).
     pub task: Option<graph::TaskInfo>,
@@ -134,8 +136,8 @@ impl AppState {
     ///
     /// If the file hasn't changed since then, the content is written as is.
     /// Otherwise it's merged with the current file: the client's changes
-    /// are applied on top of what's there now, and overlapping changes
-    /// leave conflict markers (D-011, D-026).
+    /// are applied on top of what's there now, and where they overlap, both
+    /// versions are kept (D-011, D-026, D-055).
     pub fn save(&self, name: &str, req: &SaveRequest) -> Result<SaveResult, SaveError> {
         let _guard = self.writes.lock().expect("write lock poisoned");
         let path = self
@@ -172,7 +174,7 @@ impl AppState {
             (req.content.clone(), false, false)
         } else {
             let theirs = current.as_deref().unwrap_or("");
-            let m = write::merge(base.as_deref().unwrap_or(""), &req.content, theirs);
+            let m = merge::merge(base.as_deref().unwrap_or(""), &req.content, theirs);
             (m.content, true, m.conflict)
         };
 

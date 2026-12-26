@@ -21,7 +21,8 @@ path: string | null,
  */
 merged: boolean, 
 /**
- * The merge conflicted: `content` holds conflict markers.
+ * The merge left something to look at: two versions of a block, one that
+ * was removed and is back, or conflict markers in `content`.
  */
 conflict: boolean, 
 /**

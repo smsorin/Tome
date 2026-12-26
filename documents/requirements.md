@@ -84,7 +84,7 @@ IDs are for cross-referencing in issues and commits.
 - **O4** Locally cache the pages/journals that have been viewed (and maybe the last N days of journals plus the page-name list for autocomplete). *(Done: viewed pages, the last 14 days of journals, the page list and tasks; D-030.)*
 - **O5** Offline edits (journals first and foremost, but any cached page) are queued locally and synced when back online, on Android also with the app closed (best effort). *(Done, D-031, D-049.)*
 - **O6** Clear UI indication of the online/offline state and of pending unsynced changes. *(Done, D-030, D-031.)*
-- **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost. *(Done: a notice per conflicted page; D-031.)*
+- **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost. Blocks added on two devices in the same place are all kept without asking. *(Done: a notice per conflicted page; D-031, D-055.)*
 
 ## Version control
 - **V1** The backend auto-commits UI changes in batches: a commit after **10 minutes idle** or **1 hour of continuous editing**, whichever comes first. The commit message lists the files edited in Tracker. The commit takes everything in the working copy, but changes made outside Tracker don't start one (D-052). *(Not built yet, FR-3.)*

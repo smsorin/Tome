@@ -175,6 +175,24 @@ pub fn parse_page(content: &str) -> ParsedPage {
     }
 }
 
+/// The 0-based lines on which a block's bullet is. What's before the first one
+/// is the page's header.
+pub fn block_lines(content: &str) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut fence = None;
+    for (i, line) in content.lines().enumerate() {
+        let text = match bullet(line) {
+            Some((_, rest)) if fence.is_none() => {
+                starts.push(i);
+                rest
+            }
+            _ => line,
+        };
+        fence = update_fence(fence, text);
+    }
+    starts
+}
+
 /// Splits a bullet line into (indentation, content after `- `).
 fn bullet(line: &str) -> Option<(&str, &str)> {
     let rest = line.trim_start_matches([' ', '\t']);
@@ -418,6 +436,13 @@ fn bracket(line: &str, start: usize) -> Option<(String, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_lines_of_blocks() {
+        let page = "a:: b\n\n- x\n  more\n  ```\n  - code\n  ```\n\t-\n- ~~~\n- code\n";
+        assert_eq!(block_lines(page), [2, 7, 8]);
+        assert_eq!(block_lines("Text\n"), [0; 0]);
+    }
     use std::path::Path;
 
     #[test]

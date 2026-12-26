@@ -56,9 +56,10 @@ When the app is shown again or reconnects, it sends what's waiting and reloads t
 ### Merge path (D-026)
 Given `base_version` B, the client's content for file F, and the current file on disk:
 1. Read F at B with `jj file show -r B` (missing at B = empty). Old working-copy commit ids stay readable after jj rewrites them, and reading doesn't change the repo.
-2. Three-way merge in the server: base = F at B, ours = the client's content, theirs = F on disk (diff3, git's rules).
+2. Three-way merge in the server: base = F at B, ours = the client's content, theirs = F on disk (diff3, git's rules). What conflicts by line is merged by block, and then by word (D-055).
 3. **Clean** → write the result and ack with the new version.
-   **Conflict** → write the result with git-style markers (`<<<<<<< your edit` … `=======` … `>>>>>>> saved version`). The UI shows a conflict banner and the raw editor until the user removes the markers. The conflicted text is committed like any other change.
+   **Both versions kept** (the same words changed on both sides, or a block edited on one and removed on the other) → written as blocks, with a notice in the UI.
+   **Conflict** in what isn't a block → write the result with git-style markers (`<<<<<<< your edit` … `=======` … `>>>>>>> saved version`). The UI shows a conflict banner and the raw editor until the user removes the markers. The conflicted text is committed like any other change.
 
 An unknown base version (e.g. garbage-collected) is rejected with HTTP 409, and the client asks for a reload. Writes are serialized in the server.
 

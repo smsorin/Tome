@@ -353,11 +353,30 @@ test('edits made elsewhere meanwhile are merged', async ({ page }, info) => {
   await shot(page, 'edit-merged.png')
 })
 
+test('both versions of a block are kept, with a notice', async ({ page }, info) => {
+  const title = pageName(info, 'Edit twice')
+  await put(page.request, title, '- Meet on Monday\n- Untouched\n')
+  await page.goto(url(title))
+  await expect(block(page, 'Meet on Monday')).toBeVisible()
+  await put(page.request, title, '- Meet on Friday\n- Untouched\n- Added elsewhere\n')
+
+  await block(page, 'Meet on Monday').click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 'Monday'.length; i++) await page.keyboard.press('Backspace')
+  await page.keyboard.type('Tuesday')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('status')).toHaveText('Saved. Also changed elsewhere: both versions kept')
+  await expect(block(page, 'Meet on Friday')).toBeVisible()
+  await expect(block(page, 'Meet on Tuesday')).toBeVisible()
+  await shot(page, 'edit-both-versions.png')
+})
+
 test('conflicting edits are shown with a banner', async ({ page }, info) => {
   const title = pageName(info, 'Edit conflict')
-  const { version } = await put(page.request, title, '- Original\n')
-  await put(page.request, title, '- Changed on the phone\n', version)
-  await put(page.request, title, '- Changed on the laptop\n', version)
+  const { version } = await put(page.request, title, 'owner:: nobody\n\n- Original\n')
+  // Markers are only left where there's no block to keep twice.
+  await put(page.request, title, 'owner:: the phone\n\n- Original\n', version)
+  await put(page.request, title, 'owner:: the laptop\n\n- Original\n', version)
   await page.goto(url(title))
   await expect(page.getByRole('region', { name: 'Conflict' })).toBeVisible()
   await shot(page, 'edit-conflict.png')
