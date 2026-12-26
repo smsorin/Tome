@@ -237,7 +237,7 @@ fn a_mistake_in_the_config_file_is_reported() {
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains(".tracker line 1: unknown field `asistant`"),
+        stderr.contains(".tracker line 1: unknown field, expected"),
         "{stderr}"
     );
 }

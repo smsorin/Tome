@@ -90,7 +90,7 @@ async fn mistakes_are_refused_with_the_reason() {
     let (status, body) = put(&state, "", json!({ "text": "[ai]\nx = 1" })).await;
     assert_eq!(status, 400);
     let error = body["error"].as_str().unwrap();
-    assert!(error.contains("line 2: unknown field `x`"), "{error}");
+    assert!(error.contains("line 2: unknown field, expected"), "{error}");
     assert!(!dir.path().join(".tracker").exists());
 
     // Changed by something else meanwhile, and with a mistake.

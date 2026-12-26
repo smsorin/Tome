@@ -129,6 +129,19 @@ pub struct Services {
     pub words: Option<HashSet<String>>,
 }
 
+/// Leaves out what the file says from serde's "unknown field `x`, expected
+/// `y`" and the like, and keeps what was expected: `x` could be a key.
+fn without_found(message: &str) -> String {
+    // The last one, as what was found can contain anything.
+    match message.rsplit_once(", expected ") {
+        Some((found, expected)) => {
+            let problem = found.split(['`', '"']).next().unwrap_or_default();
+            format!("{}, expected {expected}", problem.trim_end())
+        }
+        None => message.to_owned(),
+    }
+}
+
 impl Config {
     /// The text of `.tracker` in `root`, if there is one.
     pub fn read(root: &Path) -> anyhow::Result<Option<String>> {
@@ -147,7 +160,7 @@ impl Config {
             // key put here by mistake, and this ends up in logs.
             let start = e.span().map_or(0, |span| span.start);
             let line = text[..start].matches('\n').count() + 1;
-            format!("line {line}: {}", e.message())
+            format!("line {line}: {}", without_found(e.message()))
         })
     }
 
@@ -274,24 +287,61 @@ mod tests {
 
     #[test]
     fn mistakes_are_errors_that_do_not_quote_the_file() {
+        let fields = "expected one of `enabled`, `provider`, `model`";
+        let providers = "expected `claude` or `gemini`";
         for (text, expected) in [
+            // A key can end up as any part of the file.
             (
                 "[ai.assistant]\nprovider = \"claude\"\napi_key = \"sk-secret\"",
-                "line 3: unknown field `api_key`",
+                format!("line 3: unknown field, {fields}"),
             ),
             (
-                "[ai.assistant]\nprovider = \"eliza\"",
-                "line 2: unknown variant `eliza`",
+                "[ai.assistant]\nsk-secret = 1",
+                format!("line 2: unknown field, {fields}"),
+            ),
+            (
+                "[ai.assistant]\nprovider = \"sk-secret\"",
+                format!("line 2: unknown variant, {providers}"),
+            ),
+            (
+                "[ai.assistant]\nprovider = \"a, expected sk-secret\"",
+                format!("line 2: unknown variant, {providers}"),
+            ),
+            (
+                "[ai.assistant]\nprovider = \"claude\"\nenabled = \"sk-secret\"",
+                "line 3: invalid type: string, expected a boolean".into(),
+            ),
+            (
+                "[spelling]\nenabled = 123456",
+                "line 2: invalid type: integer, expected a boolean".into(),
+            ),
+            // These name only the setting.
+            (
+                "[ai.assistant]\nmodel = \"sk-secret\"",
+                "line 1: missing field `provider`".into(),
             ),
             (
                 "[ai.embeddings]\nprovider = \"gemini\"\nmin_similarity = 50",
-                "line 3: min_similarity must be from 0 to 1",
+                "line 3: min_similarity must be from 0 to 1".into(),
             ),
-            ("[ia]", "line 1: unknown field `ia`"),
+            (
+                "[ia]",
+                "line 1: unknown field, expected `ai` or `spelling`".into(),
+            ),
         ] {
             let err = load(text).unwrap_err().to_string();
-            assert!(err.contains(expected), "{err}");
-            assert!(!err.contains("sk-secret"), "{err}");
+            assert!(err.ends_with(&expected), "{err}");
+            assert!(!err.contains("secret") && !err.contains("123456"), "{err}");
+        }
+        // Not valid TOML at all.
+        for text in [
+            "sk-secret",
+            "a = sk-secret",
+            "a = \"sk-secret",
+            "sk-secret = 1\nsk-secret = 2",
+        ] {
+            let err = load(text).unwrap_err().to_string();
+            assert!(!err.contains("secret"), "{err}");
         }
     }
 
