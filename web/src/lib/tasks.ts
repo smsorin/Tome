@@ -23,6 +23,9 @@ export const REASON_LABEL: Record<AttentionReason, string> = {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
+/** How many others wait for a task; null for none (or not known, in older offline copies). */
+export const blocksLabel = (blocks: number | undefined): string | null => (blocks ? `Blocks ${plural(blocks, 'other')}` : null)
+
 /** "due today", "in 3 days", "2 days overdue". Null without a valid deadline. */
 export function relativeDeadline(task: TaskInfo): string | null {
   const d = task.days_left

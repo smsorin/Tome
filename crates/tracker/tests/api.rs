@@ -240,6 +240,9 @@ async fn lists_open_tasks_split_by_attention() {
     assert_eq!(titles("waiting"), ["Write report", "Plan trip"]);
     assert_eq!(titles("blocked"), ["Paint the fence"]);
     assert_eq!(titles("sparks"), ["Build a treehouse"]);
+    // The treehouse waits for the fence, which waits for Bob.
+    assert_eq!(tasks["blocked"][0]["blocks"], 1);
+    assert_eq!(tasks["sparks"][0]["blocks"], 0);
     assert_eq!(
         tasks["blocked"][0]["task"]["blocker"],
         "[[Bob]] still has the ladder"

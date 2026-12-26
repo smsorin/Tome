@@ -10,6 +10,7 @@ const list: TaskList = {
   attention: [
     {
       title: 'Renew passport',
+      blocks: 0,
       task: {
         kind: 'task',
         state: 'attention',
@@ -22,23 +23,26 @@ const list: TaskList = {
     },
     {
       title: 'Fix bike',
+      blocks: 0,
       task: { kind: 'task', state: 'attention', next: null, blocker: null, deadline: null, days_left: null, reasons: ['no_next_step', 'no_deadline'] },
     },
   ],
   waiting: [
     {
       title: 'Plan trip',
+      blocks: 0,
       task: { kind: 'task', state: 'waiting', next: 'Wait for Bob', blocker: null, deadline: '2027-01-10', days_left: 17, reasons: [] },
     },
   ],
   blocked: [
     {
       title: 'Paint',
+      blocks: 3,
       task: { kind: 'task', state: 'blocked', next: 'Pick a color', blocker: '[[Bob]] has the ladder', deadline: null, days_left: null, reasons: [] },
     },
   ],
   sparks: [
-    { title: 'Treehouse', task: { kind: 'spark', state: 'idea', next: null, blocker: null, deadline: null, days_left: null, reasons: [] } },
+    { title: 'Treehouse', blocks: 0, task: { kind: 'spark', state: 'idea', next: null, blocker: null, deadline: null, days_left: null, reasons: [] } },
   ],
 }
 
@@ -79,6 +83,8 @@ describe('TasksPage', () => {
     const blocked = screen.getByRole('heading', { name: /Blocked/ }).closest('section')!
     expect(blocked).toHaveTextContent('Blocked by Bob has the ladder')
     expect(blocked).toHaveTextContent('Pick a color')
+    expect(within(blocked).getByText('Blocks 3 others')).toBeInTheDocument()
+    expect(document.querySelectorAll('.task-blocks')).toHaveLength(1)
     expect(within(blocked).getByRole('link', { name: 'Bob' })).toBeInTheDocument()
 
     const sparks = screen.getByRole('heading', { name: /Sparks/ }).closest('section')!
@@ -89,7 +95,7 @@ describe('TasksPage', () => {
 
   it('labels sparks listed among the tasks that need attention', async () => {
     const late: TaskInfo = { ...list.sparks[0].task, state: 'attention', deadline: '2026-12-20', days_left: -4, reasons: ['deadline_passed'] }
-    mockFetch({ '/api/tasks': { ...list, attention: [{ title: 'Treehouse', task: late }], sparks: [] } })
+    mockFetch({ '/api/tasks': { ...list, attention: [{ title: 'Treehouse', blocks: 0, task: late }], sparks: [] } })
     render(TasksPage)
     const attention = (await screen.findByRole('heading', { name: /Needs attention/ })).closest('section')!
     expect(within(attention).getByText('SPARK')).toBeInTheDocument()

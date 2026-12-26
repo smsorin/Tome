@@ -31,6 +31,7 @@ const alphaView: PageData = {
   color: null,
   aliases: [],
   task: null,
+  blocks: 0,
   content: '- hello [[World]]\n',
   backlinks: [],
 }
