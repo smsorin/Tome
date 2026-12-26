@@ -57,8 +57,10 @@ What the user has asked for and isn't built yet. **Wish** is what was asked; **N
 ## FR-5 — Never change what the user is editing (2026-12-26, requested; a bug)
 **Wish:** something keeps changing the page while a block is being edited. That's a general no-no: what has the user's focus only changes by what the user does (a key, a click on a suggestion). Fixes can be made once the focus has left the block.
 
-**Notes:** found by reading the code, not reproduced yet. While editing, the page is replaced when:
-- a save was merged with a change made elsewhere (another tab or device, LogSeq): the editor is made anew, with the cursor where editing began. D-027 allows this; the wish overrules it.
+The user sees it as new lines being eaten.
+
+**Notes:** while editing, the page is replaced when:
+- a save was merged with a change made elsewhere (another tab or device, LogSeq): the editor is made anew, with the cursor where editing began. **Reproduced** (2026-12-26): with another block changed elsewhere, new lines typed at the end of a block disappear about a second later, and the cursor jumps. Without a change elsewhere, autosave leaves the text and the cursor alone. (It did eat new lines until 2026-12-25 09:40, commit 510f9676.) D-027 allows this; the wish overrules it.
 - that merge conflicts: the page switches to the raw view with the conflict markers.
 - the app is shown again while the raw view has the focus but nothing is unsaved (D-049).
 - the page list can't be loaded: the error is shown instead of the page.
@@ -164,7 +166,7 @@ What it takes:
 - The merge is one function on the server (`crates/tracker/src/write.rs`), so this needs no change to saving, the outbox or the app.
 - Proposed, each step only for what the one before leaves in conflict:
   1. **By line,** as now.
-  2. **By block:** Tracker knows the blocks. Blocks added in the same place on both sides are all kept, and edits of different blocks don't conflict. Small enough to write ourselves.
+  2. **By block:** Tracker knows the blocks. Blocks added in the same place on both sides are all kept, in any order (the user's choice; the one saved first goes first), and edits of different blocks don't conflict. Small enough to write ourselves.
   3. **By word, in one block:** a library. `reconcile-text` merges words, needs only the three texts and never leaves markers. It's young (0.x), so its licence, dependencies and results are to be checked first.
   4. **Markers,** as now, for what's left.
 - A word merge can give a sentence nobody wrote, without anybody noticing. So real overlaps (the same words changed on both sides, or a block edited on one side and deleted on the other) should stay conflicts.
@@ -172,5 +174,4 @@ What it takes:
 - Fewer conflicts also make FR-5 easier, and the pages an offline device sends after a rename (FR-8).
 
 **Open:**
-- Of two blocks added in the same spot, which comes first? (Proposed: the one that was saved first, so what's already on the page doesn't move.)
 - The same words changed on both sides: keep the markers, or keep both versions as two blocks? (Proposed: two blocks under each other, with a notice, as markers turn the whole page raw.)
