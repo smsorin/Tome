@@ -442,7 +442,7 @@ test('delete joins blocks, a click below adds one, and leaving removes empty one
 
 test("Today opens today's journal ready to type", async ({ page, isMobile }) => {
   await page.goto('/')
-  await page.locator(isMobile ? '.topbar' : '.sidebar').getByRole('link', { name: 'Today' }).click()
+  await page.locator(isMobile ? '.topbar' : '.sidebar').getByRole('link', { name: 'Today', exact: true }).click()
   await expect(page).toHaveURL(/\/today$/)
   await expect(page.getByRole('heading', { level: 1, name: '2026/12/24' })).toBeVisible()
   await expect(editor(page)).toBeFocused()
