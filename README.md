@@ -32,6 +32,7 @@ make coverage     # coverage (Rust + frontend), fails below 95% lines
 make visual       # Playwright screenshot tests (desktop/mobile × light/dark)
 make visual-update  # re-record screenshot baselines (review the diff first!)
 make check        # all of the above + clippy + rustfmt
+make clean        # delete build output, reports, Docker packages and the scratch graph
 ```
 `cargo test` also regenerates the TypeScript API types in `web/src/lib/bindings/` (from Rust via ts-rs). Commit them along with the Rust change.
 

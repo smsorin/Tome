@@ -3,7 +3,7 @@ export PATH := $(HOME)/.cargo/bin:$(PATH)
 
 DEV_GRAPH := target/dev-graph
 
-.PHONY: help web build test coverage visual visual-prereqs visual-update check dev-graph dev-server dev-web clean-dev-graph docker docker-test docker-package
+.PHONY: help web build test coverage visual visual-prereqs visual-update check dev-graph dev-server dev-web clean clean-dev-graph docker docker-test docker-package
 
 help:
 	@echo "make build       - release binary with embedded UI (target/release/tracker)"
@@ -18,6 +18,7 @@ help:
 	@echo "make docker-test - build the image and check it refuses to start without a proper notes mount"
 	@echo "make docker-package - pack the image for another machine (target/tracker-docker-VERSION-ARCH.tar.gz) and test it"
 	@echo "make dev-graph   - (re)create the scratch graph at $(DEV_GRAPH)"
+	@echo "make clean       - delete all build output, reports, Docker packages and the scratch graph (keeps web/node_modules)"
 
 web/node_modules: web/package.json
 	cd web && npm install
@@ -85,3 +86,8 @@ dev-server: $(DEV_GRAPH)
 
 dev-web: web/node_modules
 	cd web && npm run dev
+
+# Everything generated except web/node_modules, which only changes with package.json.
+# target/ also holds the packed Docker images and the scratch graph.
+clean:
+	rm -rf target web/dist web/coverage web/test-results web/playwright-report
