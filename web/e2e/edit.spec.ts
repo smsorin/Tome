@@ -52,7 +52,7 @@ test('edit blocks inline with outline keys', async ({ page }, info) => {
   )
 })
 
-test('switch a task between not started and in progress', async ({ page }, info) => {
+test('switch a task to in progress, done, and back', async ({ page }, info) => {
   const title = pageName(info, 'Edit markers')
   const content = '- LATER read a [[link]]\n- TODO write\n\t- DONE outline\n'
   await put(page.request, title, content)
@@ -70,6 +70,13 @@ test('switch a task between not started and in progress', async ({ page }, info)
 
   await page.getByRole('button', { name: 'NOW' }).click()
   await page.getByRole('button', { name: 'DOING' }).click()
+  await expect.poll(saved).toBe('- DONE read a [[link]]\n- DONE write\n\t- DONE outline\n')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await page.mouse.move(0, 0)
+  await shot(page, 'edit-markers-done.png')
+
+  await page.getByRole('button', { name: 'DONE' }).nth(0).click()
+  await page.getByRole('button', { name: 'DONE' }).nth(0).click()
   await expect.poll(saved).toBe(content)
 })
 

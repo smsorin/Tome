@@ -739,14 +739,14 @@ describe('PageView editing', () => {
     )
   })
 
-  it('switches a task marker on click, and back, without opening the editor', async () => {
+  it('switches a task marker on click, through done and back, without opening the editor', async () => {
     const content = '- LATER read\n\t- TODO [[Bob]]\n- DONE x\n'
     const fetch = mockFetch({ '/api/pages/A': simple(content), 'PUT /api/pages/A': accept() })
     render(PageView, { title: 'A' })
     const later = await screen.findByRole('button', { name: 'LATER' })
     expect(later).toHaveAttribute('title', 'Switch to NOW')
-    // Finished tasks don't switch.
-    expect(screen.queryByRole('button', { name: 'DONE' })).toBeNull()
+    // Not known what it was before.
+    expect(screen.getByRole('button', { name: 'DONE' })).toHaveAttribute('title', 'Switch to TODO')
 
     await fireEvent.click(later)
     await fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
@@ -759,7 +759,15 @@ describe('PageView editing', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'NOW' }))
     await fireEvent.click(screen.getByRole('button', { name: 'DOING' }))
     await waitFor(() => expect(puts(fetch)).toBe(2), { timeout: 2500 })
-    expect(sent(fetch, 1).content).toBe(content)
+    expect(sent(fetch, 1).content).toBe('- DONE read\n\t- DONE [[Bob]]\n- DONE x\n')
+
+    // A mistaken click: on to what it was.
+    const [read, bob] = screen.getAllByRole('button', { name: 'DONE' })
+    expect(read).toHaveAttribute('title', 'Switch to LATER')
+    await fireEvent.click(read)
+    await fireEvent.click(bob)
+    await waitFor(() => expect(puts(fetch)).toBe(3), { timeout: 2500 })
+    expect(sent(fetch, 2).content).toBe(content)
   })
 
   it('keeps the text being typed when a marker elsewhere is clicked', async () => {

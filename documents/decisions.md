@@ -145,7 +145,7 @@ Not strong security: the aim is that a guest on the same Wi-Fi can't open the jo
 - **UI:** a refused device sees only "Access denied" with its code and the command to run; no sidebar or page list. The copies kept for offline reading are deleted. Edits waiting in the outbox are kept, so they sync if the device is approved again.
 - **Not covered:** an iPhone home-screen app has its own cookies, separate from Safari, so it's approved once more after installing. Clearing a browser's site data means approving it again.
 
-## D-035 — Click a task label to start or pause it (2026-12-24, accepted)
+## D-035 — Click a task label to start or pause it (2026-12-24, accepted; amended by D-064)
 - `LATER` ↔ `NOW` and `TODO` ↔ `DOING` (M7): each naming stays in its own pair, as in LogSeq. `DONE`, `WAITING` and `CANCELED` aren't clickable; they're still changed by editing the text.
 - **No time tracking** (the user's choice): LogSeq's `:LOGBOOK:` entries are never written. Only the marker word changes in the file (E6).
 - It's an ordinary edit: autosave, the outbox and merging apply, and quick clicks are saved together.
@@ -382,3 +382,10 @@ A click on a page's title edits it. Rename or Enter does it, Escape or Cancel do
 - **The model answers with numbers only,** and Tracker shows its own text for them, so nothing made up can appear. Any other answer counts as none, and the first results stay. It has 20 seconds.
 - **Not measured with a real model:** `crates/tracker/examples/ranking.rs` tries the prompt on made-up notes, and prints the time and tokens. It needs an API key.
 - **Finding is on** with the embeddings (`[ai.fragments] enabled = false` switches it off): the block's text goes to the same provider that gets it anyway once it's saved (D-041), only sooner, and possibly before it's finished.
+
+## D-064 — Clicking a label also finishes the task (2026-12-27, accepted)
+Amends D-035, where a click only started or paused a task.
+- **The cycles** (M7): `TODO` → `DOING` → `DONE` → `TODO`, and `LATER` → `NOW` → `DONE` → `LATER`. So after a mistaken click, clicking on leads back to what it was.
+- **Both end in `DONE`,** so the file doesn't say which naming a finished block had. A different word for one of them would, but LogSeq wouldn't know it. Instead, the page remembers it (`web/src/lib/cycle.ts`) until another page is opened. A `DONE` from before that goes to `TODO`.
+- Blocks have no ids, so it's remembered by the block's first line. If that is changed while it's done, it goes to `TODO`.
+- **Colors:** `TODO` and `DOING` are blue, `LATER` and `NOW` teal, and the label is filled in while in progress.

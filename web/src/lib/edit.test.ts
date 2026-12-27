@@ -289,15 +289,19 @@ describe('helpers', () => {
 })
 
 describe('switchMarker', () => {
-  it('switches back and forth, changing only the marker', () => {
+  it('switches through done and back, changing only the marker', () => {
     const before = 'a:: b\r\n\r\n- LATER read  NOW\r\n\t- TODO x\r\n\t   odd indent\r\n\r\n- DOING'
     const now = switchMarker(before, 1)!
     expect(now).toBe(before.replace('LATER', 'NOW'))
-    expect(switchMarker(now, 1)).toBe(before)
+    const read = switchMarker(now, 1)!
+    expect(read).toBe(before.replace('LATER', 'DONE'))
+    expect(switchMarker(read, 1)).toBe(before)
     const doing = switchMarker(before, 2)!
     expect(doing).toBe(before.replace('TODO', 'DOING'))
-    expect(switchMarker(doing, 2)).toBe(before)
-    expect(switchMarker(before, 3)).toBe(before.replace('- DOING', '- TODO'))
+    const done = switchMarker(doing, 2)!
+    expect(done).toBe(before.replace('TODO', 'DONE'))
+    expect(switchMarker(done, 2)).toBe(before)
+    expect(switchMarker(before, 3)).toBe(before.replace('- DOING', '- DONE'))
   })
 
   it('finds the marker after properties and in text before the first bullet', () => {
@@ -306,7 +310,7 @@ describe('switchMarker', () => {
   })
 
   it('leaves other blocks alone', () => {
-    const c = 'p:: v\n\n- DONE a\n- plain TODO\n- LATERAL\n- x\n  TODO second line\n'
+    const c = 'p:: v\n\n- WAITING a\n- plain TODO\n- LATERAL\n- x\n  TODO second line\n'
     for (const i of segments(c).keys()) expect(switchMarker(c, i)).toBeNull()
   })
 })
