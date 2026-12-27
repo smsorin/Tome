@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "ai"
-version = "0.0.2"
+version = "1.0.0"
 dependencies = [
  "anthropic",
  "async-trait",
@@ -725,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "graph"
-version = "0.0.2"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "pulldown-cmark",
@@ -1920,7 +1920,7 @@ dependencies = [
 
 [[package]]
 name = "spell"
-version = "0.0.2"
+version = "1.0.0"
 dependencies = [
  "serde_json",
  "spellbook",
@@ -2153,7 +2153,7 @@ dependencies = [
 
 [[package]]
 name = "tome"
-version = "0.0.2"
+version = "1.0.0"
 dependencies = [
  "ai",
  "anyhow",
@@ -2477,7 +2477,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vcs"
-version = "0.0.2"
+version = "1.0.0"
 dependencies = [
  "tempfile",
  "thiserror",
