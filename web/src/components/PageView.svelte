@@ -578,10 +578,12 @@
         return edit !== null
       }
       case 'up':
-      case 'down': {
-        const next = key === 'up' ? i - 1 : i + 1
+      case 'down':
+      case 'pageUp':
+      case 'pageDown': {
+        const next = key === 'up' || key === 'pageUp' ? i - 1 : i + 1
         if (next < 0 || next >= segs.length) return false
-        startEdit(next, key === 'up' ? undefined : 0)
+        startEdit(next, key === 'down' ? 0 : undefined)
         return true
       }
       case 'escape':

@@ -919,6 +919,29 @@ describe('PageView editing', () => {
     expect(sent(fetch).content).toBe('- one\n- twothree\n')
   })
 
+  it('Page Up and Page Down go to the end of the block above and below', async () => {
+    mockFetch({ '/api/pages/A': simple('- one\n- two\n  lines\n- three\n') })
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('one')
+    await fireEvent.click(blockBody(container, 'one'))
+    await press(await editor(), 'PageDown')
+    let ed = await editor()
+    expect(ed.state.doc.toString()).toBe('two\nlines')
+    expect(ed.state.selection.main.head).toBe(9)
+    cursorTo(ed, 1)
+    await press(ed, 'PageDown')
+    ed = await editor()
+    expect(ed.state.doc.toString()).toBe('three')
+    // Nothing below the last block.
+    await press(ed, 'PageDown')
+    expect((await editor()).state.doc.toString()).toBe('three')
+    await press(ed, 'PageUp')
+    ed = await editor()
+    expect(ed.state.selection.main.head).toBe(9)
+    await press(ed, 'PageUp')
+    expect((await editor()).state.doc.toString()).toBe('one')
+  })
+
   it('Delete at the end of a block pulls up the next one, also into an empty block', async () => {
     const fetch = mockFetch({ '/api/pages/A': simple('- one\n-\n- two\n\t- child\n'), 'PUT /api/pages/A': accept() })
     const { container } = render(PageView, { title: 'A' })

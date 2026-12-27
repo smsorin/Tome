@@ -80,6 +80,66 @@ test('switch a task to in progress, done, and back', async ({ page }, info) => {
   await expect.poll(saved).toBe(content)
 })
 
+/** Which row of the open editor, as shown, the cursor is in (from 0), and how many there are. */
+const cursorRow = (page: Page) =>
+  editor(page).evaluate((el) => {
+    const height = parseFloat(getComputedStyle(el).lineHeight)
+    const caret = document.getSelection()!.getRangeAt(0).getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    return { row: Math.floor((caret.y + caret.height / 2 - box.y) / height), rows: Math.round(box.height / height) }
+  })
+
+test('up and down move by the lines shown, page up and down by blocks', async ({ page }, info) => {
+  const title = pageName(info, 'Edit moving')
+  const long = 'Some words that go on for long enough to need several rows. '.repeat(5).trim()
+  // Bug 003: the first line of the block is shown as several rows.
+  await put(page.request, title, `- Above\n- ${long}\n  Second line\n- Below\n`)
+  await page.goto(url(title))
+  await block(page, 'Above').click()
+  await page.keyboard.press('ArrowDown')
+  await expect(editor(page)).toContainText('Some words')
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  const { row, rows } = await cursorRow(page)
+  expect(row).toBe(0)
+  expect(rows).toBeGreaterThan(2)
+
+  // Down and back up, in the same block.
+  await page.keyboard.press('ArrowDown')
+  expect((await cursorRow(page)).row).toBe(1)
+  await page.keyboard.press('ArrowUp')
+  await expect(editor(page)).toContainText('Some words')
+  expect((await cursorRow(page)).row).toBe(0)
+
+  // Through all rows, and only then to the next block.
+  for (let i = 1; i < rows; i++) {
+    await page.keyboard.press('ArrowDown')
+    expect((await cursorRow(page)).row).toBe(i)
+  }
+  await page.keyboard.press('ArrowDown')
+  await expect(editor(page)).toHaveText('Below')
+  await page.keyboard.press('ArrowUp')
+  await expect(editor(page)).toContainText('Some words')
+  for (let i = rows - 2; i >= 0; i--) {
+    await page.keyboard.press('ArrowUp')
+    expect((await cursorRow(page)).row).toBe(i)
+  }
+  await page.keyboard.press('ArrowUp')
+  await expect(editor(page)).toHaveText('Above')
+
+  // Whole blocks, from anywhere in them.
+  await page.keyboard.press('PageDown')
+  await expect(editor(page)).toContainText('Some words')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('PageDown')
+  await expect(editor(page)).toHaveText('Below')
+  await page.keyboard.press('PageUp')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('PageUp')
+  await expect(editor(page)).toHaveText('Above')
+  await page.keyboard.type(' it all')
+  await expect(editor(page)).toHaveText('Above it all')
+})
+
 test('the cursor goes where the block was clicked', async ({ page }, info) => {
   const title = pageName(info, 'Edit click')
   await put(page.request, title, '- A [[link]] then **bold** and a longwordinthemiddle here\n')
@@ -259,6 +319,7 @@ test('switch a to-do on the tasks page', async ({ page }, info) => {
 
   await page.reload()
   await expect(group.getByRole('button')).toHaveText(['LATER'])
+  await page.unrouteAll({ behavior: 'ignoreErrors' }) // one may still be on its way
 })
 
 test('mark a task done and reopen it', async ({ page }, info) => {

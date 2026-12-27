@@ -141,5 +141,6 @@ test.describe('offline edits', () => {
     await context.setOffline(false)
     await expect.poll(() => serverContent(page, `2026/12/${day}`)).toBe('- Started offline\n')
     await expect(page.locator('.save-status')).toHaveText('Saved')
+    await page.unrouteAll({ behavior: 'ignoreErrors' }) // one may still be on its way
   })
 })
