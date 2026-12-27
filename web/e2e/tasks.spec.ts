@@ -31,7 +31,7 @@ test('to-dos in notes: more on request', async ({ page }) => {
   await expect(todos).toHaveScreenshot('todos-limited.png')
   await todos.getByRole('button', { name: 'Show 5 more' }).click()
   await expect(todos.locator('.backlink')).toHaveCount(20)
-  await expect(todos.getByRole('button')).toHaveCount(0)
+  await expect(todos.getByRole('button', { name: /Show/ })).toHaveCount(0)
 })
 
 const banners = [

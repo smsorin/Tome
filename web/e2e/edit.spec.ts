@@ -230,6 +230,37 @@ test('a page just made a task is on the tasks page', async ({ page }, info) => {
   await expect(item).toHaveScreenshot('task-just-added.png')
 })
 
+test('switch a to-do on the tasks page', async ({ page }, info) => {
+  const title = pageName(info, 'Errands')
+  const content = '- Weekend\n\t- LATER buy [[paint]]\n\t- TODO call Bob\n'
+  await put(page.request, title, content)
+  // Without what the other projects add meanwhile: it would move the list by fractions of a pixel.
+  await page.route('**/api/tasks', (route) => route.fulfill({ json: { attention: [], waiting: [], blocked: [], sparks: [] } }))
+  await page.route('**/api/todos?*', async (route) => {
+    const response = await route.fetch()
+    const groups = (await response.json()).groups.filter((g: { title: string }) => g.title === title)
+    const total = groups.reduce((n: number, g: { blocks: unknown[] }) => n + g.blocks.length, 0)
+    await route.fulfill({ json: { groups, total } })
+  })
+  await page.goto('/tasks')
+  const saved = async () => (await (await page.request.get(api(title))).json()).content
+  const group = page.locator('.todos .backlink-group').filter({ hasText: title })
+
+  await group.getByRole('button', { name: 'LATER' }).click()
+  await group.getByRole('button', { name: 'NOW' }).click()
+  await group.getByRole('button', { name: 'TODO' }).click()
+  await expect.poll(saved).toBe('- Weekend\n\t- DONE buy [[paint]]\n\t- DOING call Bob\n')
+  // It stays until the page is left, so that a mistake can be corrected.
+  await page.mouse.move(0, 0)
+  await expect(group).toHaveScreenshot('todo-switched.png')
+  await group.getByRole('button', { name: 'DONE' }).click()
+  await group.getByRole('button', { name: 'DOING' }).click()
+  await expect.poll(saved).toBe('- Weekend\n\t- LATER buy [[paint]]\n\t- DONE call Bob\n')
+
+  await page.reload()
+  await expect(group.getByRole('button')).toHaveText(['LATER'])
+})
+
 test('mark a task done and reopen it', async ({ page }, info) => {
   const title = pageName(info, 'Finish task')
   const alias = pageName(info, 'Finish alias')

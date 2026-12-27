@@ -21,11 +21,14 @@ export function nextMarker(text: string): string | null {
   return (marker && NEXT[marker]) || null
 }
 
-/** To be called with a block's text before its marker is switched. */
-export function rememberCycle(text: string): void {
-  const { marker } = splitMarker(text)
-  if (marker === 'NOW') wereNow.add(blockId(text))
-  else if (marker === 'DOING') wereNow.delete(blockId(text))
+/** The marker after a click on the block `text`, which is remembered; null if it has none that switches. */
+export function clickMarker(text: string): string | null {
+  const next = nextMarker(text)
+  if (next === 'DONE') {
+    if (splitMarker(text).marker === 'NOW') wereNow.add(blockId(text))
+    else wereNow.delete(blockId(text))
+  }
+  return next
 }
 
 /** Another page was opened. */
