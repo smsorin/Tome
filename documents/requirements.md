@@ -60,7 +60,7 @@ IDs are for cross-referencing in issues and commits.
 ## Editing
 - **E1** Editing is **block-based and inline**. The block (bullet/paragraph) under the cursor is shown as **raw text**, and everything else on the page stays **rendered**. Moving the cursor or focus to another block switches which one is raw. This is LogSeq's model.
 - **E2** A per-page toggle shows the **whole file as raw text** (a full raw editor). The choice is remembered.
-- **E3** Standard outline keys: Enter for a new block, Tab/Shift-Tab to indent/outdent, Backspace at the start to merge with the previous block, Delete at the end to pull up the next one.
+- **E3** Standard outline keys: Enter for a new block, Tab/Shift-Tab to indent/outdent, Backspace at the start to merge with the previous block, Delete at the end to pull up the next one. Up and down move by the lines as shown, and to the block above or below from the first or last one; Page Up and Page Down go straight to it (D-066).
 - **E4** Create new pages.
 - **E5** **Autosave**: debounced (~1 s after typing stops) and on blur. Each save carries the base jj version (see offline-and-sync.md).
 - **E6** Preserve the file format. Only the edited block's text is spliced in, and everything else (properties, tabs, unknown syntax) stays byte-for-byte. The one exception: empty bullets are removed when an edited page is left (E8).

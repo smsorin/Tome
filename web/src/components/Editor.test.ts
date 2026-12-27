@@ -51,6 +51,24 @@ describe('Editor', () => {
     expect(currentCompletions(ed.state)).toEqual([])
   })
 
+  it('Page Down scrolls an open popup, else goes to the next block', async () => {
+    // jsdom has no layout; CodeMirror counts the options that fit in the popup.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20)
+    const onkey = vi.fn(() => true)
+    render(Editor, { text: '', label: 'Edit', titles: () => ['Project Alpha', 'Project Beta'], onchange: () => {}, onkey })
+    const ed = view()
+    typeText(ed, '[[pro')
+    await waitFor(() => expect(completionStatus(ed.state)).toBe('active'))
+    await pause(100)
+    await fireEvent.keyDown(ed.contentDOM, { key: 'PageDown' })
+    expect(selectedCompletion(ed.state)?.label).toBe('Project Beta')
+    expect(onkey).not.toHaveBeenCalled()
+
+    await fireEvent.keyDown(ed.contentDOM, { key: 'Escape' })
+    await fireEvent.keyDown(ed.contentDOM, { key: 'PageDown' })
+    expect(onkey).toHaveBeenCalledExactlyOnceWith('pageDown', '[[pro', 5)
+  })
+
   it('Escape closes an open popup, else stops editing even while a lookup is pending', async () => {
     const onkey = vi.fn(() => true)
     render(Editor, { text: '', label: 'Edit', titles: () => ['Project Alpha'], onchange: () => {}, onkey })

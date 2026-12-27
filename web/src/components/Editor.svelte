@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type EditorKey = 'enter' | 'indent' | 'outdent' | 'mergeUp' | 'mergeDown' | 'up' | 'down' | 'escape' | 'undo'
+  export type EditorKey = 'enter' | 'indent' | 'outdent' | 'mergeUp' | 'mergeDown' | 'up' | 'down' | 'pageUp' | 'pageDown' | 'escape' | 'undo'
 </script>
 
 <script lang="ts">
@@ -102,14 +102,23 @@
     const atStart = (view: EditorView) => view.state.selection.main.empty && view.state.selection.main.head === 0
     const atEnd = (view: EditorView) =>
       view.state.selection.main.empty && view.state.selection.main.head === view.state.doc.length
-    const onFirstLine = (view: EditorView) => view.state.doc.lineAt(view.state.selection.main.head).number === 1
-    const onLastLine = (view: EditorView) =>
-      view.state.doc.lineAt(view.state.selection.main.head).number === view.state.doc.lines
+    /** The cursor is in the same row as the position `end`, as shown: long lines take up several. */
+    const inRowOf = (view: EditorView, end: number) => {
+      const { head, assoc } = view.state.selection.main
+      const cursor = view.coordsAtPos(head, assoc || 1)
+      const other = view.coordsAtPos(end)
+      // Nothing is laid out: by the lines of the text.
+      if (!cursor || !other) return view.state.doc.lineAt(head).number === view.state.doc.lineAt(end).number
+      return Math.abs(cursor.top - other.top) < (cursor.bottom - cursor.top) / 2
+    }
     const keys: KeyBinding[] = [
       // Nothing left to undo here: what was done before, on the page.
       { key: 'Mod-z', run: (v) => undoDepth(v.state) === 0 && send('undo')(v) },
-      { key: 'ArrowUp', run: (v) => onFirstLine(v) && send('up')(v) },
-      { key: 'ArrowDown', run: (v) => onLastLine(v) && send('down')(v) },
+      { key: 'ArrowUp', run: (v) => inRowOf(v, 0) && send('up')(v) },
+      { key: 'ArrowDown', run: (v) => inRowOf(v, v.state.doc.length) && send('down')(v) },
+      // An open completion popup takes them first, to scroll.
+      { key: 'PageUp', run: send('pageUp') },
+      { key: 'PageDown', run: send('pageDown') },
       ...(outline
         ? [
             { key: 'Enter', run: send('enter') },
