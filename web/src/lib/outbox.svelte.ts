@@ -70,16 +70,23 @@ async function sendAll(): Promise<number> {
   for (const { title } of await allPending()) {
     if (openPages.has(pageId(title))) continue
     if (!connection.online) break
-    try {
-      if (await locked(title, () => send(title))) synced++
-    } catch (err) {
-      if (!connection.online) break
-      const error = err instanceof Error ? err.message : String(err)
-      sync.failed = [...sync.failed.filter((f) => f.title !== title), { title, error }]
-    }
+    if (await syncPage(title)) synced++
   }
   await count()
   return synced
+}
+
+/** Sends the entry of `title`, if any; false if there was none, or it has to wait. */
+export async function syncPage(title: string): Promise<boolean> {
+  try {
+    return await locked(title, () => send(title))
+  } catch (err) {
+    if (connection.online) {
+      const error = err instanceof Error ? err.message : String(err)
+      sync.failed = [...sync.failed.filter((f) => f.title !== title), { title, error }]
+    }
+    return false
+  }
 }
 
 async function send(title: string): Promise<boolean> {

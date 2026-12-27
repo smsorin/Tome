@@ -180,7 +180,98 @@ describe('TasksPage', () => {
       routes['/api/todos?limit=45'] = todos(34, 34)
       await fireEvent.click(within(s).getByRole('button', { name: 'Show 4 more' }))
       await vi.waitFor(() => expect(s.querySelectorAll('.backlink')).toHaveLength(34))
-      expect(within(s).queryByRole('button')).toBeNull()
+      expect(within(s).queryByRole('button', { name: /Show/ })).toBeNull()
+    })
+
+    describe('clicking a marker', () => {
+      type Row = [page: string, line: number, text: string]
+      const answer = (rows: Row[], total = rows.length): TodoList => {
+        const groups: TodoList['groups'] = []
+        for (const [title, line, text] of rows) {
+          let group = groups.find((g) => g.title === title)
+          if (!group) groups.push((group = { title, kind: 'page', journal_date: null, blocks: [] }))
+          group.blocks.push({ line, breadcrumbs: [], text, properties: [] })
+        }
+        return { groups, total }
+      }
+      const texts = (s: HTMLElement) => [...s.querySelectorAll('.backlink')].map((b) => b.textContent!.replace(/\s+/g, ' ').trim())
+      const marker = (s: HTMLElement, i: number) => s.querySelectorAll('.backlink')[i].querySelector('.marker') as HTMLElement
+      /** Serves page B, which can be saved; `saves` is what was. */
+      function serve(content: string, rows: Row[], total?: number) {
+        const saves: string[] = []
+        const page = { title: 'B', kind: 'page', version: 'v0', content }
+        const routes: Record<string, unknown> = {
+          '/api/tasks': list,
+          '/api/todos?limit=15': answer(rows, total),
+          '/api/todos?limit=1000000': answer(rows),
+          '/api/pages/B': page,
+          'PUT /api/pages/B': (body: { content: string }) => {
+            saves.push(body.content)
+            page.content = body.content
+            page.version = `v${saves.length}`
+            return { version: page.version, content: body.content, path: 'pages/B.md', merged: false, conflict: false, task: null, color: null }
+          },
+        }
+        mockFetch(routes)
+        render(TasksPage)
+        return { saves, routes }
+      }
+
+      it('switches it on its page, and keeps it and the order once it is done', async () => {
+        const { saves, routes } = serve('- LATER b\n', [['A', 1, 'TODO a'], ['B', 1, 'LATER b']])
+        const s = await section()
+        await vi.waitFor(() => expect(texts(s)).toEqual(['TODO a', 'LATER b']))
+        // B was edited last then, and C is new.
+        routes['/api/todos?limit=1000000'] = answer([['B', 1, 'NOW b'], ['C', 1, 'TODO c'], ['A', 1, 'TODO a']])
+        await fireEvent.click(marker(s, 1))
+        expect(marker(s, 1)).toHaveTextContent('NOW')
+        await vi.waitFor(() => expect(saves).toEqual(['- NOW b\n']))
+        await vi.waitFor(() => expect(texts(s)).toEqual(['TODO a', 'NOW b', 'TODO c']))
+
+        routes['/api/todos?limit=1000000'] = answer([['C', 1, 'TODO c'], ['A', 1, 'TODO a']])
+        await fireEvent.click(marker(s, 1))
+        await vi.waitFor(() => expect(saves).toHaveLength(2))
+        await vi.waitFor(() => expect(s.querySelector('.count')).toHaveTextContent('2'))
+        expect(texts(s)).toEqual(['TODO a', 'DONE b', 'TODO c'])
+        expect(s.querySelector('.done')).toHaveTextContent('DONE b')
+
+        // By mistake: on to what it was.
+        await fireEvent.click(marker(s, 1))
+        await vi.waitFor(() => expect(saves).toEqual(['- NOW b\n', '- DONE b\n', '- LATER b\n']))
+      })
+
+      it('makes quick clicks one after the other', async () => {
+        const { saves } = serve('- x\n- TODO b\n', [['B', 2, 'TODO b']])
+        const s = await section()
+        await vi.waitFor(() => expect(texts(s)).toEqual(['TODO b']))
+        for (let i = 0; i < 3; i++) await fireEvent.click(marker(s, 0))
+        expect(texts(s)).toEqual(['TODO b'])
+        await vi.waitFor(() => expect(saves).toEqual(['- x\n- DOING b\n', '- x\n- DONE b\n', '- x\n- TODO b\n']))
+      })
+
+      it('changes nothing if the to-do was changed meanwhile, and shows it as it is', async () => {
+        const { saves, routes } = serve('- TODO b, and more\n', [['B', 1, 'TODO b']])
+        const s = await section()
+        await vi.waitFor(() => expect(texts(s)).toEqual(['TODO b']))
+        routes['/api/todos?limit=15'] = answer([['B', 1, 'TODO b, and more']])
+        await fireEvent.click(marker(s, 0))
+        expect(await within(s).findByRole('alert')).toHaveTextContent('Not switched to DOING: it was changed or moved meanwhile')
+        await vi.waitFor(() => expect(texts(s)).toEqual(['TODO b, and more']))
+        expect(saves).toEqual([])
+      })
+
+      it('shows more below the ones that were clicked', async () => {
+        const many = Array.from({ length: 20 }, (_, i): Row => ['B', i + 1, `TODO ${i + 1}`])
+        const { routes } = serve(many.map(([, , text]) => `- ${text}\n`).join(''), many.slice(0, 15), 20)
+        const s = await section()
+        await vi.waitFor(() => expect(texts(s)).toHaveLength(15))
+        routes['/api/todos?limit=1000000'] = answer([['B', 1, 'DOING 1'], ...many.slice(1)])
+        await fireEvent.click(marker(s, 0))
+        await fireEvent.click(within(s).getByRole('button', { name: 'Show 5 more' }))
+        await vi.waitFor(() => expect(texts(s)).toHaveLength(20))
+        expect(texts(s).slice(0, 2)).toEqual(['DOING 1', 'TODO 2'])
+        expect(s.querySelector('.count')).toHaveTextContent('20')
+      })
     })
 
     it('says so when there are none', async () => {

@@ -3,7 +3,7 @@
 // segment per outline block, in file order (the same blocks as parsePage).
 // Every operation rewrites only the lines of the blocks it touches; all other
 // bytes, line endings and the trailing newline stay as they were.
-import { nextMarker, rememberCycle } from './cycle'
+import { clickMarker } from './cycle'
 import { parsePage, parseProperty, splitMarker } from './outline'
 
 export type SegmentKind = 'props' | 'preamble' | 'block'
@@ -125,15 +125,18 @@ export function setSegmentText(content: string, i: number, text: string): string
 }
 
 /** Switches segment `i`'s task marker to the next one (lib/cycle.ts); null if it has none that switches. */
-export function switchMarker(content: string, i: number): string | null {
+export const switchMarker = (content: string, i: number) => setMarker(content, i, clickMarker)
+
+/** Changes segment `i`'s task marker to `to`, or what `to` makes of its line; null if there's none. */
+export function setMarker(content: string, i: number, to: string | ((line: string) => string | null)): string | null {
   const text = segmentText(content, i).split('\n')
   // Properties may come before the text, which is where the marker shows.
   const at = text.findIndex((l) => !parseProperty(l))
   if (at < 0) return null
-  const to = nextMarker(text[at])
-  if (!to) return null
-  rememberCycle(text[at])
-  text[at] = to + text[at].slice(splitMarker(text[at]).marker!.length)
+  const { marker } = splitMarker(text[at])
+  const next = typeof to === 'string' ? to : to(text[at])
+  if (!marker || !next) return null
+  text[at] = next + text[at].slice(marker.length)
   return setSegmentText(content, i, text.join('\n'))
 }
 

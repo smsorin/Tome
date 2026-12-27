@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { forgetCycles, nextMarker, rememberCycle } from './cycle'
+import { clickMarker, forgetCycles, nextMarker } from './cycle'
 import { withMarks } from './spelling'
 
 /** The text after `n` clicks on its marker. */
 function click(text: string, n = 1): string {
   for (let i = 0; i < n; i++) {
-    const next = nextMarker(text)!
-    rememberCycle(text)
-    text = next + text.slice(text.split(/[ \n]/)[0].length)
+    text = clickMarker(text)! + text.slice(text.split(/[ \n]/)[0].length)
   }
   return text
 }
@@ -38,6 +36,6 @@ describe('nextMarker', () => {
   })
 
   it('leaves other markers and plain text alone', () => {
-    expect(['WAITING x', 'CANCELED x', 'CANCELLED x', 'x', 'DONEx', ''].map(nextMarker)).toEqual([null, null, null, null, null, null])
+    for (const text of ['WAITING x', 'CANCELED x', 'CANCELLED x', 'x', 'DONEx', '']) expect(clickMarker(text)).toBeNull()
   })
 })

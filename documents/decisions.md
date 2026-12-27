@@ -149,7 +149,7 @@ Not strong security: the aim is that a guest on the same Wi-Fi can't open the jo
 - `LATER` ↔ `NOW` and `TODO` ↔ `DOING` (M7): each naming stays in its own pair, as in LogSeq. `DONE`, `WAITING` and `CANCELED` aren't clickable; they're still changed by editing the text.
 - **No time tracking** (the user's choice): LogSeq's `:LOGBOOK:` entries are never written. Only the marker word changes in the file (E6).
 - It's an ordinary edit: autosave, the outbox and merging apply, and quick clicks are saved together.
-- Labels in linked references aren't clickable: those blocks belong to other pages, and a page only saves itself.
+- Labels in linked references aren't clickable: those blocks belong to other pages, and a page only saves itself. (Those on the Tasks page are, since D-065.)
 
 ## D-036 — TASK badge on links to tasks (2026-12-24, proposed)
 - Every link that opens a task gets a TASK badge (T7): `[[links]]`, tags, `tags::`/`alias::` values and the page titles in linked references. Done tasks count, since their links still open a task. The sidebar's page list and the Tasks page have none: one is plain navigation, and on the other everything is a task.
@@ -389,3 +389,10 @@ Amends D-035, where a click only started or paused a task.
 - **Both end in `DONE`,** so the file doesn't say which naming a finished block had. A different word for one of them would, but LogSeq wouldn't know it. Instead, the page remembers it (`web/src/lib/cycle.ts`) until another page is opened. A `DONE` from before that goes to `TODO`.
 - Blocks have no ids, so it's remembered by the block's first line. If that is changed while it's done, it goes to `TODO`.
 - **Colors:** `TODO` and `DOING` are blue, `LATER` and `NOW` teal, and the label is filled in while in progress.
+
+## D-065 — Clicking the to-dos on the Tasks page (2026-12-27, accepted)
+Labels in "To-dos in notes" (D-051) switch like on the page they're on (D-064).
+- **How:** the page is loaded, the marker of that one block changed, and the page saved through the outbox, so merging and working offline are as for any other edit (`web/src/lib/todos.ts`). Clicks are handled one after the other.
+- **Never another block:** it's found by its text, and by its line if several have the same. If it isn't there any more, nothing is changed, and the list says so and is loaded again.
+- **What was clicked stays,** struck through once it's done, and so does the order, until the page is left. Otherwise a finished to-do would be gone before a mistake could be corrected, and as editing a page makes its to-dos the most recent, they'd jump to the top. For this, the whole list is loaded after a click, not only the 15 shown.
+- Labels in linked references still can't be clicked.
