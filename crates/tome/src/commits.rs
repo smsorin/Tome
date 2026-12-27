@@ -1,4 +1,4 @@
-//! Commits what's edited in Tracker by itself, in batches (V1, D-010, D-052).
+//! Commits what's edited in Tome by itself, in batches (V1, D-010, D-052).
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -37,10 +37,10 @@ struct Batch {
 #[derive(Debug, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct CommitsStatus {
-    /// When the last commit was made, by Tracker or not (Unix time).
+    /// When the last commit was made, by Tome or not (Unix time).
     #[ts(type = "number | null")]
     pub last: Option<i64>,
-    /// How many files were edited in Tracker since.
+    /// How many files were edited in Tome since.
     pub waiting: usize,
     /// When those are committed at the latest, if there are no more edits.
     #[ts(type = "number | null")]
@@ -62,7 +62,7 @@ impl Default for Commits {
 }
 
 impl Commits {
-    /// Tracker wrote `paths`.
+    /// Tome wrote `paths`.
     pub fn edited<'a>(&self, paths: impl IntoIterator<Item = &'a str>) {
         let mut paths = paths.into_iter().peekable();
         if paths.peek().is_none() {
@@ -106,7 +106,7 @@ impl Commits {
 
 impl AppState {
     /// Commits everything in the working copy, if something was edited in
-    /// Tracker since the last commit. After a failure, the next try is after
+    /// Tome since the last commit. After a failure, the next try is after
     /// the usual wait.
     pub fn commit_edits(&self) {
         let _guard = self.writes.lock().expect("write lock poisoned");
@@ -123,8 +123,8 @@ impl AppState {
         let paths = { batch }.take().map(|b| b.paths).unwrap_or_default();
         let list = paths.iter().map(String::as_str).collect::<Vec<_>>();
         let edits = match list.join(", ") {
-            none if none.is_empty() => "tracker: changes made elsewhere".to_owned(),
-            files => format!("tracker: {files}"),
+            none if none.is_empty() => "tome: changes made elsewhere".to_owned(),
+            files => format!("tome: {files}"),
         };
         match self.repo.commit(message.unwrap_or(&edits)) {
             Ok(true) => tracing::info!(files = paths.len(), "committed"),

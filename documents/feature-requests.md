@@ -3,17 +3,17 @@
 What the user has asked for and isn't built yet. **Wish** is what was asked; **Notes** are what the current code and decisions mean for it, and **Open** is still to be decided. When one is built, its behaviour moves to [requirements.md](requirements.md), its choices to [decisions.md](decisions.md), and it's removed here. Ideas nobody has asked for yet, or that were postponed, are in [future.md](future.md).
 
 ## FR-1 — Settings page (2026-12-26, built)
-**Wish:** change `.tracker` from the UI, as a form and as raw text, without SSH. See the logs on the same page, and how far the embeddings are. More may be added later.
+**Wish:** change `.tome` from the UI, as a form and as raw text, without SSH. See the logs on the same page, and how far the embeddings are. More may be added later.
 
 **Built** as described in D-058.
 
 ## FR-2 — Today as the landing page (2026-12-26, built)
-**Wish:** opening Tracker shows today's journal. The empty start page is quite useless.
+**Wish:** opening Tome shows today's journal. The empty start page is quite useless.
 
 **Built** as described in D-057.
 
 ## FR-3 — Commit changes to the notes by itself (2026-12-26, built)
-**Wish:** the user noticed that changes to the notes haven't been committed, and thought this was covered. Some uncommitted changes are fine, but not for longer than a few hours. Keep it simple: Tracker's own edits decide when to commit, everything is committed, and changes made by something else aren't looked for (D-052).
+**Wish:** the user noticed that changes to the notes haven't been committed, and thought this was covered. Some uncommitted changes are fine, but not for longer than a few hours. Keep it simple: Tome's own edits decide when to commit, everything is committed, and changes made by something else aren't looked for (D-052).
 
 **Built** as described in D-010 and D-052. What has piled up until now goes into the first commit, after the first edit. The settings page shows the time of the last commit, and why one failed (D-058).
 
@@ -47,8 +47,8 @@ The user sees it as new lines being eaten, with nothing else changing the files.
 - Misspellings are corrected, not only marked. That needs some confidence in the fix: an unknown word may be a project's name, while other mistakes are very obvious.
 - Without AI first; AI may help where it's set up.
 - The user writes English with stenography, using the Plover dictionary. Something specific to that would be ideal; plain English will do.
-- Tracker comes with English, and others can add their own dictionaries.
-- Can be switched on and off on the settings page (FR-1) and in `.tracker`.
+- Tome comes with English, and others can add their own dictionaries.
+- Can be switched on and off on the settings page (FR-1) and in `.tome`.
 
 **Built** as described in D-061.
 
@@ -64,7 +64,7 @@ The user sees it as new lines being eaten, with nothing else changing the files.
 - **Very important:** it never moves the user's text. Whatever comes up has its own scroll space.
 - Requests are held back, so that typing doesn't cause one per key.
 
-**Built** as described in D-063. Still to do: try the ranking prompt with a real model (`crates/tracker/examples/ranking.rs`).
+**Built** as described in D-063. Still to do: try the ranking prompt with a real model (`crates/tome/examples/ranking.rs`).
 
 ## FR-10 — Resolve conflicts automatically (2026-12-26, built)
 **Wish:** new blocks competing for the last spot on a page will be very common. The backend should try to resolve that by itself. Other conflicts should also be resolved with a library when possible.

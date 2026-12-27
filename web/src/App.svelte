@@ -158,9 +158,9 @@
 {#if connection.denied}
   <main class="denied">
     <h1>Access denied</h1>
-    <p>This device isn't approved to use Tracker yet. Its code is <strong class="device-code">{connection.denied}</strong>.</p>
+    <p>This device isn't approved to use Tome yet. Its code is <strong class="device-code">{connection.denied}</strong>.</p>
     <p>To approve it, run this on the server, then reload this page:</p>
-    <pre><code>tracker devices allow {connection.denied} --name NAME</code></pre>
+    <pre><code>tome devices allow {connection.denied} --name NAME</code></pre>
   </main>
 {:else}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -210,7 +210,7 @@
       {/each}
       {#if update.ready}
         <p class="update-bar" role="status">
-          A new version of Tracker is ready. <button onclick={update.apply}>Reload</button>
+          A new version of Tome is ready. <button onclick={update.apply}>Reload</button>
         </p>
       {/if}
       {#if error}

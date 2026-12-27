@@ -90,7 +90,7 @@
   }
 
   onMount(() => {
-    document.title = 'Settings · Tracker'
+    document.title = 'Settings · Tome'
     void load()
     void look()
     const timer = setInterval(() => {
@@ -121,12 +121,12 @@
   {#if settings}
     <section oninput={edited}>
       {#if settings.error}
-        <p class="error">There's a mistake in .tracker, so the server won't start with it: {settings.error}</p>
+        <p class="error">There's a mistake in .tome, so the server won't start with it: {settings.error}</p>
       {/if}
       {#if raw}
-        <textarea aria-label=".tracker" rows="14" spellcheck="false" autocapitalize="off" bind:value={text}></textarea>
+        <textarea aria-label=".tome" rows="14" spellcheck="false" autocapitalize="off" bind:value={text}></textarea>
         <p class="hint">
-          The file .tracker in your notes. It's versioned with them, so never put an API key in it: those go in the
+          The file .tome in your notes. It's versioned with them, so never put an API key in it: those go in the
           server's environment.
         </p>
       {:else if form}

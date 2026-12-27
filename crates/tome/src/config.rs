@@ -1,4 +1,4 @@
-//! Settings of a notes directory: the TOML file `.tracker` in its root (D-040).
+//! Settings of a notes directory: the TOML file `.tome` in its root (D-040).
 //!
 //! The file is versioned with the notes, so it must not hold secrets: API
 //! keys come from environment variables.
@@ -14,7 +14,7 @@ use serde::{Deserialize, Deserializer};
 
 use crate::related::Related;
 
-pub const FILE: &str = ".tracker";
+pub const FILE: &str = ".tome";
 
 /// For settings that are on unless they say otherwise.
 fn yes() -> bool {
@@ -111,7 +111,7 @@ fn similarity<'de, D: Deserializer<'de>>(value: D) -> Result<f32, D::Error> {
     }
 }
 
-/// What `.tracker` sets up. Replaced as a whole when the settings change.
+/// What `.tome` sets up. Replaced as a whole when the settings change.
 #[derive(Default)]
 pub struct Services {
     /// To ask about the notes (D-046).
@@ -143,7 +143,7 @@ fn without_found(message: &str) -> String {
 }
 
 impl Config {
-    /// The text of `.tracker` in `root`, if there is one.
+    /// The text of `.tome` in `root`, if there is one.
     pub fn read(root: &Path) -> anyhow::Result<Option<String>> {
         let path = root.join(FILE);
         match std::fs::read_to_string(&path) {
@@ -164,7 +164,7 @@ impl Config {
         })
     }
 
-    /// Reads `.tracker` in `root`. No file means default settings.
+    /// Reads `.tome` in `root`. No file means default settings.
     pub fn load(root: &Path) -> anyhow::Result<Self> {
         let text = Self::read(root)?.unwrap_or_default();
         Self::parse(&text).map_err(|e| anyhow::anyhow!("{} {e}", root.join(FILE).display()))
@@ -426,7 +426,7 @@ mod tests {
         let err = result.err().unwrap();
         assert_eq!(
             format!("{err:#}"),
-            "[ai.embeddings] in .tracker: claude has no embedding model"
+            "[ai.embeddings] in .tome: claude has no embedding model"
         );
     }
 }

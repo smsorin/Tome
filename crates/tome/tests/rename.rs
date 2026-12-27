@@ -10,8 +10,8 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use tome::AppState;
 use tower::ServiceExt;
-use tracker::AppState;
 
 struct Notes {
     dir: tempfile::TempDir,
@@ -27,7 +27,7 @@ impl Notes {
         }
         let mut state = AppState::open(dir.path()).unwrap();
         state.today_override = chrono::NaiveDate::from_ymd_opt(2026, 12, 24);
-        let app = tracker::router(Arc::new(state));
+        let app = tome::router(Arc::new(state));
         Self { dir, app }
     }
 
@@ -126,7 +126,7 @@ async fn changes_the_file_and_all_references() {
     assert!(!notes.exists("pages/Zoo.md") && !notes.exists("done/Zoo___Trip.md"));
 
     // In a commit of its own, after one with everything from before.
-    let log = "tracker: rename Zoo to Animal park\ntracker: changes made elsewhere\n";
+    let log = "tome: rename Zoo to Animal park\ntome: changes made elsewhere\n";
     assert_eq!(notes.log(), log);
     assert_eq!(jj(notes.dir.path(), &["diff", "--summary"]), "");
 
@@ -224,7 +224,7 @@ async fn a_failure_leaves_everything_as_it_was() {
     let files = [("pages/Zoo.md", "- x\n"), ("pages/A.md", "- #Zoo\n")];
     let notes = Notes::new(&files);
     // The list of renamed pages can't be written.
-    let list = notes.dir.path().join(".jj/tracker/renamed.json");
+    let list = notes.dir.path().join(".jj/tome/renamed.json");
     std::fs::create_dir_all(&list).unwrap();
     let (status, body) = notes.rename("Zoo", "Park").await;
     assert_eq!(status, 500, "{body}");

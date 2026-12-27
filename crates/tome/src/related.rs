@@ -3,8 +3,8 @@
 //! (D-046).
 //!
 //! Every passage of the notes (see [`graph::passages`]) is embedded once, in
-//! the background, by the provider set in `.tracker`. The vectors are kept in
-//! `.jj/tracker/embeddings.redb` and searched in memory.
+//! the background, by the provider set in `.tome`. The vectors are kept in
+//! `.jj/tome/embeddings.redb` and searched in memory.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, RwLock};
@@ -32,7 +32,7 @@ const MAX_FRAGMENTS: usize = 12;
 /// How many passages to look at to find them: many can be about one page.
 const MAX_PASSAGES: usize = 100;
 /// Pages less similar than this aren't suggested (cosine similarity), unless
-/// `.tracker` says otherwise.
+/// `.tome` says otherwise.
 /// TODO: a guess, to be tuned with `cargo run -p ai --example similarity`.
 pub const MIN_SIMILARITY: f32 = 0.5;
 /// Nobody waits longer than this for suggestions.

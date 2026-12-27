@@ -7,7 +7,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tracker::{AppState, SaveRequest, commits};
+use tome::{AppState, SaveRequest, commits};
 
 fn jj(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("jj").args(args).current_dir(dir).output();
@@ -61,7 +61,7 @@ async fn commits_everything_after_a_pause() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let message = "tracker: done/Plan trip.md, journals/2026_12_24.md, pages/Zoo.md";
+    let message = "tome: done/Plan trip.md, journals/2026_12_24.md, pages/Zoo.md";
     assert_eq!(log(dir.path()), format!("|\nmain|{message}\n"));
     assert_eq!(jj(dir.path(), &["diff", "--summary"]), "");
     let files = jj(dir.path(), &["file", "list", "-r", "main"]);
@@ -84,7 +84,7 @@ async fn commits_everything_after_a_pause() {
     assert_eq!(result.content, "- two!\n- three\n");
     task.abort();
     state.commit_edits();
-    let expected = format!("|\nmain|tracker: journals/2026_12_24.md\n|{message}\n");
+    let expected = format!("|\nmain|tome: journals/2026_12_24.md\n|{message}\n");
     assert_eq!(log(dir.path()), expected);
 
     // Nothing was edited since.
@@ -105,7 +105,7 @@ fn keeps_what_the_user_did_with_jj() {
         dir.path(),
         &["log", "--no-graph", "-r", "main", "-T", "description"],
     );
-    assert_eq!(text, "My notes\n\nLonger.\n\ntracker: pages/Zoo.md\n");
+    assert_eq!(text, "My notes\n\nLonger.\n\ntome: pages/Zoo.md\n");
 
     // Committed by hand already.
     save(&state, "Zoo", "- two\n");
@@ -121,7 +121,7 @@ fn keeps_what_the_user_did_with_jj() {
     state.commit_edits();
     assert_eq!(
         log(dir.path()),
-        "|\n|tracker: pages/Zoo.md\n|By hand\n|My notes\n"
+        "|\n|tome: pages/Zoo.md\n|By hand\n|My notes\n"
     );
 }
 
@@ -136,5 +136,5 @@ fn tries_again_after_a_failure() {
     std::fs::rename(&away, &jj_dir).unwrap();
     assert_eq!(log(dir.path()), "|\n");
     state.commit_edits();
-    assert_eq!(log(dir.path()), "|\nmain|tracker: pages/Zoo.md\n");
+    assert_eq!(log(dir.path()), "|\nmain|tome: pages/Zoo.md\n");
 }

@@ -11,7 +11,7 @@ export const EDIT_PORT = 4749
 // e2e/devices.spec.ts approves devices on a server started with
 // --approve-devices, so it needs to know where that server's graph is.
 export const DEVICES_PORT = 4750
-export const DEVICES_GRAPH = join(tmpdir(), `tracker-e2e-devices-${DEVICES_PORT}`)
+export const DEVICES_GRAPH = join(tmpdir(), `tome-e2e-devices-${DEVICES_PORT}`)
 
 const desktop = { viewport: { width: 1280, height: 800 } }
 const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
@@ -48,11 +48,11 @@ export default defineConfig({
   webServer: [
     { port },
     { port: EDIT_PORT },
-    { port: DEVICES_PORT, env: { TRACKER_E2E_GRAPH: DEVICES_GRAPH, TRACKER_E2E_ARGS: '--approve-devices' } },
+    { port: DEVICES_PORT, env: { TOME_E2E_GRAPH: DEVICES_GRAPH, TOME_E2E_ARGS: '--approve-devices' } },
   ].map(({ port: p, env }) => ({
     command: 'node e2e/serve.mjs',
     url: `http://127.0.0.1:${p}/api/health`,
-    env: { TRACKER_E2E_PORT: String(p), ...env },
+    env: { TOME_E2E_PORT: String(p), ...env },
     reuseExistingServer: false,
     timeout: 30_000,
   })),

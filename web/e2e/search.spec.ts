@@ -37,7 +37,7 @@ test('search finds text in the notes', async ({ page, isMobile }) => {
 })
 
 test('search by meaning and with an answer', async ({ page }) => {
-  // The providers are replaced here; crates/tracker/tests/{related,ask}.rs test the server.
+  // The providers are replaced here; crates/tome/tests/{related,ask}.rs test the server.
   await page.route('**/api/ai', (route) => route.fulfill({ json: { assistant: true, embeddings: true } }))
   await page.route('**/api/similar?*', (route) =>
     route.fulfill({

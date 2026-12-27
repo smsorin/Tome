@@ -16,9 +16,9 @@ fn app(dir: &Path) -> axum::Router {
 
 /// The app with "today" pinned to 2026-12-`day`.
 fn app_on(dir: &Path, day: u32) -> axum::Router {
-    let mut state = tracker::AppState::open(dir).unwrap();
+    let mut state = tome::AppState::open(dir).unwrap();
     state.today_override = chrono::NaiveDate::from_ymd_opt(2026, 12, day);
-    tracker::router(Arc::new(state))
+    tome::router(Arc::new(state))
 }
 
 async fn get_json(app: &axum::Router, uri: &str) -> serde_json::Value {
@@ -305,7 +305,7 @@ async fn done_task_page_opens_from_done_dir() {
 #[test]
 fn real_clock_is_used_without_override() {
     let dir = common::fixture_repo();
-    let state = tracker::AppState::open(dir.path()).unwrap();
+    let state = tome::AppState::open(dir.path()).unwrap();
     assert_eq!(state.today(), chrono::Local::now().date_naive());
 }
 
@@ -898,9 +898,9 @@ async fn done_dir_errors_fail_saves() {
 
 /// The app with device approval on (`--approve-devices`).
 fn guarded_app(dir: &Path) -> axum::Router {
-    let mut state = tracker::AppState::open(dir).unwrap();
-    state.devices = Some(tracker::devices::Devices::open(dir).unwrap());
-    tracker::router(Arc::new(state))
+    let mut state = tome::AppState::open(dir).unwrap();
+    state.devices = Some(tome::devices::Devices::open(dir).unwrap());
+    tome::router(Arc::new(state))
 }
 
 /// GETs `uri` with optional cookie and extra headers; returns status, the
@@ -988,7 +988,7 @@ async fn approved_devices_get_through_until_revoked() {
     let code = body["code"].as_str().unwrap();
 
     let root = dir.path().canonicalize().unwrap();
-    tracker::devices::allow(&root, code, "Phone", chrono::Utc::now().timestamp()).unwrap();
+    tome::devices::allow(&root, code, "Phone", chrono::Utc::now().timestamp()).unwrap();
     let (status, renewed, body) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.as_array().is_some_and(|p| !p.is_empty()));
@@ -999,7 +999,7 @@ async fn approved_devices_get_through_until_revoked() {
     let (status, ..) = device_get(&app, "/api/tasks", Some(&both), &[], None).await;
     assert_eq!(status, StatusCode::OK);
 
-    tracker::devices::revoke(&root, "Phone").unwrap();
+    tome::devices::revoke(&root, "Phone").unwrap();
     let (status, ..) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
@@ -1046,7 +1046,7 @@ async fn records_where_a_waiting_device_is_and_marks_https_cookies_secure() {
     assert!(set_cookie.unwrap().ends_with("; Secure"));
 
     let mut out = Vec::new();
-    tracker::devices::list(&root, chrono::Utc::now().timestamp(), &mut out).unwrap();
+    tome::devices::list(&root, chrono::Utc::now().timestamp(), &mut out).unwrap();
     let out = String::from_utf8(out).unwrap();
     assert!(out.contains("  192.168.1.37  Phone browser"), "{out}");
     assert!(out.contains("  10.8.0.5  "), "{out}");
@@ -1056,7 +1056,7 @@ async fn records_where_a_waiting_device_is_and_marks_https_cookies_secure() {
 async fn device_state_errors_are_500s() {
     let dir = common::fixture_repo();
     let app = guarded_app(dir.path());
-    let state = dir.path().join(".jj/tracker");
+    let state = dir.path().join(".jj/tome");
     std::fs::write(state.join("devices.json"), "not json").unwrap();
     let (status, _, body) = device_get(&app, "/api/pages", None, &[], None).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);

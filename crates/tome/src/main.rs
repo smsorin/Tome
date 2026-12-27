@@ -1,10 +1,10 @@
 use std::io::IsTerminal;
 
 use clap::Parser;
+use tome::logs::{LOGS, Recorder};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use tracker::logs::{LOGS, Recorder};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -17,10 +17,10 @@ async fn main() -> anyhow::Result<()> {
         .with(Recorder(&LOGS))
         .init();
 
-    let mut args = tracker::cli::Args::parse();
+    let mut args = tome::cli::Args::parse();
     match args.command.take() {
-        Some(cmd) => tracker::command(cmd, &mut std::io::stdout()),
-        None => tracker::run(args, shutdown_signal()).await,
+        Some(cmd) => tome::command(cmd, &mut std::io::stdout()),
+        None => tome::run(args, shutdown_signal()).await,
     }
 }
 

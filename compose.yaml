@@ -1,17 +1,17 @@
-# Run Tracker with Docker Compose (D-032). Settings come from `.env` next to
+# Run Tome with Docker Compose (D-032). Settings come from `.env` next to
 # this file (see docker/env.example) or from the environment.
 # The image must exist already: `make docker`, or `docker load` of the package
 # made by `make docker-package`.
-name: tracker
+name: tome
 services:
-  tracker:
-    image: "tracker:${TRACKER_VERSION:-latest}"
+  tome:
+    image: "tome:${TOME_VERSION:-latest}"
     pull_policy: never # it's not in any registry
     restart: unless-stopped
     user: "${UID_GID:-1000:1000}"
     environment:
       TZ: "${TZ:-UTC}" # "today" is the server's date (D-009)
-      # Only needed for the AI providers chosen in the notes' .tracker file (D-040).
+      # Only needed for the AI providers chosen in the notes' .tome file (D-040).
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
     ports:

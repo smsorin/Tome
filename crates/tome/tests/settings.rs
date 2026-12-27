@@ -9,8 +9,8 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use tome::AppState;
 use tower::ServiceExt;
-use tracker::AppState;
 
 fn open(dir: &Path) -> Arc<AppState> {
     let mut state = AppState::open(dir).unwrap();
@@ -19,7 +19,7 @@ fn open(dir: &Path) -> Arc<AppState> {
 }
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (u16, Value) {
-    let app = tracker::router(state.clone());
+    let app = tome::router(state.clone());
     let response = app.oneshot(request).await.unwrap();
     let status = response.status().as_u16();
     let body = response.into_body().collect().await.unwrap().to_bytes();
@@ -59,7 +59,7 @@ async fn changes_take_effect_at_once() {
     let text = "[ai.embeddings]\nprovider = \"gemini\"\n";
     assert_eq!(settings["text"], text);
     assert_eq!(settings["form"], form);
-    let file = dir.path().join(".tracker");
+    let file = dir.path().join(".tome");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
     let features =
         json!({"assistant": false, "embeddings": true, "fragments": true, "ranking": false});
@@ -91,10 +91,10 @@ async fn mistakes_are_refused_with_the_reason() {
     assert_eq!(status, 400);
     let error = body["error"].as_str().unwrap();
     assert!(error.contains("line 2: unknown field, expected"), "{error}");
-    assert!(!dir.path().join(".tracker").exists());
+    assert!(!dir.path().join(".tome").exists());
 
     // Changed by something else meanwhile, and with a mistake.
-    std::fs::write(dir.path().join(".tracker"), "[oops]\n").unwrap();
+    std::fs::write(dir.path().join(".tome"), "[oops]\n").unwrap();
     let (status, body) = put(&state, "", json!({ "text": "# mine" })).await;
     assert_eq!(status, 409);
     assert!(
@@ -113,8 +113,8 @@ async fn mistakes_are_refused_with_the_reason() {
     assert_eq!(status, 200);
 
     // Something that isn't about the text.
-    std::fs::remove_file(dir.path().join(".tracker")).unwrap();
-    std::fs::create_dir(dir.path().join(".tracker")).unwrap();
+    std::fs::remove_file(dir.path().join(".tome")).unwrap();
+    std::fs::create_dir(dir.path().join(".tome")).unwrap();
     let (status, body) = put(&state, "", json!({ "text": "" })).await;
     assert_eq!(status, 500, "{body}");
 }
@@ -144,8 +144,8 @@ async fn a_failing_commit_is_shown() {
 async fn logs_come_in_parts() {
     let dir = common::fixture_repo();
     let state = open(dir.path());
-    tracker::logs::LOGS.add("INFO", "one".into());
-    tracker::logs::LOGS.add("WARN", "two".into());
+    tome::logs::LOGS.add("INFO", "one".into());
+    tome::logs::LOGS.add("WARN", "two".into());
     let lines = get(&state, "/api/logs").await;
     assert_eq!(lines[0]["text"], "one");
     let after = format!("/api/logs?after={}", lines[0]["id"]);
@@ -182,6 +182,6 @@ async fn removes_empty_bullets_in_all_notes() {
         .args(["-T", "description.first_line() ++ '\n'"])
         .current_dir(dir.path())
         .output();
-    let expected = "tracker: remove empty bullets\ntracker: changes made elsewhere\n";
+    let expected = "tome: remove empty bullets\ntome: changes made elsewhere\n";
     assert_eq!(String::from_utf8_lossy(&log.unwrap().stdout), expected);
 }

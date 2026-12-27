@@ -11,7 +11,7 @@
 │   └─ Service worker (app shell, background sync; vite-plugin-pwa)     │
 └───────────────────────────────▲───────────────────────────────────────┘
                                 │ HTTP JSON API (+ SSE/WebSocket for change events)
-┌───────────────────────────────┴─────────── tracker (Rust binary) ─────┐
+┌───────────────────────────────┴─────────── tome (Rust binary) ─────┐
 │  axum HTTP server  ── embedded static assets (rust-embed)             │
 │  Graph service:                                                       │
 │   ├─ Scanner / parser (pulldown-cmark or comrak + custom LogSeq lexer)│
@@ -21,7 +21,7 @@
 │  VCS service: wraps `jj` CLI (snapshot, batched commits, merge        │
 │               workspace, conflict detection)                          │
 │  AI providers (crates/ai): Claude, Gemini                             │
-│  Related pages: embeddings in .jj/tracker/, searched in memory        │
+│  Related pages: embeddings in .jj/tome/, searched in memory        │
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │
                          LogSeq graph dir (md files) + .jj
@@ -70,7 +70,7 @@ Both the server (Rust, for indexing) and the client (TS, for rendering) parse re
 - Optionally, the server returns a pre-computed reference list with each page, so the client only does presentation.
 
 ## Settings
-An optional TOML file `.tracker` in the graph root, read at startup by `crates/tracker/src/config.rs` (D-040), and changed from the settings page by `settings.rs` (D-058). What it sets up (`Services`) is replaced as a whole then. Secrets come from environment variables.
+An optional TOML file `.tome` in the graph root, read at startup by `crates/tome/src/config.rs` (D-040), and changed from the settings page by `settings.rs` (D-058). What it sets up (`Services`) is replaced as a whole then. Secrets come from environment variables.
 
 ## Data model (server index)
 Current state: the index (`crates/graph/src/index.rs`) is built at startup and updated for every page the UI writes (`Index::upsert`). Page content is always read fresh from disk, but **backlinks don't yet reflect external file changes until a restart**. The file watcher (S4) will fix that.
@@ -100,13 +100,13 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/api/today` | `Today {date, timezone, version, journals}`: the **server** date for the calendar, plus its time zone, the repo version and journal titles from yesterday to a month ahead, so today's journal can be started offline (D-031). **Implemented.** |
 | GET | `/api/search?q=` | `SearchResults`: the first 10 pages whose text contains `q`, each with up to 3 matching lines, and whether there are `more` (D-044). **Implemented.** |
 | GET | `/api/similar?q=` | `SimilarPage[] {title, text}`: up to 10 pages and journals, best first, each with its sentence closest in meaning to `q`; empty if embeddings are off, 500 if they fail (D-046). **Implemented.** |
-| GET, PUT | `/api/settings` | `.tracker` as text and as a form, and the providers. PUT `{base, change: {text} or {form}}` → the same; 400 with the mistake, 409 if the file isn't `base` any more (D-058). **Implemented.** |
+| GET, PUT | `/api/settings` | `.tome` as text and as a form, and the providers. PUT `{base, change: {text} or {form}}` → the same; 400 with the mistake, 409 if the file isn't `base` any more (D-058). **Implemented.** |
 | GET | `/api/status` | `Status {embeddings, commits}`: how the work in the background is going. **Implemented.** |
 | POST | `/api/spelling` | `{title, text}` of a block to `[{start, end, suggestions, obvious}]`: its misspelt words (D-061). **Implemented.** |
-| PUT | `/api/words` | `{word}`: adds it to the words that are right, in `.tracker`. **Implemented.** |
+| PUT | `/api/words` | `{word}`: adds it to the words that are right, in `.tome`. **Implemented.** |
 | GET, PUT | `/api/empty-bullets` | `{bullets, pages}`: how many empty bullets all notes have. PUT removes them (D-060). **Implemented.** |
 | GET | `/api/logs?after=` | Log lines after the one with that id, at most 1,000. **Implemented.** |
-| GET | `/api/ai` | `AiFeatures {assistant, embeddings, fragments, ranking}`: what's set up in `.tracker` (D-046, D-063). **Implemented.** |
+| GET | `/api/ai` | `AiFeatures {assistant, embeddings, fragments, ranking}`: what's set up in `.tome` (D-046, D-063). **Implemented.** |
 | POST | `/api/ask` | `AskRequest {question}` → `NotesAnswer {text, truncated, model}`: the assistant's answer from all the notes; 500 with the reason if there's none (D-046). **Implemented.** |
 | POST | `/api/fragments` | `FragmentsRequest {title, text, parents}` → `BacklinkGroup[]`: up to 12 blocks on pages other than `title`, one per page, closest in meaning first; empty if switched off or the text is too short, 500 if embedding fails (D-063). **Implemented.** |
 | POST | `/api/ranking` | `RankingRequest {text, parents, fragments}` → positions of up to 5 of the fragments, most helpful first; empty if switched off, 500 if there's no usable answer (D-063). **Implemented.** |
@@ -119,19 +119,19 @@ Versions are jj commit ids, opaque to the client. Every write carries `base_vers
 ## Repository layout (proposed)
 ```
 /Cargo.toml          (workspace)
-/crates/tracker      (binary: server, CLI)
+/crates/tome      (binary: server, CLI)
 /crates/graph        (parsing, index — pure, well-tested)
 /crates/vcs          (jj wrapper)
 /crates/spell        (spelling: Hunspell dictionaries, common mistakes, raw steno; D-061)
 /crates/ai           (AI providers behind the `Assistant` and `Embedder` traits, D-039)
-/web                 (Svelte app; built output embedded by crates/tracker)
+/web                 (Svelte app; built output embedded by crates/tome)
 /tests/fixtures      (shared Markdown fixtures for Rust + TS parser tests; graph/ = synthetic LogSeq graph)
 /documents           (this documentation)
 ```
 
 ## Rust ↔ Svelte integration
 - **Dev:** run `cargo run` (axum on :4747) and `npm run dev` in `web/` (Vite on :5173, proxying `/api` to :4747) for hot reload.
-- **Release:** `build.rs` in `crates/tracker` runs the Vite build (or a `cargo xtask dist` / `just` recipe does it), and `rust-embed` bakes `web/dist` into the binary. The result is one self-contained executable.
+- **Release:** `build.rs` in `crates/tome` runs the Vite build (or a `cargo xtask dist` / `just` recipe does it), and `rust-embed` bakes `web/dist` into the binary. The result is one self-contained executable.
 - **Shared types:** the API types are defined once in Rust and exported to TypeScript with `ts-rs` (or `specta`), so frontend and backend can't drift. A CI check verifies that the generated types are current.
 - **Tests:** Rust integration tests spin up the server against a temp jj repo built from `tests/fixtures/graph/`. Frontend tests run with Vitest, and end-to-end tests with Playwright (later).
 

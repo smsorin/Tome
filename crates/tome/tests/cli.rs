@@ -1,4 +1,4 @@
-//! End-to-end tests of the `tracker` binary (startup, serving, shutdown).
+//! End-to-end tests of the `tome` binary (startup, serving, shutdown).
 
 mod common;
 
@@ -6,8 +6,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 
-fn tracker() -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_tracker"));
+fn tome() -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_tome"));
     cmd.env("RUST_LOG", "info");
     cmd
 }
@@ -24,7 +24,7 @@ fn start_with(
     dir: &std::path::Path,
     args: &[&str],
 ) -> (Child, String, BufReader<std::process::ChildStderr>) {
-    let mut child = tracker()
+    let mut child = tome()
         .arg(dir)
         .args(["--port", "0"])
         .args(args)
@@ -104,13 +104,13 @@ fn serves_and_shuts_down_on_sigterm() {
         .current_dir(dir.path())
         .output()
         .unwrap();
-    assert_eq!(last.stdout, b"tracker: pages/Zoo.md\n");
+    assert_eq!(last.stdout, b"tome: pages/Zoo.md\n");
 }
 
 #[test]
 fn refuses_directory_that_is_not_a_jj_repo() {
     let dir = tempfile::tempdir().unwrap();
-    let out = tracker().arg(dir.path()).output().unwrap();
+    let out = tome().arg(dir.path()).output().unwrap();
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("jj git init --colocate"), "{stderr}");
@@ -121,7 +121,7 @@ fn reports_port_already_in_use() {
     let dir = common::fixture_repo();
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = taken.local_addr().unwrap().port().to_string();
-    let out = tracker()
+    let out = tome()
         .arg(dir.path())
         .args(["--port", &port])
         .output()
@@ -138,7 +138,7 @@ fn reports_port_already_in_use() {
 fn require_mount_refuses_a_directory_on_the_root_filesystem() {
     // Temp dirs may be on their own tmpfs, so check `/` itself: the deepest
     // mount containing it is always the root filesystem.
-    let out = tracker().args(["/", "--require-mount"]).output().unwrap();
+    let out = tome().args(["/", "--require-mount"]).output().unwrap();
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("/ is not a mounted volume"), "{stderr}");
@@ -152,7 +152,7 @@ fn refuses_a_repo_it_cannot_write_to() {
     let jj = dir.path().join(".jj");
     let mode = |m| std::fs::set_permissions(&jj, std::fs::Permissions::from_mode(m)).unwrap();
     mode(0o555);
-    let out = tracker().arg(dir.path()).output().unwrap();
+    let out = tome().arg(dir.path()).output().unwrap();
     mode(0o755);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -160,9 +160,9 @@ fn refuses_a_repo_it_cannot_write_to() {
     assert!(stderr.contains("--user $(id -u):$(id -g)"), "{stderr}");
 }
 
-/// Runs `tracker devices ARGS --dir DIR`; returns success, stdout, stderr.
+/// Runs `tome devices ARGS --dir DIR`; returns success, stdout, stderr.
 fn devices(dir: &std::path::Path, args: &[&str]) -> (bool, String, String) {
-    let out = tracker()
+    let out = tome()
         .arg("devices")
         .args(args)
         .arg("--dir")
@@ -232,12 +232,12 @@ fn devices_needs_a_notes_repo() {
 #[test]
 fn a_mistake_in_the_config_file_is_reported() {
     let dir = common::fixture_repo();
-    std::fs::write(dir.path().join(".tracker"), "[ai.asistant]\n").unwrap();
-    let out = tracker().arg(dir.path()).output().unwrap();
+    std::fs::write(dir.path().join(".tome"), "[ai.asistant]\n").unwrap();
+    let out = tome().arg(dir.path()).output().unwrap();
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains(".tracker line 1: unknown field, expected"),
+        stderr.contains(".tome line 1: unknown field, expected"),
         "{stderr}"
     );
 }
@@ -246,11 +246,11 @@ fn a_mistake_in_the_config_file_is_reported() {
 fn a_missing_api_key_does_not_stop_the_server() {
     let dir = common::fixture_repo();
     let config = "[ai.assistant]\nprovider = \"claude\"\n";
-    std::fs::write(dir.path().join(".tracker"), config).unwrap();
+    std::fs::write(dir.path().join(".tome"), config).unwrap();
     // The port is taken, so the server gets past the config and exits.
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = taken.local_addr().unwrap().port().to_string();
-    let out = tracker()
+    let out = tome()
         .env_remove("ANTHROPIC_API_KEY")
         .arg(dir.path())
         .args(["--port", &port])
@@ -259,4 +259,22 @@ fn a_missing_api_key_does_not_stop_the_server() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("ANTHROPIC_API_KEY isn't set"), "{stderr}");
     assert!(stderr.contains("binding 127.0.0.1"), "{stderr}");
+}
+
+#[test]
+fn settings_from_when_it_was_called_tracker_still_apply() {
+    let dir = common::fixture_repo();
+    std::fs::write(dir.path().join(".tracker"), "[ai.asistant]\n").unwrap();
+    // The port is taken, so the server exits even if it misses the settings.
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().port().to_string();
+    let out = tome()
+        .arg(dir.path())
+        .args(["--port", &port])
+        .output()
+        .unwrap();
+    // The mistake shows that they're read, under their new name.
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(".tome line 1: unknown field"), "{stderr}");
+    assert!(!dir.path().join(".tracker").exists());
 }

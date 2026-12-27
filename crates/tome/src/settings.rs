@@ -1,4 +1,4 @@
-//! The settings page (D-058): shows and changes `.tracker`, and says how the
+//! The settings page (D-058): shows and changes `.tome`, and says how the
 //! work in the background is going.
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ use crate::related::EmbeddingsStatus;
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct Settings {
-    /// The file `.tracker`; empty if there's none.
+    /// The file `.tome`; empty if there's none.
     pub text: String,
     /// The same as a form. `None` if the file has a mistake, made elsewhere.
     pub form: Option<SettingsForm>,
@@ -136,7 +136,7 @@ impl SettingsForm {
         }
     }
 
-    /// Changes `text`, a valid `.tracker`, to say this. Comments and whatever
+    /// Changes `text`, a valid `.tome`, to say this. Comments and whatever
     /// didn't change stay as they are.
     fn apply(&self, text: &str) -> Result<String, String> {
         let old = Self::new(&Config::parse(text)?);
@@ -254,7 +254,7 @@ impl AppState {
         })
     }
 
-    /// Checks a change of `.tracker`, writes it, and puts it into effect.
+    /// Checks a change of `.tome`, writes it, and puts it into effect.
     pub fn save_settings(&self, req: &SettingsRequest) -> Result<Settings, SettingsError> {
         let _guard = self.writes.lock().expect("write lock poisoned");
         let old = self.settings_text()?;

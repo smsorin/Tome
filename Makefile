@@ -6,7 +6,7 @@ DEV_GRAPH := target/dev-graph
 .PHONY: help web build test coverage visual visual-prereqs visual-update check dev-graph dev-server dev-web clean clean-dev-graph docker docker-test docker-package
 
 help:
-	@echo "make build       - release binary with embedded UI (target/release/tracker)"
+	@echo "make build       - release binary with embedded UI (target/release/tome)"
 	@echo "make test        - Rust tests (regenerates TS bindings) + frontend unit tests + typecheck"
 	@echo "make coverage    - Rust + frontend coverage, fails below 95% lines"
 	@echo "make visual      - Playwright visual regression tests (desktop/mobile, light/dark)"
@@ -14,9 +14,9 @@ help:
 	@echo "make check       - everything: tests, coverage, visual, clippy, rustfmt"
 	@echo "make dev-server  - run the server (debug) against a scratch copy of the fixture graph"
 	@echo "make dev-web     - Vite dev server with hot reload, proxies /api to dev-server"
-	@echo "make docker      - build the container image (tracker:vRELEASE-DATE-COMMIT and tracker:latest; notes are mounted at /notes)"
+	@echo "make docker      - build the container image (tome:vRELEASE-DATE-COMMIT and tome:latest; notes are mounted at /notes)"
 	@echo "make docker-test - build the image and check it refuses to start without a proper notes mount"
-	@echo "make docker-package - pack the image for another machine (target/tracker-docker-VERSION-ARCH.tar.gz) and test it"
+	@echo "make docker-package - pack the image for another machine (target/tome-docker-VERSION-ARCH.tar.gz) and test it"
 	@echo "make dev-graph   - (re)create the scratch graph at $(DEV_GRAPH)"
 	@echo "make clean       - delete all build output, reports, Docker packages and the scratch graph (keeps web/node_modules)"
 
@@ -45,7 +45,7 @@ coverage: web/node_modules
 
 # Visual tests run the real (debug) binary, which reads web/dist from disk.
 visual-prereqs: web
-	cargo build -p tracker
+	cargo build -p tome
 
 visual: visual-prereqs
 	cd web && npm run visual
@@ -82,7 +82,7 @@ clean-dev-graph:
 	rm -rf $(DEV_GRAPH)
 
 dev-server: $(DEV_GRAPH)
-	cargo run -p tracker -- $(DEV_GRAPH)
+	cargo run -p tome -- $(DEV_GRAPH)
 
 dev-web: web/node_modules
 	cd web && npm run dev

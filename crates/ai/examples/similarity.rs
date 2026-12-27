@@ -1,5 +1,5 @@
 //! Shows how similar a provider's model finds made-up queries and notes, to
-//! choose `MIN_SIMILARITY` in `crates/tracker/src/related.rs`:
+//! choose `MIN_SIMILARITY` in `crates/tome/src/related.rs`:
 //!
 //! ```sh
 //! GEMINI_API_KEY=... cargo run -p ai --example similarity -- gemini

@@ -1,8 +1,8 @@
-# Tracker
+# Tome
 
 A self-hosted personal knowledge management system: a daily journal, linked notes and tasks, in plain Markdown files that stay yours.
 
-Tracker is a small web app for a directory of notes in [LogSeq](https://logseq.com)'s format. You run it on your own machine and use it from a desktop browser or as an app on your phone, also offline. There's no database: the notes are ordinary files, and their history is kept by [jj](https://jj-vcs.github.io/jj/) (Jujutsu, a version control system that works with git).
+Tome is a small web app for a directory of notes in [LogSeq](https://logseq.com)'s format. You run it on your own machine and use it from a desktop browser or as an app on your phone, also offline. There's no database: the notes are ordinary files, and their history is kept by [jj](https://jj-vcs.github.io/jj/) (Jujutsu, a version control system that works with git).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="web/e2e/__screenshots__/tasks.spec.ts/tasks-desktop-dark.png">
@@ -13,7 +13,7 @@ It's a personal project for one user on a few devices, built around how its auth
 
 ## What it does
 
-- **Journal.** Tracker opens on today's page. A calendar leads to the other days, and a day can have its own color.
+- **Journal.** Tome opens on today's page. A calendar leads to the other days, and a day can have its own color.
 - **Links in both directions.** Write `[[Page]]` or `#tag`, and the linked page lists every place that mentions it. Renaming a page updates the links to it.
 - **Tasks.** A page with `type:: task` has a next step, a blocker and a deadline (`next friday` works). The Tasks page shows what needs attention, what's waiting and what's blocked, followed by the `TODO`s and `LATER`s from all notes.
 - **Sparks.** Pages with `type:: spark` are ideas to keep without having to act on them.
@@ -31,17 +31,17 @@ It's a personal project for one user on a few devices, built around how its auth
 ## Your data
 
 - Notes are Markdown files in a directory you choose. Text you don't edit isn't reformatted.
-- What you edit is committed to that directory's jj repository, after 10 minutes without changes or at most an hour. Tracker never pushes it anywhere, so **backups are up to you**.
+- What you edit is committed to that directory's jj repository, after 10 minutes without changes or at most an hour. Tome never pushes it anywhere, so **backups are up to you**.
 - Without AI, nothing leaves your server and your devices: no analytics, no CDNs, no remote fonts.
 
 ## Try it
 
-You need Rust ([rustup](https://rustup.rs)), a C++ compiler, Node.js with `npm`, `make`, and [jj](https://jj-vcs.github.io/jj/latest/install-and-setup/). Tracker is developed and used on Linux; other systems are untested.
+You need Rust ([rustup](https://rustup.rs)), a C++ compiler, Node.js with `npm`, `make`, and [jj](https://jj-vcs.github.io/jj/latest/install-and-setup/). Tome is developed and used on Linux; other systems are untested.
 
 In a clone of this repository:
 ```sh
 make build dev-graph
-target/release/tracker target/dev-graph
+target/release/tome target/dev-graph
 ```
 Then open <http://localhost:4747>. These are made-up notes, so change anything you like.
 
@@ -56,7 +56,7 @@ For existing LogSeq notes, run only `jj git init --colocate` in their directory 
 
 Then, from the clone:
 ```sh
-target/release/tracker ~/notes
+target/release/tome ~/notes
 ```
 
 | Option | |
@@ -67,25 +67,25 @@ target/release/tracker ~/notes
 | `--approve-devices` | Only let in devices you have approved |
 
 > [!WARNING]
-> Tracker has no passwords. With `--listen-all` or `--bind`, anyone who can reach the port can read and change your notes, unless you add `--approve-devices`. It's made for a home network or a VPN, not for the open internet.
+> Tome has no passwords. With `--listen-all` or `--bind`, anyone who can reach the port can read and change your notes, unless you add `--approve-devices`. It's made for a home network or a VPN, not for the open internet.
 
 ### Approving devices
 With `--approve-devices`, a new device shows "Access denied" and a short code. Approve it on the server, then reload the page:
 ```sh
-target/release/tracker devices --dir ~/notes            # waiting codes and approved devices
-target/release/tracker devices --dir ~/notes allow K7QM3P --name Phone
-target/release/tracker devices --dir ~/notes revoke Phone
+target/release/tome devices --dir ~/notes            # waiting codes and approved devices
+target/release/tome devices --dir ~/notes allow K7QM3P --name Phone
+target/release/tome devices --dir ~/notes revoke Phone
 ```
 
 ### On a phone
-Installing the app and working offline need HTTPS. Put a reverse proxy in front that serves Tracker at the root of its own host name. [`docker/INSTALL.md`](docker/INSTALL.md) has the details, and a ready-made setup for Traefik.
+Installing the app and working offline need HTTPS. Put a reverse proxy in front that serves Tome at the root of its own host name. [`docker/INSTALL.md`](docker/INSTALL.md) has the details, and a ready-made setup for Traefik.
 
 ### Docker
 ```sh
-docker build -t tracker .
-docker run -d --name tracker -p 127.0.0.1:4747:4747 \
-  -v ~/notes:/notes --user "$(id -u):$(id -g)" -e TZ=Europe/Zurich tracker
-docker exec tracker tracker devices allow K7QM3P --name Phone
+docker build -t tome .
+docker run -d --name tome -p 127.0.0.1:4747:4747 \
+  -v ~/notes:/notes --user "$(id -u):$(id -g)" -e TZ=Europe/Zurich tome
+docker exec tome tome devices allow K7QM3P --name Phone
 ```
 - Devices always have to be approved here, including the browser on the same machine.
 - Set `TZ` to your time zone, because "today" is the server's date.
@@ -95,7 +95,7 @@ docker exec tracker tracker devices allow K7QM3P --name Phone
 
 ## Settings
 
-Settings can be changed on the settings page. They're kept in an optional file named `.tracker`, in the notes directory:
+Settings can be changed on the settings page. They're kept in an optional file named `.tome`, in the notes directory:
 ```toml
 [ai.assistant]                     # answers questions about the notes; off without this section
 provider = "claude"                # claude or gemini
@@ -120,18 +120,18 @@ words = ["traefik"]                # more words that are right
 ```
 
 ### AI
-AI is off unless `.tracker` has the sections for it. API keys don't go in that file, because it's versioned with the notes. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in the server's environment (in Docker: `-e ANTHROPIC_API_KEY`).
+AI is off unless `.tome` has the sections for it. API keys don't go in that file, because it's versioned with the notes. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in the server's environment (in Docker: `-e ANTHROPIC_API_KEY`).
 
 **With an assistant, each question sends all your notes to that provider**, complete, with code, URLs and done tasks. That only happens when you press Enter or "Ask AI" on the Search page, never while typing (D-046). A question can cost a lot more than usual if the provider hasn't seen the notes in the last few minutes: with Claude Opus 5.6, 800 KB of notes come to very roughly $1, and a few cents for further questions within 5 minutes.
 
-**With embeddings on, all your notes are sent to that provider**, sentence by sentence (without code and URLs), along with what you type after `#` or `[[`. In return, the autocomplete also suggests pages by meaning, on a purple background (D-041), and the Search page finds sentences by meaning, for which it sends what you type there (D-046). The results are kept in `.jj/tracker/embeddings.redb`, which can be deleted at any time.
+**With embeddings on, all your notes are sent to that provider**, sentence by sentence (without code and URLs), along with what you type after `#` or `[[`. In return, the autocomplete also suggests pages by meaning, on a purple background (D-041), and the Search page finds sentences by meaning, for which it sends what you type there (D-046). The results are kept in `.jj/tome/embeddings.redb`, which can be deleted at any time.
 
 In wide windows (from 1300 px), related notes then show next to the text while you write; for that, the entry is sent each time you pause. **With ranking on, the entry and the notes found are also sent to its provider**, each time you pause (D-063).
 
 ## Development
 
 ```
-crates/tracker   the program: command line, web server, embedded UI
+crates/tome   the program: command line, web server, embedded UI
 crates/graph     finds, parses and indexes pages and journals
 crates/vcs       runs jj
 crates/spell     spelling

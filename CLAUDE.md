@@ -1,6 +1,6 @@
-# Instructions for AI agents working on Tracker
+# Instructions for AI agents working on Tome
 
-Tracker is a Rust + Svelte web UI for a directory of LogSeq-style Markdown notes. Read `documents/README.md` first. The design, requirements and decision log (`documents/decisions.md`) live there. Keep the docs current: when a decision changes, update the affected doc and add or modify a `D-xxx` entry.
+Tome is a Rust + Svelte web UI for a directory of LogSeq-style Markdown notes. Read `documents/README.md` first. The design, requirements and decision log (`documents/decisions.md`) live there. Keep the docs current: when a decision changes, update the affected doc and add or modify a `D-xxx` entry.
 
 ## Hard rules
 - **Never touch `../Journals`** (the user's real notes). Don't read note contents, modify it, run jj in it, or point the server at it. Use `tests/fixtures/graph/` or temp repos made by tests.
@@ -16,12 +16,12 @@ Tests are a first-class part of every change, not a follow-up.
   - Rust: `cargo llvm-cov` over the workspace.
   - Frontend (TypeScript/Svelte): Vitest with `@vitest/coverage-v8`.
 
-  `make coverage` fails if either drops below 95%. Don't lower the threshold or add exclusions to get past it. If code is genuinely hard to test, restructure it so it can be tested (e.g. the binary is tested as a subprocess in `crates/tracker/tests/cli.rs`). Make anything that truly can't be tested minimal, and say so in the change.
+  `make coverage` fails if either drops below 95%. Don't lower the threshold or add exclusions to get past it. If code is genuinely hard to test, restructure it so it can be tested (e.g. the binary is tested as a subprocess in `crates/tome/tests/cli.rs`). Make anything that truly can't be tested minimal, and say so in the change.
   - The only coverage exclusions are generated types (`web/src/lib/bindings/`) and the frontend entry point `web/src/main.ts`, which only mounts `<App>` and is exercised by the visual tests. Adding another exclusion needs the user's OK.
   - The frontend also enforces statements and functions at 95%. Branch coverage is reported but not enforced, because compiled `.svelte` output contains compiler-generated branches.
 - **Visual regression tests for the UI** use Playwright screenshot comparisons (`expect(page).toHaveScreenshot()`):
   - Tests live in `web/e2e/*.spec.ts` and import `test`/`expect` from `./fixtures.ts`, which freezes the clock at `FROZEN_NOW`. Baselines are in `web/e2e/__screenshots__/`.
-  - Four projects: `desktop-light`, `desktop-dark`, `mobile-light`, `mobile-dark`. `web/e2e/serve.mjs` starts the real debug binary on port 4748 against a temp jj copy of the fixture graph. Tests that write (`e2e/edit.spec.ts`) use a second instance on port 4749, so they can't change what the read-only screenshots show. They run in all four projects at once against it, so each test uses its own page named after the project and screenshots only `main` (the sidebar lists every project's pages). Device approval (`e2e/devices.spec.ts`) uses a third instance on port 4750, started with `--approve-devices` on a fixed graph path so the test can run `tracker devices allow`.
+  - Four projects: `desktop-light`, `desktop-dark`, `mobile-light`, `mobile-dark`. `web/e2e/serve.mjs` starts the real debug binary on port 4748 against a temp jj copy of the fixture graph. Tests that write (`e2e/edit.spec.ts`) use a second instance on port 4749, so they can't change what the read-only screenshots show. They run in all four projects at once against it, so each test uses its own page named after the project and screenshots only `main` (the sidebar lists every project's pages). Device approval (`e2e/devices.spec.ts`) uses a third instance on port 4750, started with `--approve-devices` on a fixed graph path so the test can run `tome devices allow`.
   - Screenshots must be deterministic: fixed fixture data, fixed viewports, the bundled Inter font (never rely on system fonts), animations off, and a frozen clock.
   - Cover at least a **desktop** (1280×800) and a **mobile** (390×844) viewport, plus light and dark themes where relevant.
   - Every UI change adds or updates screenshots. Baselines are committed. A baseline is only updated deliberately (`--update-snapshots`), never to make a failing run pass without checking the diff.

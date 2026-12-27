@@ -42,7 +42,7 @@ describe('SearchPage', () => {
     expect(screen.queryByText(/Only the first/)).toBeNull()
     // With results to look at, the box doesn't take the focus.
     expect(screen.getByRole('searchbox')).not.toHaveFocus()
-    expect(document.title).toBe('Search · Tracker')
+    expect(document.title).toBe('Search · Tome')
   })
 
   it('waits for typing to pause, and says when there is nothing or more', async () => {

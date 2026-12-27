@@ -2,26 +2,26 @@
 
 - **Found:** 2026-12-24, while adding offline support (D-030).
 - **Status:** fixed (2026-12-24), with a regression test. See "If it comes back" below.
-- **Area:** `crates/tracker/src/write.rs` (`atomic_write`), any jj call in `crates/vcs`.
+- **Area:** `crates/tome/src/write.rs` (`atomic_write`), any jj call in `crates/vcs`.
 
 ## Symptoms
 A request fails with HTTP 500 and the server logs:
 
 ```
-ERROR tracker: request failed: jj log --no-graph -r @ -T commit_id: Internal error: Failed to snapshot the working copy
+ERROR tome: request failed: jj log --no-graph -r @ -T commit_id: Internal error: Failed to snapshot the working copy
 Caused by:
-1: Failed to open file /tmp/tracker-e2e-FQ5vtD/pages/.tracker-FEAYPr.tmp
+1: Failed to open file /tmp/tome-e2e-FQ5vtD/pages/.tome-FEAYPr.tmp
 2: No such file or directory (os error 2)
 ```
 
-(Variant: `1: Failed to stat file …/pages/.tracker-XXXXXX.tmp`.)
+(Variant: `1: Failed to stat file …/pages/.tome-XXXXXX.tmp`.)
 
 The failing request is not the save, but whatever else ran jj at the same moment: usually a page load (`GET /api/pages/{name}` reads the version with `jj log -r @`, which snapshots the working copy first). A `jj` command the user runs by hand in the graph during a save could fail the same way.
 
 Seen once in `make check`: in `web/e2e/edit.spec.ts`, "the cursor goes where the block was clicked" (desktop-light) timed out after 30 s in `locator.boundingBox`, with the error above in the `[WebServer]` output at that time. Probably the page load failed and the block never appeared, though that link isn't proven. The spec passed 5 times out of 5 when run alone. It showed up after the offline work added background prefetching of the last 14 days' journals (`web/src/lib/prefetch.ts`), which means many more page reads overlapping the edit tests' saves on the same server (port 4749).
 
 ## Root cause
-`atomic_write` wrote the new content to a temp file (`.tracker-XXXXXX.tmp`) **in the target's directory**, which is inside the jj working copy, then renamed it over the target. jj snapshots the working copy at the start of every command. If a snapshot ran between the temp file's creation and its rename, jj listed the temp file, then failed to open or stat it because it had already been renamed away. If the snapshot was quick enough to read it, the temp file would instead be recorded in the working-copy commit, then deleted again by the next snapshot: noise in history.
+`atomic_write` wrote the new content to a temp file (`.tome-XXXXXX.tmp`) **in the target's directory**, which is inside the jj working copy, then renamed it over the target. jj snapshots the working copy at the start of every command. If a snapshot ran between the temp file's creation and its rename, jj listed the temp file, then failed to open or stat it because it had already been renamed away. If the snapshot was quick enough to read it, the temp file would instead be recorded in the working-copy commit, then deleted again by the next snapshot: noise in history.
 
 Saves are serialized (`AppState::writes`), but reads aren't serialized with them, and can't be serialized with the user's own jj runs anyway.
 
@@ -29,7 +29,7 @@ Saves are serialized (`AppState::writes`), but reads aren't serialized with them
 Regression test (fails every time with the old code, in about 0.03 s):
 
 ```
-cargo test -p tracker --lib writes_are_never_seen_half_done_by_jj
+cargo test -p tome --lib writes_are_never_seen_half_done_by_jj
 ```
 
 It inits a jj repo in a temp dir. One thread calls `atomic_write` on `pages/a.md` in a loop, while the main thread calls `vcs::Repo::current_version()` 40 times. It also checks that the commit contains only `pages/a.md`. To see it fail, change `tmp_dir` in `atomic_write` back to `dir` (the target's directory).
@@ -48,7 +48,7 @@ echo "ok iterations before failure: $n"; head -2 err
 cd /; rm -rf "$d"
 ```
 
-With jj 0.47.1 this stopped after 5 iterations with "Internal error: Failed to snapshot the working copy". It shows jj's behaviour, not Tracker's, so it still fails after the fix. That is expected.
+With jj 0.47.1 this stopped after 5 iterations with "Internal error: Failed to snapshot the working copy". It shows jj's behaviour, not Tome's, so it still fails after the fix. That is expected.
 
 A note on approach: a first attempt that only ran `current_version()` from 8 threads at once (jj against jj, no writes) did **not** reproduce it. jj handles concurrent commands fine; the trigger is a file vanishing between jj listing and reading it.
 
@@ -56,7 +56,7 @@ A note on approach: a first attempt that only ran `current_version()` from 8 thr
 `atomic_write` now creates the temp file in `<root>/.jj/`. jj never snapshots `.jj/`, and since `.jj` is in the graph's root, the rename stays on one filesystem and remains atomic. Without a `.jj` directory (only plain temp dirs in unit tests; the server refuses non-jj directories, D-023), it falls back to the target's directory.
 
 ## If it comes back
-- The same class of failure can still come from **other programs** writing short-lived files in the graph: an editor's swap or backup files (vim `.swp`, `~` files), sync tools, or LogSeq itself. Then the vanished file is named in the error, and it isn't `.tracker-*`.
+- The same class of failure can still come from **other programs** writing short-lived files in the graph: an editor's swap or backup files (vim `.swp`, `~` files), sync tools, or LogSeq itself. Then the vanished file is named in the error, and it isn't `.tome-*`.
 - Possible further measures, none done yet:
   - Retry a jj command once when stderr contains "Failed to snapshot the working copy".
   - Read versions with `--ignore-working-copy`, and snapshot explicitly under the write lock. The file watcher (not built yet) will need an answer for external changes anyway.

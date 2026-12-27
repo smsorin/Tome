@@ -5,11 +5,11 @@
  */
 export type CommitsStatus = { 
 /**
- * When the last commit was made, by Tracker or not (Unix time).
+ * When the last commit was made, by Tome or not (Unix time).
  */
 last: number | null, 
 /**
- * How many files were edited in Tracker since.
+ * How many files were edited in Tome since.
  */
 waiting: number, 
 /**

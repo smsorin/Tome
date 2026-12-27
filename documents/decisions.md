@@ -57,7 +57,7 @@ Small, efficient visuals. Detailed UI is decided per feature.
 ## D-018 — AI: provider-agnostic, Claude and Gemini (2026-12-24, accepted)
 Server-side only. Sending notes (or parts) to the provider for AI requests is accepted. Amended by D-041: with embeddings turned on, all notes are sent, not just those needed for a request. Amended by D-046: a question to the assistant sends all notes.
 
-## D-019 — Project name stays "Tracker" (2026-12-24, accepted)
+## D-019 — Project name stays "Tracker" (2026-12-24, replaced by D-067)
 
 ## D-020 — Real notes directory is off limits (2026-12-24, accepted)
 Never modify or run against `../Journals`. Use synthetic fixtures and temp repos.
@@ -104,14 +104,14 @@ Amends D-011, which planned a rebase in a server-owned jj workspace.
 - Not done yet: jumping to a typed date, and a calendar cell for days without a journal other than today (opening a past day's empty journal needs its title, which only the server knows).
 
 ## D-029 — "Recent" page order: file mtime and journal mentions (2026-12-24, proposed)
-- A page's last edit is its file's modification time, not jj history: it costs one `stat` per file, while walking history for every page would be slow on a large graph. Tracker's own saves update it. A change pulled from elsewhere updates it when jj rewrites the file; a fresh checkout gives every file the same time, and then journal mentions decide the order.
+- A page's last edit is its file's modification time, not jj history: it costs one `stat` per file, while walking history for every page would be slow on a large graph. Tome's own saves update it. A change pulled from elsewhere updates it when jj rewrites the file; a fresh checkout gives every file the same time, and then journal mentions decide the order.
 - A mention counts by the **journal's date**, not when it was written (the user's choice), so writing about a page in yesterday's journal ranks it by yesterday. Only journals count: mentions in other pages don't, so editing a hub page doesn't bump everything it links to. Aliases count as mentions of their page.
 - Recent is the default order (the user's choice); the toggle switches to names.
 - Edit and mention are compared by day (the edit in the browser's time zone); on the same day, the later edit comes first, then the name. A save marks the page as just edited in the open list; new mentions show after the next page-list load.
 
 ## D-030 — Offline, step 1: installable app, shell and read cache (2026-12-24, proposed)
 - **Service worker:** `vite-plugin-pwa` (Workbox, `generateSW`) precaches the built files (~820 KB, fonts included) and answers navigations with `index.html`, so the app opens with no network (O3). It doesn't touch `/api`. Workbox's runtime is emitted into `dist/` and served by the binary; nothing is loaded from elsewhere. Installable with a manifest (`start_url` `/today`) and PNG icons rendered from the logo by `web/scripts/icons.mjs` (O2).
-- **Updates never reload on their own** (`registerType: 'prompt'`): a new version waits, and the app shows "A new version of Tracker is ready. Reload", so an update can't interrupt typing.
+- **Updates never reload on their own** (`registerType: 'prompt'`): a new version waits, and the app shows "A new version of Tome is ready. Reload", so an update can't interrupt typing.
 - **API data is cached by the app, not the service worker:** `lib/offline.ts` keeps the last response of every GET in IndexedDB (`idb-keyval`), keyed by path (pages by lower-cased name and by title). Offline, the API client returns the copy; with no copy, the page says it isn't saved on this device yet. Keeping this in the app keeps it testable and lets it know a copy's version, which offline edits will need as their base. Saves update the copy. The page list, tasks and every opened page are kept, plus the journals of the last 14 days, fetched in the background after the page list (O4). The newest 500 entries are kept.
 - **Offline means "the server can't be reached"**, not `navigator.onLine`: a failed request or a proxy's 502–504 sets it, any answer clears it. While offline the app pings `/api/health` every 15 s, on the browser's `online` event (and 1 s after it, for requests that were still failing) and when shown again; once back, it reloads the page list. A notice above the page says it's offline (O6).
 - "Today" offline uses the copy only if it is from the device's date. The server's date (`/api/today`) isn't answered from a copy.
@@ -127,21 +127,21 @@ Amends D-011, which planned a rebase in a server-owned jj workspace.
 
 ## D-032 — Docker image; the notes must be a mounted volume (2026-12-24, proposed)
 - **Image:** a multi-stage `Dockerfile` builds the UI (node), jj (`cargo install jj-cli --locked`, pinned by `JJ_VERSION`, so nothing prebuilt is downloaded) and the server, into a `debian:trixie-slim` runtime with only the two binaries and `tzdata`. `compose.yaml` is an example. `make docker` builds it; `make docker-test` (`docker/test.sh`, not part of `make check` because it needs a Docker daemon and a long build) checks the refusals below and that a mounted fixture copy is served.
-- **The notes are never inside the container.** There is no `VOLUME` (an anonymous volume would let it start with notes that vanish with it). The entrypoint is `tracker --require-mount --bind 0.0.0.0` with working directory `/notes`; arguments to `docker run` are appended, so they can't drop the check. `--require-mount` refuses to start unless DIR lies on a mount other than `/`, per `/proc/self/mountinfo`. An empty or anonymous volume is then refused by the jj check (D-023).
+- **The notes are never inside the container.** There is no `VOLUME` (an anonymous volume would let it start with notes that vanish with it). The entrypoint is `tome --require-mount --bind 0.0.0.0` with working directory `/notes`; arguments to `docker run` are appended, so they can't drop the check. `--require-mount` refuses to start unless DIR lies on a mount other than `/`, per `/proc/self/mountinfo`. An empty or anonymous volume is then refused by the jj check (D-023).
 - **Writes must work:** at every start (not only in Docker) the server checks it can create a file in `.jj`, and refuses with a hint about read-only mounts and `--user $(id -u):$(id -g)`. Otherwise a wrong owner would only show up as failed saves. The image runs as uid 1000 by default, so files stay owned by the user, not root.
-- **Server date:** containers default to UTC, so `TZ` should be set (D-009); `tzdata` is included for it. jj's identity for commits comes from `JJ_USER` / `JJ_EMAIL` (default `Tracker` / `tracker@localhost`).
+- **Server date:** containers default to UTC, so `TZ` should be set (D-009); `tzdata` is included for it. jj's identity for commits comes from `JJ_USER` / `JJ_EMAIL` (default `Tome` / `tome@localhost`).
 - **Other machines (2026-12-25):** `make docker-package` packs the built image with `compose.yaml`, a settings template (`docker/env.example`) and `docker/INSTALL.md` into one archive to copy over; no registry, and no source or build on the target. So `compose.yaml` only runs an existing image (no `build:`), and takes its settings from `.env`, including the address to listen on (`BIND`, default `127.0.0.1`). `docker/test-package.sh` installs the archive in a temp directory and checks saving, file ownership, a clean stop and replacing the container.
 - **Traefik:** `compose.traefik.yaml`, switched on by `COMPOSE_FILE` in `.env`, joins Traefik's Docker network and sets the router labels, so HTTPS doesn't depend on the published port. Plain HTTP on that port may stay open too: device approval protects both. `docker/test-traefik.sh` checks it with a real Traefik.
 
 ## D-033 — No push to a remote, for now (2026-12-24, accepted)
-Drops the daily push (V5, D-022). The user's remote is an NFS mount, and backups will be made by an automated job on the machine that holds the notes, not by Tracker. Tracker never runs `jj git push` or `fetch`, so it needs no credentials, and the Docker image needs neither `git` nor an SSH client. Revisit if a networked remote is wanted (see future.md).
+Drops the daily push (V5, D-022). The user's remote is an NFS mount, and backups will be made by an automated job on the machine that holds the notes, not by Tome. Tome never runs `jj git push` or `fetch`, so it needs no credentials, and the Docker image needs neither `git` nor an SSH client. Revisit if a networked remote is wanted (see future.md).
 
 ## D-034 — Approved devices only (2026-12-24, accepted)
 Not strong security: the aim is that a guest on the same Wi-Fi can't open the journal by accident. IP allowlists don't work because devices change addresses, so each browser is recognised by a cookie and approved once from the server.
-- **Token:** with `--approve-devices` (on in the Docker image, off for a bare `tracker`), every browser gets a random 256-bit token in the `tracker_device` cookie (`HttpOnly`, `SameSite=Strict`, `Secure` behind an HTTPS proxy that sends `X-Forwarded-Proto`, 400 days, the browser maximum, renewed with every answer). The page itself hands it out, before the app starts: the app's first API requests go out together, and without a cookie each would get its own token. The token is never shown, and the server stores only its SHA-256.
+- **Token:** with `--approve-devices` (on in the Docker image, off for a bare `tome`), every browser gets a random 256-bit token in the `tracker_device` cookie (`HttpOnly`, `SameSite=Strict`, `Secure` behind an HTTPS proxy that sends `X-Forwarded-Proto`, 400 days, the browser maximum, renewed with every answer). The page itself hands it out, before the app starts: the app's first API requests go out together, and without a cookie each would get its own token. The token is never shown, and the server stores only its SHA-256.
 - **Code:** a device whose token isn't approved gets `403 {"error":"device not allowed","code":"K7QM3P"}` from every `/api` route except `/api/health` (which the app pings to tell whether the server is up). The code is 6 characters without look-alikes (no 0/O, 1/I/L, U), stays the same for that device, and expires an hour after it was first shown. At most 20 codes wait at a time. The code only names a waiting token; it isn't a credential, so its length doesn't matter.
-- **Approving:** `tracker devices` lists the waiting codes (with the client address, from `X-Forwarded-For` behind a proxy, and the user agent) and the approved devices; `tracker devices allow CODE --name NAME` approves one; `tracker devices revoke NAME` removes one. In Docker: `docker exec <container> tracker devices …`. The running server notices changes, so no restart is needed: the device reloads and is in.
-- **State:** `.jj/tracker/devices.json` (approved: name, token hash, date; written only by the CLI, re-read by the server when its inode or mtime changes) and `.jj/tracker/pending.json` (waiting codes; written only by the server, emptied at startup). Inside `.jj`, jj never snapshots them, they survive restarts and container rebuilds, and a backup of the notes holds nothing to log in with.
+- **Approving:** `tome devices` lists the waiting codes (with the client address, from `X-Forwarded-For` behind a proxy, and the user agent) and the approved devices; `tome devices allow CODE --name NAME` approves one; `tome devices revoke NAME` removes one. In Docker: `docker exec <container> tome devices …`. The running server notices changes, so no restart is needed: the device reloads and is in.
+- **State:** `.jj/tome/devices.json` (approved: name, token hash, date; written only by the CLI, re-read by the server when its inode or mtime changes) and `.jj/tome/pending.json` (waiting codes; written only by the server, emptied at startup). Inside `.jj`, jj never snapshots them, they survive restarts and container rebuilds, and a backup of the notes holds nothing to log in with.
 - **UI:** a refused device sees only "Access denied" with its code and the command to run; no sidebar or page list. The copies kept for offline reading are deleted. Edits waiting in the outbox are kept, so they sync if the device is approved again.
 - **Not covered:** an iPhone home-screen app has its own cookies, separate from Safari, so it's approved once more after installing. Clearing a browser's site data means approving it again.
 
@@ -187,21 +187,21 @@ Implements D-018. Only the interfaces and the two providers so far: no API route
 - **Privacy:** Google keeps Interactions requests by default, so we always send `store: false`. Redirects aren't followed, as they'd pass the key and the notes to another host. The provider's own terms still apply: Anthropic requires 30-day retention for `claude-opus-5-6`, and Google may use what is sent on the unpaid tier to improve its products, except in the EEA, Switzerland and the UK. The crate reads no notes, files or environment variables; the caller decides what's sent. Neither provider's request bodies are logged at the default log level, but `RUST_LOG=trace` logs them.
 - **Tests** run against a local fake server. `cargo run -p ai --example try_provider` tries a real provider by hand.
 
-## D-040 — Settings in `.tracker` (2026-12-24, accepted; details proposed)
-- The user's choice: settings belong to the notes directory, in a file named `.tracker` in its root. It's optional. Tracker only writes it from the settings page (D-058).
+## D-040 — Settings in `.tome` (2026-12-24, accepted; details proposed)
+- The user's choice: settings belong to the notes directory, in a file named `.tome` in its root. It's optional. Tome only writes it from the settings page (D-058).
 - **TOML**, because it's meant to be edited by hand and allows comments. Unknown settings are errors, so a typo doesn't go unnoticed, and stop the server from starting.
 - **`[ai.assistant]` and `[ai.embeddings]`** each have a `provider` and an optional `model` (left out: the provider's default). Embeddings also have `min_similarity` (D-041). Without its section, or with `enabled = false` in it, that part is off, so AI stays opt-in (D-014).
 - **No API keys in the file:** it's versioned with the notes, and would put them in the history and in every backup. They come from `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`. A missing key turns that part off with a warning in the log; the notes stay available. Error messages name the line and what was expected, but never what the file says there, in case a key was put there by mistake: they end up in the log.
 - Changes made on the settings page take effect at once, and those made in the file at the next start.
-- What the server stores for itself, such as approved devices, stays in `.jj/tracker/` (D-034), which isn't versioned.
+- What the server stores for itself, such as approved devices, stays in `.jj/tome/` (D-034), which isn't versioned.
 
 ## D-041 — Embeddings: suggesting pages by meaning (2026-12-24, accepted)
 Typing `#gifts` suggests [[Christmas]], even if nothing is called "gifts".
-- **Privacy (amends D-018):** with `[ai.embeddings]` in `.tracker` and an API key, every sentence of the notes is sent to the provider once, and then each new or changed one, plus what is typed after `#` or `[[` when typing pauses. Without them, nothing is. Code, URLs, properties, block references and macros are never sent, as they aren't prose and may hold secrets.
+- **Privacy (amends D-018):** with `[ai.embeddings]` in `.tome` and an API key, every sentence of the notes is sent to the provider once, and then each new or changed one, plus what is typed after `#` or `[[` when typing pauses. Without them, nothing is. Code, URLs, properties, block references and macros are never sent, as they aren't prose and may hold secrets.
 - **What a page is about** (`crates/graph/src/passages.rs`): its title and aliases, the sentences on it, and the sentences elsewhere that link to it. A page is as close as its closest passage. Pages that are only linked to and have no file count too. Journals are never suggested, but their sentences count for the pages they link to.
 - **Sentences** are split with `unicode-segmentation`, and Markdown is removed with `pulldown-cmark`. A line break ends a sentence.
-- **When:** in the background, at startup for whatever isn't stored yet, and after edits once there were none for a minute, so half-typed sentences aren't sent. After a failure it tries again a minute later, and then waits twice as long each time, up to 10 minutes (an hour until 2026-12-26: quotas are usually per minute), or as long as the provider asks if that's longer. Once some sentences got through, the next wait is a minute again. Files changed outside Tracker are noticed at the next start (S4).
-- **Storage:** `.jj/tracker/embeddings.redb`, a `redb` key-value file: transactions, checksums, pure Rust. Not versioned, like the approved devices (D-034). It's only a cache: a damaged file is renamed to `.damaged` and made again from the notes. The key is a hash of the model, the vector size and the text, so moved or repeated sentences cost nothing, and another model starts over. Vectors that aren't used any more are removed.
+- **When:** in the background, at startup for whatever isn't stored yet, and after edits once there were none for a minute, so half-typed sentences aren't sent. After a failure it tries again a minute later, and then waits twice as long each time, up to 10 minutes (an hour until 2026-12-26: quotas are usually per minute), or as long as the provider asks if that's longer. Once some sentences got through, the next wait is a minute again. Files changed outside Tome are noticed at the next start (S4).
+- **Storage:** `.jj/tome/embeddings.redb`, a `redb` key-value file: transactions, checksums, pure Rust. Not versioned, like the approved devices (D-034). It's only a cache: a damaged file is renamed to `.damaged` and made again from the notes. The key is a hash of the model, the vector size and the text, so moved or repeated sentences cost nothing, and another model starts over. Vectors that aren't used any more are removed.
 - **Size:** one byte per number instead of four, scaled per vector, since only the direction matters. Measured: 0.84 KB per sentence after packing (at every start; up to 1.8 KB before).
 - **Search:** `usearch`, an in-memory index and not a database, filled from the file at startup. Measured with 10,000 generated vectors: 1 s to load, under 0.5 ms to search, 1.7 KB of memory each. It's C++, so building needs a C++ compiler.
 - **Not enough memory:** if the vectors need more than half of what's free (in the container, if there is one), suggestions are off, with a warning in the log. `TODO` in `related.rs`: search the file on disk instead.
@@ -209,11 +209,11 @@ Typing `#gifts` suggests [[Christmas]], even if nothing is called "gifts".
 - **Cutoff:** pages less similar than `min_similarity` in `[ai.embeddings]` aren't suggested. `TODO`: the default, 0.5, is a guess, left for later by the user. To be tuned with `cargo run -p ai --example similarity` on made-up notes.
 
 ## D-042 — No MCP server for the providers' own apps, for now (2026-12-24, on hold)
-The wish: ask questions about the notes in a normal Claude or Gemini chat, without downloading or uploading files. The idea was for Tracker to offer its notes as MCP tools (search, read pages and journals, follow links, list tasks). Dropped for now, to come back to later:
-- **No nice way from the Docker container to the regular apps.** claude.ai, the Claude phone apps and the Gemini app connect to MCP servers from the provider's cloud, so Tracker would have to be reachable from the internet. It isn't, and won't be (D-008).
+The wish: ask questions about the notes in a normal Claude or Gemini chat, without downloading or uploading files. The idea was for Tome to offer its notes as MCP tools (search, read pages and journals, follow links, list tasks). Dropped for now, to come back to later:
+- **No nice way from the Docker container to the regular apps.** claude.ai, the Claude phone apps and the Gemini app connect to MCP servers from the provider's cloud, so Tome would have to be reachable from the internet. It isn't, and won't be (D-008).
 - **Not wanted:** running Claude Code or Gemini CLI in the container.
-- **Considered:** a `tracker mcp` command on the user's computer, which Claude Desktop starts and which talks to Tracker over the LAN or VPN. It needs a program and settings on each computer, and doesn't cover phones or the Gemini app.
-- **Still open:** a chat page in Tracker itself, using the `Assistant` interface (D-039). It works wherever Tracker does, phones included, but needs API keys and isn't the providers' own app.
+- **Considered:** a `tome mcp` command on the user's computer, which Claude Desktop starts and which talks to Tome over the LAN or VPN. It needs a program and settings on each computer, and doesn't cover phones or the Gemini app.
+- **Still open:** a chat page in Tome itself, using the `Assistant` interface (D-039). It works wherever Tome does, phones included, but needs API keys and isn't the providers' own app.
 - **Worth checking again:** whether the apps can reach private MCP servers by then. In December 2026 Claude had tunnels for that only on Enterprise plans.
 
 ## D-043 — Icons for the main buttons (2026-12-25, accepted)
@@ -223,7 +223,7 @@ The wish: ask questions about the notes in a normal Claude or Gemini chat, witho
 - Search joined the row with D-044.
 
 ## D-044 — Search with grep (2026-12-25, accepted)
-- The user's choice for now: `GET /api/search` runs `grep` over `pages/`, `journals/` and `done/`. No index to build or keep current, so files changed outside Tracker are found too. An index stays for later (D-015).
+- The user's choice for now: `GET /api/search` runs `grep` over `pages/`, `journals/` and `done/`. No index to build or keep current, so files changed outside Tome are found too. An index stays for later (D-015).
 - The query is plain text, not a pattern, and case is ignored. Only the text is searched, not page titles.
 - **The first 10 pages in grep's order**, with up to 3 matching lines each; grep is stopped once an 11th is found. No ranking. `pages/` comes before `journals/`, so a common word may show no journals.
 - **UI:** a Search icon next to Today and Tasks opens `/search`, which searches 200 ms after typing pauses. The matches are highlighted in the raw line, and long lines are cut around the first one. The text is in the URL (`?q=`), so going back from a result shows the list again.
@@ -236,7 +236,7 @@ The user's wish: a task can have a blocker, and then needs no deadline; and spar
 - **`type:: spark`** is a second kind of task, with the same properties, Mark done and Reopen. None of the properties is required.
 - **A deadline that is set still counts:** if it has passed or can't be read, a blocked task or a spark needs attention too.
 - **Missing fields** are shown as "—" in the banner only when they're required. Since 2026-12-26, so is the blocker of every open task, though it's optional: the user had missed that tasks can have one. Clicking a missing field adds its line.
-- Sparks are listed last on the Tasks page, so they're seen in passing without asking for anything. Tracker doesn't bring them up otherwise.
+- Sparks are listed last on the Tasks page, so they're seen in passing without asking for anything. Tome doesn't bring them up otherwise.
 - `GET /api/task-names` now maps each name to its kind, for the SPARK badge.
 
 ## D-046 — Search by meaning, and asking the AI (2026-12-25, accepted; details proposed)
@@ -249,15 +249,15 @@ The user's wish: next to the text search (D-044), search page results from the e
 - **Safety:** the notes are marked as material, not instructions. Answers never show images, as loading one could send notes elsewhere. The request is a POST with JSON, so other websites can't trigger it.
 - Not streamed: the answer appears at once, usually after some seconds up to a minute.
 
-## D-047 — Deadlines day first, and Tasks instead of Tracker in the top bar (2026-12-25, accepted; details proposed)
+## D-047 — Deadlines day first, and Tasks instead of Tome in the top bar (2026-12-25, accepted; details proposed)
 - **Deadlines** can also be written day first: `28/12/2026` was shown as "not a date". `-`, `/` and `.` all work, and the year needs four digits. `3/4/2027` is 3 April: month first is never assumed, so `12/28/2026` still isn't a date. The deadline is shown, and kept in the file, as written.
-- **The phone's top bar** says Tasks, and opens the tasks page, where it said Tracker and opened the empty start page (the user's wish: it was mistaken for the tasks). `/` itself still works, but nothing links to it.
+- **The phone's top bar** says Tasks, and opens the tasks page, where it said Tome and opened the empty start page (the user's wish: it was mistaken for the tasks). `/` itself still works, but nothing links to it.
 
 ## D-048 — Docker images are versioned by commit (2026-12-25, accepted; details proposed)
 - **Nothing to increment between releases:** `docker/version.sh` makes the version from the release in `Cargo.toml` and the last jj commit's date and id, e.g. `v0.0.1-2026-12-25-2f38ee5`, plus `-dirty` when there are uncommitted changes. `make docker` tags the image with it and with `latest`; earlier versions keep their tag.
-- The same version is in `tracker --version`, the image's `org.opencontainers.image.version` label and the package's file name. A build outside `docker/build.sh` says `dev` (Docker) or the workspace version (cargo).
+- The same version is in `tome --version`, the image's `org.opencontainers.image.version` label and the package's file name. A build outside `docker/build.sh` says `dev` (Docker) or the workspace version (cargo).
 - **Releases** are jj tags `vX.Y.Z` on a commit whose `Cargo.toml` says `X.Y.Z` (steps in `CLAUDE.md`). Changing the version always comes with a new tag, and tags never move. The release shows at a glance how old an image is; the commit is there for debugging. `v0.0.1` itself is on the commit before `Cargo.toml` was set to `0.0.1`, and stays there. Building an image fails, and so does `make test`, when `Cargo.toml` is behind the last tag.
-- **Going back:** `TRACKER_VERSION` in `.env` chooses the tag `compose.yaml` runs (default `latest`). Old images are removed by hand (`docker/INSTALL.md`).
+- **Going back:** `TOME_VERSION` in `.env` chooses the tag `compose.yaml` runs (default `latest`). Old images are removed by hand (`docker/INSTALL.md`).
 
 ## D-049 — Background sync, and a refresh when shown again (2026-12-25, accepted; details proposed)
 The user's wish: edits made offline on an Android phone should sync without opening the app. The server is mostly reached over a VPN that is normally off.
@@ -271,7 +271,7 @@ The user's wish: edits made offline on an Android phone should sync without open
 ## D-050 — Deadlines in words (2026-12-25, accepted; details proposed)
 The user's wish: a deadline typed as "next week" or "in 20 days" should become the right date.
 - **Saved as a date:** what's typed is replaced by `YYYY-MM-DD` in the file, as the words would mean another day tomorrow. Autosaves already send the date; the editor keeps the words until it's left. Dates typed in numbers stay as written (D-047).
-- **In the browser,** counted from the device's date when it was typed, so it works offline and a late sync doesn't change it. Only a deadline typed in Tracker is replaced: with one that was in the file already, it's unknown when it was written, so it stays "not a date".
+- **In the browser,** counted from the device's date when it was typed, so it works offline and a late sync doesn't change it. Only a deadline typed in Tome is replaced: with one that was in the file already, it's unknown when it was written, so it stays "not a date".
 - **`chrono-node`** (MIT, no dependencies, no network calls, about 14 KB gzipped) reads the words, English only. The Rust crates found (`interim`, `chrono-english`) say they cover only a limited set of patterns, and on the server they'd count from when an edit arrives.
 - **`web/src/lib/deadline.ts`** adds: all of the text must be a date; no ranges or times of day; numeric dates never reach chrono, which would read `12/28/2026` month first; a month from 31 January is 28 February; weeks end on Sunday.
 - **Meanings:** "next week" is 7 days from today, and "next month" the same day next month. "Friday" is the coming one, or today on a Friday; "next Friday" is the one in next week.
@@ -284,9 +284,9 @@ The user's wish: a section at the bottom of the Tasks page with the `TODO`s, `LA
 
 ## D-052 — Auto-commits take everything (2026-12-26, accepted)
 The user's choice, to keep it simple (amends D-010):
-- **Only edits made in Tracker start a commit,** with the timing of D-010, and its message lists the files they changed.
+- **Only edits made in Tome start a commit,** with the timing of D-010, and its message lists the files they changed.
 - **It commits the whole working copy** (`jj commit` without paths), so changes made by something else go along.
-- **Changes made by something else aren't looked for.** Without an edit in Tracker, they stay uncommitted until the next one. The same goes for edits left behind by a crash; a clean shutdown commits them.
+- **Changes made by something else aren't looked for.** Without an edit in Tome, they stay uncommitted until the next one. The same goes for edits left behind by a crash; a clean shutdown commits them.
 - **`main`** is moved to each commit, but only forwards. If the user moved it elsewhere, the commit is made all the same and a warning logged.
 - **A description** the user gave the working copy stays, before the list of files.
 
@@ -307,7 +307,7 @@ The user's wish: chain tasks by naming one as another's blocker, and see how man
 - Marking a task done doesn't change those that wait for it: their `blocker::` stays until it's edited.
 
 ## D-055 — Conflicts are resolved by block (2026-12-26, accepted; details proposed)
-The user's wish: blocks added on two devices will often compete for the last spot of a page, and the server should sort that out. Amends D-026; the code is `crates/tracker/src/merge.rs`.
+The user's wish: blocks added on two devices will often compete for the last spot of a page, and the server should sort that out. Amends D-026; the code is `crates/tome/src/merge.rs`.
 - **When:** only if the merge by line conflicts. Everything else is merged as before.
 - **Blocks added in the same place** are all kept, in any order (the saved ones come first), each under the block it was written under. A block added on both sides is kept once.
 - **Edits of different blocks** never conflict. Edits of the same block are merged by word.
@@ -334,13 +334,13 @@ The user's rule: "Anything that has user focus should not change by anything oth
 
 ## D-058 — Settings page (2026-12-26, accepted; details proposed)
 At `/settings`, with a button next to Privacy. Amends D-040.
-- **`.tracker` as a form or as text,** with the Raw switch that pages have. Unlike pages it's saved with a button, as a change can start sending notes to a provider, and cost money. The switch waits until changes are saved or undone.
+- **`.tome` as a form or as text,** with the Raw switch that pages have. Unlike pages it's saved with a button, as a change can start sending notes to a provider, and cost money. The switch waits until changes are saved or undone.
 - **Checked before it's written,** the same way as at the start. A mistake is refused with its line, and the file stays as it was. So is a change if something else changed the file meanwhile. If the file already has a mistake, only the text is shown.
 - **The form changes only what was edited** and keeps comments, using `toml_edit` (by the authors of `toml`). Switching a part off writes `enabled = false`, so its model stays for later.
 - **In effect at once:** the providers are replaced as a whole; questions being answered finish with the old ones. If the embeddings' settings didn't change, their vectors stay in memory; otherwise they're loaded from the store again.
 - **API keys** are never shown, only whether the environment variable is set.
 - **Log:** the latest 1,000 lines, kept in memory next to the output on stderr, and gone after a restart (the user's choice). They name pages, so they're blurred in privacy mode.
-- **Status:** sentences embedded, and an error with the time of the next try; the last commit, by Tracker or not, the files waiting for the next one, and why the last one failed. The page looks again every 5 seconds while it's visible.
+- **Status:** sentences embedded, and an error with the time of the next try; the last commit, by Tome or not, the files waiting for the next one, and why the last one failed. The page looks again every 5 seconds while it's visible.
 - **Needs the server,** so none of it is kept for offline use.
 
 ## D-059 — Renaming pages (2026-12-26, accepted; details proposed)
@@ -349,7 +349,7 @@ A click on a page's title edits it. Rename or Enter does it, Escape or Cancel do
 - **Pages below it** (`Old/Child`), and references to them, are renamed along.
 - **Refused:** a title that another page has or goes by, one that references or file names can't hold (`[[`, `]]`, `___`), the name of a journal, and renaming a journal. The user decided against merging the two pages.
 - **All or nothing:** everything is worked out before anything is written. Whatever isn't committed yet is committed first, and the rename gets a commit of its own. If writing fails, `jj restore` brings the notes back to the first commit.
-- **Devices that don't know yet:** the server keeps the old names in `.jj/tracker/renamed.json`. An edit that's based on the page before the rename goes to the new one, and the answer tells the device the new title. A page written later under the old name is a new page. Opening the old name says where the page went.
+- **Devices that don't know yet:** the server keeps the old names in `.jj/tome/renamed.json`. An edit that's based on the page before the rename goes to the new one, and the answer tells the device the new title. A page written later under the old name is a new page. Opening the old name says where the page went.
 - **"Recent":** pages whose links were changed count as edited.
 - **Commas:** `tags:: [[a, b]]` is now one name instead of two, in both parsers, or a title with a comma couldn't be used there.
 
@@ -363,7 +363,7 @@ A click on a page's title edits it. Rename or Enter does it, Escape or Cancel do
 - **Unknown:** in no dictionary. `spellbook` (MPL-2.0, unmodified) reads Hunspell dictionaries; American English is built in, from SCOWL (`crates/spell/dictionaries/`, with its licence, MIT and BSD).
 - **Obvious:** `typos-dict` (MIT or Apache-2.0), a list of known misspellings, has exactly one correction for it. Measured on Wikipedia's list of 4,264 common misspellings: it corrects 89% as listed, and most of the 3% that differ only lacked a capital, which is added now. Of 1,686 technical names that aren't in the dictionary, it would change 5. Rules of our own (letters swapped, doubled or missing) corrected 57% and changed 30 names, and the first suggestion of Hunspell is worse still.
 - **Not reported:** words with a capital, unless they start a sentence and are common mistakes; words in page titles and aliases; words that are on two other pages, unless they're common mistakes; `[spelling] words`; code, links, references, properties, file names. If more than half of the words are unknown, a longer block is in another language and left alone, and a shorter one is only marked.
-- **"X is right"** and taking a correction back add the word to `[spelling] words` in `.tracker`, so it isn't reported again on any device. They can be edited on the settings page.
+- **"X is right"** and taking a correction back add the word to `[spelling] words` in `.tome`, so it isn't reported again on any device. They can be edited on the settings page.
 - **More dictionaries** go in the folder `dictionaries/` of the notes: `X.dic` with `X.aff` (Hunspell), `X.json` (Plover). They're versioned with the notes, and used without a restart. One with a mistake is left out, and logged.
 - **Raw steno:** strokes that Plover didn't know (`TKPWHRAD`) are marked. With a Plover dictionary, entries that differ by one key are suggested. None is included, so its licence doesn't matter.
 - **On by default,** as it needs no setup and sends nothing anywhere.
@@ -379,8 +379,8 @@ A click on a page's title edits it. Rename or Enter does it, Escape or Cancel do
 - **What:** up to 12 blocks from other pages and journals, one per page: the one with the sentence closest in meaning to the block being written, with the bullets it's under. Blocks of fewer than 4 words are searched for along with the bullets above them. A click opens the page.
 - **When:** after typing has paused for a second and at least 3 words are different from the last time. One request at a time; an answer for a block that was left is dropped. After an error (most likely a rate limit) it stops for 2 minutes. What's shown stays until there's something better, and doesn't change while the mouse is on it.
 - **Ranking is a switch of its own, off by default** (`[ai.ranking]`), as it sends the block, the bullets above it and the fragments to a language model without being asked each time, unlike D-046. Up to 5 are then shown above the others, as "Most relevant". It has its own model setting, by default the provider's fast one, which is told to think little.
-- **The model answers with numbers only,** and Tracker shows its own text for them, so nothing made up can appear. Any other answer counts as none, and the first results stay. It has 20 seconds.
-- **Not measured with a real model:** `crates/tracker/examples/ranking.rs` tries the prompt on made-up notes, and prints the time and tokens. It needs an API key.
+- **The model answers with numbers only,** and Tome shows its own text for them, so nothing made up can appear. Any other answer counts as none, and the first results stay. It has 20 seconds.
+- **Not measured with a real model:** `crates/tome/examples/ranking.rs` tries the prompt on made-up notes, and prints the time and tokens. It needs an API key.
 - **Finding is on** with the embeddings (`[ai.fragments] enabled = false` switches it off): the block's text goes to the same provider that gets it anyway once it's saved (D-041), only sooner, and possibly before it's finished.
 
 ## D-064 — Clicking a label also finishes the task (2026-12-27, accepted)
@@ -401,3 +401,11 @@ Labels in "To-dos in notes" (D-051) switch like on the page they're on (D-064).
 - **Up and down** go by the lines as shown on screen, where a long line of text takes up several. Only from the first or last of them do they go to the block above or below: up to its end, down to its start. (Before, they went by the lines in the file: [bug 003](bugs/003-arrow-up-leaves-wrapped-block.md).)
 - **Page Up and Page Down** go to the end of the block above or below, from anywhere in a block. Scrolling by page is of little use in short notes. In the raw view, and in an open autocomplete popup, they scroll as usual.
 - The horizontal position isn't kept from one block to the next (the user's choice).
+
+## D-067 — The project is called Tome (2026-12-27, accepted)
+Renamed from Tracker, the user's wish, before the code is published. Replaces D-019. Older entries here use the new name too.
+- **In the notes directory,** the server renames `.tracker` to `.tome` and `.jj/tracker/` to `.jj/tome/` when it starts, so settings, approved devices and embeddings are kept (`crates/tome/src/former.rs`). If both names exist, the old one is left alone, with a warning in the log. The renamed settings file goes into the next automatic commit.
+- **In browsers,** the cookie, the IndexedDB and local storage names, the locks and the sync tag keep the old name. Nobody sees them, and changing them would mean approving every device again and could lose edits that wait to be sent. New ones should follow the names next to them.
+- **An older version** doesn't know the new names. To go back to one, rename both by hand first.
+- **Docker:** the image, the Compose project and service, and `TOME_VERSION` are renamed. The old container has to be stopped by hand ([INSTALL.md](../docker/INSTALL.md)).
+- Tags, and the messages of older commits, stay as they are.

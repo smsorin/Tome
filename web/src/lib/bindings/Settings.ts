@@ -7,7 +7,7 @@ import type { SettingsForm } from "./SettingsForm";
  */
 export type Settings = { 
 /**
- * The file `.tracker`; empty if there's none.
+ * The file `.tome`; empty if there's none.
  */
 text: string, 
 /**

@@ -13,10 +13,10 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use tokio::task::JoinHandle;
+use tome::AppState;
+use tome::config::Services;
+use tome::related::{self, EmbeddingsState, EmbeddingsStatus, Related};
 use tower::ServiceExt;
-use tracker::AppState;
-use tracker::config::Services;
-use tracker::related::{self, EmbeddingsState, EmbeddingsStatus, Related};
 
 /// Numbers in a vector that tell the texts about none of these apart. Real ones
 /// differ too, and the index can lose track of the vectors around a large group
@@ -99,7 +99,7 @@ fn start(dir: &std::path::Path, provider: &Provider, free_memory: fn() -> u64) -
     });
     let task = tokio::spawn(related::run(state.clone()));
     Server {
-        app: tracker::router(state.clone()),
+        app: tome::router(state.clone()),
         state,
         task,
     }
@@ -384,7 +384,7 @@ async fn is_off_without_enough_memory_or_a_usable_file() {
     assert_eq!(*provider.sent.lock().unwrap(), [""; 0]);
 
     let blocked = notes();
-    std::fs::create_dir_all(blocked.path().join(".jj/tracker/embeddings.redb")).unwrap();
+    std::fs::create_dir_all(blocked.path().join(".jj/tome/embeddings.redb")).unwrap();
     let server = start(blocked.path(), &provider, PLENTY);
     let status = server.wait_until(EmbeddingsState::Off).await;
     assert!(status.error.is_some());
@@ -426,7 +426,7 @@ async fn is_off_by_default() {
     let state = Arc::new(AppState::open(dir.path()).unwrap());
     assert_eq!(state.status().unwrap().embeddings, None);
     let server = Server {
-        app: tracker::router(state.clone()),
+        app: tome::router(state.clone()),
         state,
         task: tokio::spawn(async {}),
     };
