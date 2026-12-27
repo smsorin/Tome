@@ -68,6 +68,9 @@ export function withMarks({ text, marks }: Marked): string {
   return out + text.slice(at)
 }
 
+/** Text from `withMarks` as it was before. */
+export const withoutMarks = (text: string) => text.replace(/[\uFDD0-\uFDD2]/g, '')
+
 /** The rendered `html` of text from `withMarks`. */
 export function showMarks(html: string): string {
   const span = (kind: string) => `<span class="spelling ${kind}" role="button" tabindex="0">`

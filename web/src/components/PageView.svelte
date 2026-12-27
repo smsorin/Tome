@@ -22,6 +22,7 @@
   } from '../lib/edit'
   import { parsePage, rootBlock } from '../lib/outline'
   import { blockKey, privacy, propsKey, rawKey as rawPrivacyKey, veiled } from '../lib/privacy.svelte'
+  import { forgetCycles } from '../lib/cycle'
   import { sourceOffset } from '../lib/click'
   import { TypedDeadline } from '../lib/deadline'
   import { loadPages, pageList } from '../lib/pages.svelte'
@@ -138,6 +139,7 @@
   }
 
   // App re-creates this component per title ({#key}).
+  forgetCycles()
   $effect(() => void load())
 
   let destroyed = false
@@ -452,7 +454,7 @@
     editing = { index, cursor: before === null ? text.length : sourceOffset(text, before), key: ++keys }
   }
 
-  /** Switches a clicked task marker (LATER <-> NOW, TODO <-> DOING; M7), without opening the editor. */
+  /** Switches a clicked task marker (M7), without opening the editor. */
   function clickMarker(index: number) {
     if (editing) stopEdit()
     const switched = switchMarker(content, index)

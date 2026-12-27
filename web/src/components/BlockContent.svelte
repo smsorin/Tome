@@ -1,9 +1,10 @@
 <script lang="ts">
   // One block's text (with task marker) and its properties, rendered.
-  // With `onswitch`, clicking a LATER/NOW/TODO/DOING marker calls it (M7).
+  // With `onswitch`, clicking a marker that switches (lib/cycle.ts) calls it (M7).
   import type { Property } from '../lib/bindings/Property'
+  import { nextMarker } from '../lib/cycle'
   import { md } from '../lib/markdown'
-  import { splitMarker, switchedMarker } from '../lib/outline'
+  import { splitMarker } from '../lib/outline'
   import { badgeClass } from '../lib/pages.svelte'
   import { propertyRefs } from '../lib/refs'
   import { pageHref } from '../lib/router.svelte'
@@ -17,7 +18,7 @@
 
   const parts = $derived(splitMarker(text))
   const markerClass = $derived(`marker marker-${parts.marker?.toLowerCase()}`)
-  const next = $derived(switchedMarker(parts.marker))
+  const next = $derived(nextMarker(text))
   const html = $derived(showMarks(md.render(parts.text)))
   const isList = (key: string) => ['tags', 'alias'].includes(key.toLowerCase())
 </script>

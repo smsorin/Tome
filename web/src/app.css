@@ -12,6 +12,7 @@
   --accent: #3b6ea5;
   --button: #3b6ea5;
   --tag: #7a5aa6;
+  --later: #0f766e;
   color: var(--fg);
   background: var(--bg);
 }
@@ -24,6 +25,7 @@
     --soft: #1f2227;
     --accent: #7aa7d9;
     --tag: #b39ddb;
+    --later: #5eead4;
   }
 }
 * { box-sizing: border-box; }
@@ -331,9 +333,13 @@ article.page { position: relative; flex: 1; display: flex; flex-direction: colum
   color: var(--muted);
   border: 1px solid var(--line);
 }
-.marker-todo, .marker-later, .marker-now, .marker-doing { color: var(--accent); }
+/* A color for each naming, filled in while in progress. */
+.marker-todo, .marker-doing { --marker: var(--accent); }
+.marker-later, .marker-now { --marker: var(--later); }
+.marker-todo, .marker-doing, .marker-later, .marker-now { color: var(--marker); }
+.marker-doing, .marker-now { background: var(--marker); border-color: var(--marker); color: var(--bg); }
 button.marker { position: relative; cursor: pointer; }
-button.marker:hover { border-color: var(--accent); }
+button.marker:hover { border-color: var(--marker, var(--accent)); }
 /* A larger touch target than the small label. */
 button.marker::after { content: ''; position: absolute; inset: -0.3rem; }
 .props, .page-props { font-size: 0.8rem; color: var(--muted); }
