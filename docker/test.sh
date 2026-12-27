@@ -4,9 +4,9 @@
 # `make docker-test`; needs a running Docker daemon and jj on the host.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-IMAGE=${IMAGE:-tracker:test}
-NAME=tracker-test-$$
-docker build --build-arg "TRACKER_VERSION=$(docker/version.sh)" -t "$IMAGE" .
+IMAGE=${IMAGE:-tome:test}
+NAME=tome-test-$$
+docker build --build-arg "TOME_VERSION=$(docker/version.sh)" -t "$IMAGE" .
 
 tmp=$(mktemp -d)
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
@@ -60,7 +60,7 @@ if [[ $denied == *" 403 "* && -n $code && -n $cookie ]]; then
 else
   echo "FAIL: expected a refusal with a code: $denied"; docker logs "$NAME"; fail=1
 fi
-docker exec "$NAME" tracker devices allow "$code" --name test
+docker exec "$NAME" tome devices allow "$code" --name test
 today=$(get "$port" /api/today "Cookie: $cookie")
 if [[ $today == *'"timezone":"Europe/Zurich"'* ]] && get "$port" / | grep -q '<html'; then
   echo "ok: serves the UI, and the API to an approved device"

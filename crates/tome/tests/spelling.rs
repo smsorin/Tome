@@ -9,9 +9,9 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use tome::AppState;
+use tome::config::Config;
 use tower::ServiceExt;
-use tracker::AppState;
-use tracker::config::Config;
 
 fn open(dir: &Path) -> Arc<AppState> {
     let state = AppState::open(dir).unwrap();
@@ -27,7 +27,7 @@ async fn send(state: &Arc<AppState>, method: &str, path: &str, body: Value) -> (
         .uri(path)
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()));
-    let app = tracker::router(state.clone());
+    let app = tome::router(state.clone());
     let response = app.oneshot(request.unwrap()).await.unwrap();
     let status = response.status().as_u16();
     let body = response.into_body().collect().await.unwrap().to_bytes();
@@ -93,7 +93,7 @@ async fn words_can_be_added() {
         assert_eq!(added, (200, Value::Null));
     }
     assert_eq!(words(&state, text).await, [""; 0]);
-    let file = dir.path().join(".tracker");
+    let file = dir.path().join(".tome");
     let settings = "[spelling]\nwords = [\"Teh\"]\n";
     assert_eq!(std::fs::read_to_string(&file).unwrap(), settings);
 
@@ -103,7 +103,7 @@ async fn words_can_be_added() {
     let (status, body) = send(&state, "PUT", "/api/words", json!({ "word": "x" })).await;
     assert_eq!(status, 400);
     let error = body["error"].as_str().unwrap();
-    assert!(error.starts_with(".tracker, line 1: "), "{error}");
+    assert!(error.starts_with(".tome, line 1: "), "{error}");
 }
 
 #[tokio::test]
@@ -129,7 +129,7 @@ async fn dictionaries_in_the_notes_are_used() {
 #[tokio::test]
 async fn can_be_switched_off() {
     let dir = common::fixture_repo();
-    std::fs::write(dir.path().join(".tracker"), "[spelling]\nenabled = false").unwrap();
+    std::fs::write(dir.path().join(".tome"), "[spelling]\nenabled = false").unwrap();
     let state = open(dir.path());
     assert_eq!(words(&state, "this is teh end").await, [""; 0]);
 }

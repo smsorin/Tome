@@ -1,6 +1,6 @@
 # Project documentation
 
-Project name: **Tracker**. It's a self-hosted web UI for a directory of LogSeq-style Markdown notes.
+Project name: **Tome**. It's a self-hosted web UI for a directory of LogSeq-style Markdown notes.
 
 | Document | Contents |
 |---|---|

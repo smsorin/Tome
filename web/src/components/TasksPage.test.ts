@@ -90,7 +90,7 @@ describe('TasksPage', () => {
     const sparks = screen.getByRole('heading', { name: /Sparks/ }).closest('section')!
     expect(within(sparks).getByRole('link', { name: 'Treehouse' })).toBeInTheDocument()
     expect(within(sparks).queryByText('SPARK')).toBeNull()
-    expect(document.title).toBe('Tasks · Tracker')
+    expect(document.title).toBe('Tasks · Tome')
   })
 
   it('labels sparks listed among the tasks that need attention', async () => {

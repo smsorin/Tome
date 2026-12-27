@@ -12,8 +12,8 @@ const pwa = VitePWA({
   injectRegister: false, // registered in main.ts
   includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
   manifest: {
-    name: 'Tracker',
-    short_name: 'Tracker',
+    name: 'Tome',
+    short_name: 'Tome',
     description: 'Notes, journals and tasks',
     start_url: '/',
     scope: '/',
@@ -35,7 +35,7 @@ const pwa = VitePWA({
 
 // Dev: `npm run dev` serves the UI with hot reload and proxies the API to the
 // Rust server (`make dev-server`, port 4747). Release: `npm run build` writes
-// dist/, which the tracker binary embeds.
+// dist/, which the tome binary embeds.
 export default defineConfig({
   plugins: [svelte(), svelteTesting(), ...(process.env.VITEST ? [] : [pwa])],
   server: {

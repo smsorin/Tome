@@ -127,7 +127,7 @@
     content = queued?.content ?? p.content
     steps = []
     rawBefore = null
-    document.title = `${p.title} · Tracker`
+    document.title = `${p.title} · Tome`
     raw = localStorage.getItem(rawStorageKey(p.title)) === '1'
     saver?.dispose()
     saver = new Saver({ title: p.title, version: queued?.base ?? p.version, content: currentContent, saved, typing, queued })
@@ -407,7 +407,7 @@
     if (page && result.renamed_to) {
       // Renamed on another device. Only the title changes, not what's being edited.
       page.title = result.renamed_to
-      document.title = `${page.title} · Tracker`
+      document.title = `${page.title} · Tome`
       history.replaceState({}, '', pageHref(page.title))
       void loadPages()
     }

@@ -3,13 +3,13 @@
 //! This sends them to the provider, and costs a little:
 //!
 //! ```sh
-//! ANTHROPIC_API_KEY=... cargo run -p tracker --example ranking -- claude [MODEL]
+//! ANTHROPIC_API_KEY=... cargo run -p tome --example ranking -- claude [MODEL]
 //! ```
 
 use std::time::Instant;
 
 use ai::Provider;
-use tracker::fragments::{RankingRequest, question};
+use tome::fragments::{RankingRequest, question};
 
 const FRAGMENTS: [&str; 8] = [
     "Kitchen: Decided on the oak worktop, the stone one is too heavy for the cabinets",

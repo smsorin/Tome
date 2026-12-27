@@ -8,7 +8,7 @@ test('installable: manifest and icons', async ({ page }) => {
   await page.goto('/')
   const href = await page.locator('link[rel="manifest"]').getAttribute('href')
   const manifest = await (await page.request.get(href!)).json()
-  expect(manifest).toMatchObject({ name: 'Tracker', start_url: '/', display: 'standalone' })
+  expect(manifest).toMatchObject({ name: 'Tome', start_url: '/', display: 'standalone' })
   for (const icon of manifest.icons) {
     const resp = await page.request.get(icon.src)
     expect(resp.headers()['content-type']).toBe('image/png')

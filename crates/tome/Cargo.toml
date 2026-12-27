@@ -1,5 +1,5 @@
 [package]
-name = "tracker"
+name = "tome"
 version.workspace = true
 edition.workspace = true
 

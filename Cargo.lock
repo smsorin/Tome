@@ -2152,6 +2152,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "tome"
+version = "0.0.2"
+dependencies = [
+ "ai",
+ "anyhow",
+ "async-trait",
+ "axum",
+ "chrono",
+ "clap",
+ "diffy",
+ "getrandom 0.4.4",
+ "graph",
+ "http-body-util",
+ "iana-time-zone",
+ "mime_guess",
+ "redb",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "sha2",
+ "spell",
+ "sysinfo",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+ "toml_edit",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "ts-rs",
+ "usearch",
+ "vcs",
+]
+
+[[package]]
 name = "toml"
 version = "1.2.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2313,42 +2349,6 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-log",
-]
-
-[[package]]
-name = "tracker"
-version = "0.0.2"
-dependencies = [
- "ai",
- "anyhow",
- "async-trait",
- "axum",
- "chrono",
- "clap",
- "diffy",
- "getrandom 0.4.4",
- "graph",
- "http-body-util",
- "iana-time-zone",
- "mime_guess",
- "redb",
- "rust-embed",
- "serde",
- "serde_json",
- "sha2",
- "spell",
- "sysinfo",
- "tempfile",
- "thiserror",
- "tokio",
- "toml",
- "toml_edit",
- "tower",
- "tracing",
- "tracing-subscriber",
- "ts-rs",
- "usearch",
- "vcs",
 ]
 
 [[package]]

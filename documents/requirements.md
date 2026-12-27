@@ -3,14 +3,14 @@
 IDs are for cross-referencing in issues and commits.
 
 ## Startup / server
-- **S1** Run as a single binary: `tracker [DIR]` (defaults to the current directory). DIR is the root of the LogSeq graph (it contains `pages/`, `journals/`, optionally `logseq/config.edn`).
+- **S1** Run as a single binary: `tome [DIR]` (defaults to the current directory). DIR is the root of the LogSeq graph (it contains `pages/`, `journals/`, optionally `logseq/config.edn`).
 - **S2** The binary serves the web UI and a JSON API. The frontend assets are embedded in the binary, with no separate deploy.
 - **S3** Listens on **`127.0.0.1:4747`** by default. `--port <N>` changes the port. `--listen-all` binds to all interfaces (`0.0.0.0` / `::`), and `--bind <ADDR>` gives full control. No authentication: the network is trusted (LAN/VPN). HTTPS comes from a reverse proxy in front, which serves the app at the root of its own domain (no base-path support needed).
 - **S4** On startup, index all `.md` files (pages, journals, references). Keep the index updated when files change on disk, whether through external edits, `jj` operations or LogSeq itself (file watcher).
 - **S5** DIR must be a jj repo (colocated with git is fine). If it isn't, the server refuses to start and prints a hint (`jj git init --colocate`). It never initialises a repo on its own.
 - **S6** A Docker image runs the server. The notes directory must be mounted from outside (`-v /path/to/notes:/notes`): without a mounted volume, with a directory that isn't a jj repo, or with one the server can't write to, it refuses to start with a hint (D-032).
-- **S7** Only approved devices can use the app (`--approve-devices`, on in the Docker image). A new device sees "Access denied" with a short code; running `tracker devices allow CODE --name NAME` on the server and reloading lets it in for good. No passwords. `tracker devices` lists waiting and approved devices, and `tracker devices revoke NAME` removes one (D-034).
-- **S8** Settings of a notes directory are in an optional TOML file, `.tracker`, in its root. A mistake in it stops the server from starting, with the line and the reason. API keys are never read from it, only from environment variables (D-040). It can be changed on the settings page, as a form or as text, at once in effect; mistakes are refused there. The page also shows the log, how far the embeddings are, and the last commit (D-058).
+- **S7** Only approved devices can use the app (`--approve-devices`, on in the Docker image). A new device sees "Access denied" with a short code; running `tome devices allow CODE --name NAME` on the server and reloading lets it in for good. No passwords. `tome devices` lists waiting and approved devices, and `tome devices revoke NAME` removes one (D-034).
+- **S8** Settings of a notes directory are in an optional TOML file, `.tome`, in its root. A mistake in it stops the server from starting, with the line and the reason. API keys are never read from it, only from environment variables (D-040). It can be changed on the settings page, as a form or as text, at once in effect; mistakes are refused there. The page also shows the log, how far the embeddings are, and the last commit (D-058).
 
 ## Browsing
 - **B1** List all pages (sortable and filterable by name, with recently modified first as an option). The sidebar lists the most recent pages first by default; a small **Recent** toggle (remembered per browser) switches to listing them by name. Recent is the later of the day the page was last edited and the date of the latest journal that mentions it. On desktop the list can be closed with a click on **Pages**, is closed at first, and stays as it was left (per browser); on phones it's in the menu. Filtering is not done yet.
@@ -31,7 +31,7 @@ IDs are for cross-referencing in issues and commits.
 - **R8** A click on a page's title renames it, and changes the references to it and to the pages below it, in a commit of its own (D-059).
 
 ## Journal
-- **J1** A **Today** button that's always visible (header on mobile, sidebar on desktop). It opens today's journal **immediately**, with the cursor in a new empty block at the end, ready to type. Journal pages are small, so this must feel instant. Opening Tracker (`/`) shows today's journal too, but without a cursor, so that phones keep their keyboard closed (D-057).
+- **J1** A **Today** button that's always visible (header on mobile, sidebar on desktop). It opens today's journal **immediately**, with the cursor in a new empty block at the end, ready to type. Journal pages are small, so this must feel instant. Opening Tome (`/`) shows today's journal too, but without a cursor, so that phones keep their keyboard closed (D-057).
 - **J2** Today's journal file is created on first write if it doesn't exist, with the filename format from the graph's config (default `yyyy_MM_dd.md`).
 - **J5** "Today" is always the **server's date** (server timezone), also when the client is offline or in another timezone.
 - **J3** No separate quick-add widget. **Offline:** if today's page isn't cached, show an empty page right away and let the user type. The edit is based on the last known version and reconciled by the jj merge path when back online. Never block typing on the network. *(Done, D-031.)*
@@ -90,11 +90,11 @@ IDs are for cross-referencing in issues and commits.
 - **O7** Sync conflicts that can't be auto-resolved are shown to the user, and the content isn't lost. Blocks added on two devices in the same place are all kept without asking. *(Done: a notice per conflicted page; D-031, D-055.)*
 
 ## Version control
-- **V1** The backend auto-commits UI changes in batches: a commit after **10 minutes idle** or **1 hour of continuous editing**, whichever comes first. The commit message lists the files edited in Tracker. The commit takes everything in the working copy, but changes made outside Tracker don't start one (D-052). *(Done.)*
+- **V1** The backend auto-commits UI changes in batches: a commit after **10 minutes idle** or **1 hour of continuous editing**, whichever comes first. The commit message lists the files edited in Tome. The commit takes everything in the working copy, but changes made outside Tome don't start one (D-052). *(Done.)*
 - **V2** The client always knows the jj version its content is based on. Offline or stale edits are applied **on top of that version** and then rebased/merged by jj onto the current state.
 - **V3** If jj merges cleanly, nothing is shown to the user. If it conflicts, the file stays in the conflicted state, is **committed as-is** (jj supports conflicted commits), and the user is notified, then fixes it manually (for now).
 - **V4** Auto-commits go into the **main history**: the server advances the `main` bookmark to each new commit. *(Done; the bookmark's name isn't configurable.)*
-- **V5** *(Dropped for now, D-033.)* No push to a remote: backups of the notes are made outside Tracker.
+- **V5** *(Dropped for now, D-033.)* No push to a remote: backups of the notes are made outside Tome.
 - **V6** Tests and development never use the real notes directory; they use synthetic fixture graphs created by the tests (temp dirs with `jj git init`).
 
 ## Non-functional

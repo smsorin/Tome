@@ -80,7 +80,7 @@ describe('PageView', () => {
     const { container } = render(PageView, { title: 'Project Alpha' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Project Alpha' })).toBeInTheDocument()
-    expect(document.title).toBe('Project Alpha · Tracker')
+    expect(document.title).toBe('Project Alpha · Tome')
     expect(screen.getByText('Also known as Alpha')).toBeInTheDocument()
 
     // Page properties: tags become links.
@@ -1247,7 +1247,7 @@ describe('PageView editing', () => {
     render(PageView, { today: true, write: true })
     const ed = await editor()
     expect(ed.state.doc.toString()).toBe('')
-    expect(document.title).toBe('2026/12/24 · Tracker')
+    expect(document.title).toBe('2026/12/24 · Tome')
     type(ed, 'evening')
     await press(ed, 'Escape')
     await waitFor(() => expect(puts(fetch)).toBe(1))

@@ -9,7 +9,7 @@
   let error = $state<string | null>(null)
 
   $effect(() => {
-    document.title = 'Tasks · Tracker'
+    document.title = 'Tasks · Tome'
     void changes.count // again after each save: the page just left may still be saving
     void refresh.count
     let current = true

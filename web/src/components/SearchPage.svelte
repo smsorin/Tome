@@ -27,7 +27,7 @@
   const question = $derived(query.trim())
   const answer = $derived(asked.last?.question === question ? asked.last : null)
 
-  document.title = 'Search · Tracker'
+  document.title = 'Search · Tome'
 
   // Ready to type, unless there are results to look at (a phone's keyboard would cover them).
   $effect(() => {

@@ -392,7 +392,7 @@ test('autocomplete page names', async ({ page }, info) => {
 })
 
 test('autocomplete adds related pages', async ({ page }, info) => {
-  // The provider is replaced here; crates/tracker/tests/related.rs tests the server.
+  // The provider is replaced here; crates/tome/tests/related.rs tests the server.
   await page.route('**/api/related?*', (route) => {
     const q = new URL(route.request().url()).searchParams.get('q')
     return route.fulfill({ json: q === 'trip' ? ['Books/Fiction', 'Renew passport'] : ['Plan trip', 'Renew passport'] })
@@ -645,7 +645,7 @@ test('drag a block by its dot, and undo', async ({ page }, info) => {
 
 test('related notes show next to the text, and never move it', async ({ page, isMobile }, info) => {
   test.skip(isMobile, 'only in wide windows')
-  // The provider is replaced here; crates/tracker/tests/related.rs tests the server.
+  // The provider is replaced here; crates/tome/tests/related.rs tests the server.
   const fragment = (title: string, breadcrumbs: string[], text: string) => ({
     title,
     kind: 'page',

@@ -4,14 +4,14 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 
 /// `vRELEASE-DATE-COMMIT` in the Docker image, whose build sets it (D-048).
-const VERSION: &str = match option_env!("TRACKER_VERSION") {
+const VERSION: &str = match option_env!("TOME_VERSION") {
     Some(version) => version,
     None => env!("CARGO_PKG_VERSION"),
 };
 
 /// Web UI for a directory of LogSeq-style Markdown notes.
 #[derive(Debug, Parser)]
-#[command(name = "tracker", version = VERSION, args_conflicts_with_subcommands = true)]
+#[command(name = "tome", version = VERSION, args_conflicts_with_subcommands = true)]
 pub struct Args {
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -38,7 +38,7 @@ pub struct Args {
     #[arg(long)]
     pub require_mount: bool,
 
-    /// Only answer devices approved with `tracker devices allow` (D-034).
+    /// Only answer devices approved with `tome devices allow` (D-034).
     /// The Docker image sets this.
     #[arg(long)]
     pub approve_devices: bool,
@@ -50,7 +50,7 @@ pub struct Args {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// List, approve or revoke the devices that may use Tracker (with
+    /// List, approve or revoke the devices that may use Tome (with
     /// `--approve-devices`). Lists them when no action is given.
     Devices {
         /// Root of the notes graph.
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn default_addr_is_localhost() {
-        let args = Args::parse_from(["tracker"]);
+        let args = Args::parse_from(["tome"]);
         assert_eq!(args.addr(), "127.0.0.1:4747".parse().unwrap());
         assert_eq!(args.dir, PathBuf::from("."));
         assert_eq!(args.today, None);
@@ -109,10 +109,10 @@ mod tests {
             Some(Command::Devices { dir, action }) => (dir, action),
             None => panic!("no subcommand"),
         };
-        assert_eq!(devices(&["tracker", "devices"]), (PathBuf::from("."), None));
+        assert_eq!(devices(&["tome", "devices"]), (PathBuf::from("."), None));
         assert_eq!(
             devices(&[
-                "tracker", "devices", "allow", "K7QM3P", "--name", "Phone", "--dir", "/notes"
+                "tome", "devices", "allow", "K7QM3P", "--name", "Phone", "--dir", "/notes"
             ]),
             (
                 PathBuf::from("/notes"),
@@ -123,50 +123,50 @@ mod tests {
             )
         );
         assert_eq!(
-            devices(&["tracker", "devices", "revoke", "Phone"]).1,
+            devices(&["tome", "devices", "revoke", "Phone"]).1,
             Some(DeviceAction::Revoke {
                 name: "Phone".into()
             })
         );
         assert_eq!(
-            devices(&["tracker", "devices", "list"]).1,
+            devices(&["tome", "devices", "list"]).1,
             Some(DeviceAction::List)
         );
-        assert!(Args::try_parse_from(["tracker", "devices", "allow", "K7QM3P"]).is_err());
+        assert!(Args::try_parse_from(["tome", "devices", "allow", "K7QM3P"]).is_err());
         // After server options, `devices` is just a directory name.
-        let args = Args::parse_from(["tracker", "--port", "1", "devices"]);
+        let args = Args::parse_from(["tome", "--port", "1", "devices"]);
         assert!(args.command.is_none());
         assert_eq!(args.dir, PathBuf::from("devices"));
-        assert!(Args::parse_from(["tracker", "--approve-devices"]).approve_devices);
+        assert!(Args::parse_from(["tome", "--approve-devices"]).approve_devices);
     }
 
     #[test]
     fn require_mount_flag() {
-        assert!(Args::parse_from(["tracker", "--require-mount"]).require_mount);
+        assert!(Args::parse_from(["tome", "--require-mount"]).require_mount);
     }
 
     #[test]
     fn today_override_is_parsed() {
-        let args = Args::parse_from(["tracker", "--today", "2026-12-24"]);
+        let args = Args::parse_from(["tome", "--today", "2026-12-24"]);
         assert_eq!(args.today, chrono::NaiveDate::from_ymd_opt(2026, 12, 24));
-        assert!(Args::try_parse_from(["tracker", "--today", "tomorrow"]).is_err());
+        assert!(Args::try_parse_from(["tome", "--today", "tomorrow"]).is_err());
     }
 
     #[test]
     fn listen_all_binds_unspecified() {
-        let args = Args::parse_from(["tracker", "--listen-all", "-p", "9000"]);
+        let args = Args::parse_from(["tome", "--listen-all", "-p", "9000"]);
         assert_eq!(args.addr(), "[::]:9000".parse().unwrap());
     }
 
     #[test]
     fn explicit_bind() {
-        let args = Args::parse_from(["tracker", "notes", "--bind", "192.168.1.5"]);
+        let args = Args::parse_from(["tome", "notes", "--bind", "192.168.1.5"]);
         assert_eq!(args.addr(), "192.168.1.5:4747".parse().unwrap());
         assert_eq!(args.dir, PathBuf::from("notes"));
     }
 
     #[test]
     fn bind_and_listen_all_conflict() {
-        assert!(Args::try_parse_from(["tracker", "--listen-all", "--bind", "0.0.0.0"]).is_err());
+        assert!(Args::try_parse_from(["tome", "--listen-all", "--bind", "0.0.0.0"]).is_err());
     }
 }

@@ -1,4 +1,4 @@
-//! Tracker server: HTTP API + embedded web UI over a LogSeq-style graph.
+//! Tome server: HTTP API + embedded web UI over a LogSeq-style graph.
 
 pub mod ask;
 mod assets;
@@ -6,6 +6,7 @@ pub mod cli;
 pub mod commits;
 pub mod config;
 pub mod devices;
+mod former;
 pub mod fragments;
 pub mod logs;
 pub mod merge;
@@ -47,7 +48,7 @@ pub struct AppState {
     pub today_override: Option<chrono::NaiveDate>,
     /// Approved devices, with `--approve-devices` (D-034); `None` answers everyone.
     pub devices: Option<devices::Devices>,
-    /// What's set up in `.tracker` (D-040); changes with it (D-058).
+    /// What's set up in `.tome` (D-040); changes with it (D-058).
     services: RwLock<Arc<config::Services>>,
     services_changed: tokio::sync::Notify,
     /// Looks up an environment variable. Replaced in tests.
@@ -372,6 +373,7 @@ pub async fn run(
     }
     let mut state = AppState::open(&args.dir)?;
     mount::require_writable(state.repo.root())?;
+    former::move_old_names(state.repo.root())?;
     state.today_override = args.today;
     let config = config::Config::load(state.repo.root())?;
     state.set_services(config.connect(state.env, &state.services())?);
@@ -543,7 +545,7 @@ fn device_cookie(token: &str, https: bool) -> HeaderValue {
     HeaderValue::from_str(&cookie).expect("tokens are hex")
 }
 
-/// Runs a subcommand (`tracker devices …`), writing its output to `out`.
+/// Runs a subcommand (`tome devices …`), writing its output to `out`.
 pub fn command(cmd: cli::Command, out: &mut dyn std::io::Write) -> anyhow::Result<()> {
     let cli::Command::Devices { dir, action } = cmd;
     let repo = vcs::Repo::open(&dir)?;
@@ -754,7 +756,7 @@ async fn similar_pages(
     }))
 }
 
-/// Which AI features are set up in `.tracker`, for the search page.
+/// Which AI features are set up in `.tome`, for the search page.
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct AiFeatures {

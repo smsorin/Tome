@@ -11,8 +11,8 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use tome::config::Services;
 use tower::ServiceExt;
-use tracker::config::Services;
 
 /// Remembers the questions; answers all but "fail".
 #[derive(Clone, Default)]
@@ -35,7 +35,7 @@ impl Assistant for Provider {
 }
 
 fn app(dir: &Path, provider: Option<&Provider>) -> axum::Router {
-    let mut state = tracker::AppState::open(dir).unwrap();
+    let mut state = tome::AppState::open(dir).unwrap();
     state.today_override = chrono::NaiveDate::from_ymd_opt(2026, 12, 24);
     if let Some(provider) = provider {
         state.set_services(Services {
@@ -43,7 +43,7 @@ fn app(dir: &Path, provider: Option<&Provider>) -> axum::Router {
             ..Default::default()
         });
     }
-    tracker::router(Arc::new(state))
+    tome::router(Arc::new(state))
 }
 
 async fn send(app: &axum::Router, request: Request<Body>) -> (StatusCode, Value) {

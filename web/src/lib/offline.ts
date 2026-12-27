@@ -12,6 +12,7 @@ type Entry = { data: unknown; at: number }
 export const MAX_ENTRIES = 500
 
 let store: UseStore | null = null
+// Names stored in browsers keep the project's former name (D-067).
 const db = () => (store ??= createStore('tracker', 'api'))
 
 /** Stores `data` under `key`. Storage errors (e.g. no IndexedDB) only mean no offline copy. */

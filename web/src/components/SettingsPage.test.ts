@@ -33,7 +33,7 @@ afterEach(() => {
   privacy.on = false
 })
 
-describe('SettingsPage: .tracker', () => {
+describe('SettingsPage: .tome', () => {
   it('offers to rank the notes shown while writing, if they are shown', async () => {
     mockFetch(base)
     render(SettingsPage)
@@ -117,7 +117,7 @@ describe('SettingsPage: .tracker', () => {
     mockFetch({ ...base, 'PUT /api/settings': (body: unknown) => (bodies.push(body), answer) })
     render(SettingsPage)
     await fireEvent.click(await screen.findByRole('button', { name: 'Raw' }))
-    const box = screen.getByRole('textbox', { name: '.tracker' })
+    const box = screen.getByRole('textbox', { name: '.tome' })
     expect(box).toHaveValue(settings.text)
     await fireEvent.input(box, { target: { value: 'oops' } })
     await fireEvent.click(screen.getByRole('button', { name: 'Undo' }))

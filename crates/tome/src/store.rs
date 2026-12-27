@@ -1,4 +1,4 @@
-//! The embeddings on disk: `.jj/tracker/embeddings.redb` (D-041).
+//! The embeddings on disk: `.jj/tome/embeddings.redb` (D-041).
 //!
 //! Only a cache: everything in it can be made again from the notes. Inside
 //! `.jj`, so it isn't versioned (like the approved devices, D-034).
@@ -26,7 +26,7 @@ impl Store {
     /// Opens the store in the repo at `root`, creating it if needed. A
     /// damaged file is set aside and replaced by an empty one.
     pub fn open(root: &Path) -> anyhow::Result<Self> {
-        let path = root.join(".jj/tracker/embeddings.redb");
+        let path = root.join(".jj/tome/embeddings.redb");
         std::fs::create_dir_all(path.parent().expect("has a parent"))?;
         let db = match open_checked(&path) {
             Ok(Some(db)) => db,
@@ -115,7 +115,7 @@ mod tests {
     const B: Key = [2; 32];
 
     fn file(dir: &tempfile::TempDir) -> std::path::PathBuf {
-        dir.path().join(".jj/tracker/embeddings.redb")
+        dir.path().join(".jj/tome/embeddings.redb")
     }
 
     #[test]

@@ -32,7 +32,7 @@ impl AppState {
         let tidied = self.tidied()?;
         if !tidied.is_empty() {
             let changed: Vec<_> = tidied.iter().map(|t| t.path.as_str()).collect();
-            self.in_one_commit("tracker: remove empty bullets", &changed, || {
+            self.in_one_commit("tome: remove empty bullets", &changed, || {
                 for Tidied { path, text, .. } in &tidied {
                     write::atomic_write(self.graph.root(), path, text)
                         .with_context(|| format!("writing {path}"))?;

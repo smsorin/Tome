@@ -1,5 +1,5 @@
 //! Questions about the notes (D-046): sends all of them to the assistant set up
-//! in `.tracker`, followed by the question.
+//! in `.tome`, followed by the question.
 //!
 //! The provider charges much less for a beginning it has seen shortly before.
 //! So the notes go from the oldest to the last changed, and whatever differs

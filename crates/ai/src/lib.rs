@@ -4,7 +4,7 @@
 //! - [`Embedder`] turns pieces of text into vectors.
 //!
 //! They are separate because not every provider has both: Anthropic has no
-//! embedding model. The rest of Tracker uses only the traits and gets its
+//! embedding model. The rest of Tome uses only the traits and gets its
 //! implementations from [`Provider`], so nothing else knows who answers.
 //!
 //! To add a provider: write a module that implements one or both traits, and
@@ -40,8 +40,8 @@ pub trait Assistant: Send + Sync {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Question {
-    /// How to answer: role, tone, format. Written by Tracker. Notes belong in
-    /// `context`, so that text in a note isn't taken for Tracker's instructions.
+    /// How to answer: role, tone, format. Written by Tome. Notes belong in
+    /// `context`, so that text in a note isn't taken for Tome's instructions.
     pub instructions: Option<String>,
     /// What to answer from, such as notes, in parts. Sent before the question.
     /// Providers charge much less for a beginning they've seen shortly before,
@@ -104,7 +104,7 @@ pub enum Purpose {
     Query,
 }
 
-/// The providers Tracker knows, by the name used to select them.
+/// The providers Tome knows, by the name used to select them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {

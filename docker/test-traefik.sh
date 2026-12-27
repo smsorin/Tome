@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Checks compose.traefik.yaml with a real Traefik container (its self-signed
 # certificate) and a copy of tests/fixtures/graph, never real notes.
-# Needs the `tracker` image. Pulls TRAEFIK_IMAGE if it's missing.
+# Needs the `tome` image. Pulls TRAEFIK_IMAGE if it's missing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-name=tracker-traefik-test-$$
+name=tome-traefik-test-$$
 export COMPOSE_PROJECT_NAME=$name PORT=${PORT:-4752}
-unset TRACKER_VERSION NOTES UID_GID TZ BIND COMPOSE_FILE ANTHROPIC_API_KEY GEMINI_API_KEY \
+unset TOME_VERSION NOTES UID_GID TZ BIND COMPOSE_FILE ANTHROPIC_API_KEY GEMINI_API_KEY \
   TRAEFIK_HOST TRAEFIK_NETWORK TRAEFIK_ENTRYPOINT TRAEFIK_CERTRESOLVER
 tmp=$(mktemp -d)
 cleanup() {
@@ -23,7 +23,7 @@ cp -r tests/fixtures/graph "$tmp/notes"
 mkdir "$tmp/app"
 cp compose.yaml compose.traefik.yaml "$tmp/app/"
 sed -e "s|^NOTES=.*|NOTES=$tmp/notes|" -e "s|^UID_GID=.*|UID_GID=$(id -u):$(id -g)|" \
-  -e "s|^#COMPOSE_FILE=|COMPOSE_FILE=|" -e "s|^#TRAEFIK_HOST=.*|TRAEFIK_HOST=tracker.test|" \
+  -e "s|^#COMPOSE_FILE=|COMPOSE_FILE=|" -e "s|^#TRAEFIK_HOST=.*|TRAEFIK_HOST=tome.test|" \
   -e "s|^#TRAEFIK_NETWORK=.*|TRAEFIK_NETWORK=$name|" docker/env.example >"$tmp/app/.env"
 
 docker network create "$name" >/dev/null
@@ -37,17 +37,17 @@ cd "$tmp/app"
 docker compose up -d 2>up.log || { cat up.log; die "compose up failed"; }
 
 port=$(docker port "$name" 443/tcp | head -1 | sed 's/.*://')
-url=https://tracker.test:$port
-get() { curl -sk --max-time 5 --resolve "tracker.test:$port:127.0.0.1" -b "$tmp/cookies" -c "$tmp/cookies" "$@"; }
+url=https://tome.test:$port
+get() { curl -sk --max-time 5 --resolve "tome.test:$port:127.0.0.1" -b "$tmp/cookies" -c "$tmp/cookies" "$@"; }
 up=
 for _ in $(seq 100); do get -f "$url/api/health" >/dev/null && up=1 && break; sleep 0.2; done
-[[ -n $up ]] || die "Traefik doesn't reach Tracker"
-echo "ok: Traefik serves Tracker over HTTPS"
+[[ -n $up ]] || die "Traefik doesn't reach Tome"
+echo "ok: Traefik serves Tome over HTTPS"
 
 denied=$(get -i "$url/api/today")
 grep -qi '^set-cookie: tracker_device=.*secure' <<<"$denied" || die "the cookie isn't Secure: $denied"
 code=$(sed -n 's/.*"code":"\([A-Z0-9]*\)".*/\1/p' <<<"$denied")
-docker compose exec -T tracker tracker devices allow "$code" --name test
+docker compose exec -T tome tome devices allow "$code" --name test
 [[ $(get "$url/api/today") == *'"timezone"'* ]] || die "the approved device isn't let in"
 echo "ok: devices are approved through Traefik, with a Secure cookie"
 curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null || die "plain HTTP doesn't work"

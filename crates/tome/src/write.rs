@@ -19,7 +19,7 @@ pub fn atomic_write(root: &Path, rel_path: &str, content: &str) -> std::io::Resu
     let jj = root.join(".jj");
     let tmp_dir = if jj.is_dir() { &jj } else { dir };
     let mut tmp = tempfile::Builder::new()
-        .prefix(".tracker-")
+        .prefix(".tome-")
         .suffix(".tmp")
         .tempfile_in(tmp_dir)?;
     tmp.write_all(content.as_bytes())?;

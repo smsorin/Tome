@@ -1,4 +1,4 @@
-// Typed client for the Tracker API. Types under ./bindings are generated from
+// Typed client for the Tome API. Types under ./bindings are generated from
 // the Rust structs by ts-rs (`cargo test`); don't edit those by hand.
 import { todayIn } from './calendar'
 import { changes } from './changes.svelte'
@@ -256,7 +256,7 @@ export const api = {
   /** Has the AI answer a question from all the notes. Takes a while, and costs money. */
   ask: (question: string) => sendJson<NotesAnswer>('POST', '/api/ask', { question }),
   settings: () => fetchOnline<Settings>('/api/settings'),
-  /** Changes `.tracker`, at once in effect. `base`: its text when the change was started. */
+  /** Changes `.tome`, at once in effect. `base`: its text when the change was started. */
   saveSettings: (base: string, change: SettingsChange) => sendJson<Settings>('PUT', '/api/settings', { base, change }),
   /** Blocks on other pages that are related to a block being written on page `title`. */
   fragments: (title: string, text: string, parents: string[]) =>

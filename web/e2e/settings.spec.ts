@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts'
 
-// The server's part is tested in crates/tracker/tests/settings.rs. Here the
+// The server's part is tested in crates/tome/tests/settings.rs. Here the
 // answers that depend on the time, the machine or its keys are replaced.
 const NOW = Date.parse('2026-12-24T10:00:00Z') / 1000
 const providers = [
@@ -82,7 +82,7 @@ test('settings, status and log', async ({ page, isMobile }) => {
   await page.getByRole('button', { name: 'Look for them' }).click()
   await expect(page.getByText('Found 214 empty bullets on 31 pages.')).toBeVisible()
   await page.getByRole('button', { name: 'Raw' }).click()
-  await page.getByRole('textbox', { name: '.tracker' }).fill(text.replace('embeddings', 'embedings'))
+  await page.getByRole('textbox', { name: '.tome' }).fill(text.replace('embeddings', 'embedings'))
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   await page.mouse.move(0, 0)

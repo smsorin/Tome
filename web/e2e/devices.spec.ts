@@ -18,7 +18,7 @@ test('a device that is not approved sees only "Access denied"', async ({ page })
   await expect(page).toHaveScreenshot('denied.png', { fullPage: true })
 })
 
-const tracker = resolve(import.meta.dirname, '../../target/debug/tracker')
+const tome = resolve(import.meta.dirname, '../../target/debug/tome')
 
 test.describe('approval', () => {
   test.use({ baseURL: `http://127.0.0.1:${DEVICES_PORT}` })
@@ -27,16 +27,16 @@ test.describe('approval', () => {
     await page.goto('/')
     const code = (await page.locator('.device-code').textContent())!
     expect(code).toMatch(/^[A-Z2-9]{6}$/)
-    const listed = execFileSync(tracker, ['devices', '--dir', DEVICES_GRAPH], { encoding: 'utf8' })
+    const listed = execFileSync(tome, ['devices', '--dir', DEVICES_GRAPH], { encoding: 'utf8' })
     expect(listed).toContain(code)
 
     // Every project's browser is a separate device, approved under its own name.
-    execFileSync(tracker, ['devices', 'allow', code, '--name', info.project.name, '--dir', DEVICES_GRAPH])
+    execFileSync(tome, ['devices', 'allow', code, '--name', info.project.name, '--dir', DEVICES_GRAPH])
     await page.reload()
     await expect(page.getByRole('heading', { level: 1, name: '2026/12/24' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Access denied' })).toHaveCount(0)
 
-    execFileSync(tracker, ['devices', 'revoke', info.project.name, '--dir', DEVICES_GRAPH])
+    execFileSync(tome, ['devices', 'revoke', info.project.name, '--dir', DEVICES_GRAPH])
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
   })

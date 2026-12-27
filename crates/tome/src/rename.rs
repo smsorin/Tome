@@ -20,7 +20,7 @@ pub struct RenamedPage {
 }
 
 /// The pages renamed so far, by their old name, for edits made on devices that
-/// didn't know yet. In `.jj/tracker/`, like all that isn't part of the notes.
+/// didn't know yet. In `.jj/tome/`, like all that isn't part of the notes.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Renamed(BTreeMap<String, RenamedPage>);
 
@@ -28,7 +28,7 @@ impl Renamed {
     const FILE: &str = "renamed.json";
 
     fn path(root: &Path) -> PathBuf {
-        root.join(".jj/tracker").join(Self::FILE)
+        root.join(".jj/tome").join(Self::FILE)
     }
 
     pub fn load(root: &Path) -> anyhow::Result<Self> {
@@ -43,7 +43,7 @@ impl Renamed {
 
     fn save(&self, root: &Path) -> anyhow::Result<()> {
         let json = serde_json::to_string_pretty(self)?;
-        write::atomic_write(root, &format!(".jj/tracker/{}", Self::FILE), &json)
+        write::atomic_write(root, &format!(".jj/tome/{}", Self::FILE), &json)
             .with_context(|| format!("writing {}", Self::FILE))
     }
 
@@ -195,7 +195,7 @@ impl AppState {
 
         let changed = moves.iter().map(|m| m.to.as_str());
         let changed: Vec<_> = changed.chain(texts.iter().map(|(path, _)| *path)).collect();
-        self.in_one_commit(&format!("tracker: rename {old} to {new}"), &changed, || {
+        self.in_one_commit(&format!("tome: rename {old} to {new}"), &changed, || {
             self.write_renamed(&texts, &moves)
         })?;
         Ok(self.page_data(new)?)

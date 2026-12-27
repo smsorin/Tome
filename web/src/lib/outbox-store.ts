@@ -20,6 +20,8 @@ export const RECEIPT_DAYS = 7
 // Separate databases: idb-keyval keeps one store per database.
 let outboxStore: UseStore | null = null
 let receiptStore: UseStore | null = null
+// The project's former name, here and in the lock below: under another one,
+// edits still waiting on a device would be lost (D-067).
 const outbox = () => (outboxStore ??= createStore('tracker-outbox', 'outbox'))
 const receipts = () => (receiptStore ??= createStore('tracker-receipts', 'receipts'))
 /** Page names are case-insensitive. */

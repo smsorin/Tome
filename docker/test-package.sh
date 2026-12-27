@@ -5,15 +5,15 @@
 # replaced. Uses a copy of tests/fixtures/graph only, never real notes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export COMPOSE_PROJECT_NAME=tracker-test-$$
+export COMPOSE_PROJECT_NAME=tome-test-$$
 export PORT=${PORT:-4751}
 # The settings under test are those in .env, not the caller's.
-unset TRACKER_VERSION NOTES UID_GID TZ BIND ANTHROPIC_API_KEY GEMINI_API_KEY
-arch=$(docker image inspect tracker --format '{{.Architecture}}')
-version=$(docker image inspect tracker --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
+unset TOME_VERSION NOTES UID_GID TZ BIND ANTHROPIC_API_KEY GEMINI_API_KEY
+arch=$(docker image inspect tome --format '{{.Architecture}}')
+version=$(docker image inspect tome --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
 tmp=$(mktemp -d)
 cleanup() {
-  [[ -f $tmp/tracker/.env ]] && (cd "$tmp/tracker" && docker compose down >/dev/null 2>&1)
+  [[ -f $tmp/tome/.env ]] && (cd "$tmp/tome" && docker compose down >/dev/null 2>&1)
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -21,8 +21,8 @@ die() { echo "FAIL: $1"; [[ -f .env ]] && docker compose logs; exit 1; }
 
 cp -r tests/fixtures/graph "$tmp/notes"
 (cd "$tmp/notes" && jj git init --colocate --quiet)
-tar -C "$tmp" -xzf "target/tracker-docker-$version-$arch.tar.gz"
-cd "$tmp/tracker"
+tar -C "$tmp" -xzf "target/tome-docker-$version-$arch.tar.gz"
+cd "$tmp/tome"
 docker load -q -i image.tar
 if docker compose up -d >out 2>&1 || ! grep -q "set NOTES" out; then die "started without NOTES"; fi
 echo "ok: refuses to start without settings"
@@ -36,11 +36,11 @@ wait_up() {
   die "server isn't up"
 }
 wait_up
-[[ $(docker compose port tracker 4747) == "127.0.0.1:$PORT" ]] || die "not only on 127.0.0.1"
+[[ $(docker compose port tome 4747) == "127.0.0.1:$PORT" ]] || die "not only on 127.0.0.1"
 
 code=$(api "$url/api/today" 2>/dev/null | sed -n 's/.*"code":"\([A-Z0-9]*\)".*/\1/p') || true
 [[ -n $code ]] || die "no code for a new device"
-docker compose exec -T tracker tracker devices allow "$code" --name test
+docker compose exec -T tome tome devices allow "$code" --name test
 [[ $(api "$url/api/today") == *'"timezone":"Europe/Zurich"'* ]] || die "not let in, or wrong time zone"
 echo "ok: starts from .env and lets an approved device in"
 
@@ -63,7 +63,7 @@ echo "ok: an edit is written, versioned, and owned by the user"
 start=$SECONDS
 docker compose stop 2>/dev/null
 (( SECONDS - start < 8 )) || die "stopping took $((SECONDS - start)) s: SIGTERM ignored?"
-[[ $(docker inspect "$(docker compose ps -aq tracker)" --format '{{.State.ExitCode}}') == 0 ]] || die "unclean exit"
+[[ $(docker inspect "$(docker compose ps -aq tome)" --format '{{.State.ExitCode}}') == 0 ]] || die "unclean exit"
 echo "ok: stops cleanly"
 
 docker compose down 2>/dev/null
@@ -74,10 +74,10 @@ save "saved again" >/dev/null || die "save failed in the new container"
 grep -q "saved again" "$file" || die "the second edit isn't in the file"
 echo "ok: a new container keeps the approved device and the notes"
 
-docker compose exec -T tracker tracker --version | grep -qxF "tracker $version" || die "tracker --version isn't $version"
-sed -i "s|^#TRACKER_VERSION=.*|TRACKER_VERSION=$version|" .env
+docker compose exec -T tome tome --version | grep -qxF "tome $version" || die "tome --version isn't $version"
+sed -i "s|^#TOME_VERSION=.*|TOME_VERSION=$version|" .env
 docker compose up -d 2>/dev/null
 wait_up
-[[ $(docker inspect "$(docker compose ps -q tracker)" --format '{{.Config.Image}}') == "tracker:$version" ]] \
-  || die "TRACKER_VERSION doesn't choose the image"
+[[ $(docker inspect "$(docker compose ps -q tome)" --format '{{.Config.Image}}') == "tome:$version" ]] \
+  || die "TOME_VERSION doesn't choose the image"
 echo "ok: runs the version chosen in .env ($version)"

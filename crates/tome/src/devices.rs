@@ -2,11 +2,11 @@
 //!
 //! Every browser gets a random 256-bit token in a cookie. The API answers
 //! only tokens that were approved on the server with
-//! `tracker devices allow CODE --name NAME`, where CODE is the short code the
+//! `tome devices allow CODE --name NAME`, where CODE is the short code the
 //! denied device shows. Codes are temporary (an hour); the token is the
 //! credential and is never shown anywhere.
 //!
-//! State lives in `.jj/tracker/` of the notes repo, so it survives restarts
+//! State lives in `.jj/tome/` of the notes repo, so it survives restarts
 //! and container rebuilds, and jj never snapshots it. Each file has one
 //! writer: `devices.json` (approved devices) is written by the CLI and
 //! re-read by the server when it changes; `pending.json` (waiting codes) is
@@ -23,7 +23,8 @@ use anyhow::{Context, bail};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 
-/// Name of the cookie holding the device token.
+/// Name of the cookie holding the device token. The project's former name:
+/// with another one, approved devices would have to be approved again (D-067).
 pub const COOKIE: &str = "tracker_device";
 /// How long a code can be approved, in seconds, counted from its first request.
 pub const CODE_TTL: i64 = 3600;
@@ -98,7 +99,7 @@ fn new_code() -> String {
 }
 
 fn state_dir(root: &Path) -> PathBuf {
-    root.join(".jj").join("tracker")
+    root.join(".jj").join("tome")
 }
 
 const DEVICES_FILE: &str = "devices.json";
@@ -249,7 +250,7 @@ fn waiting(root: &Path, allowed: &[Allowed], now: i64) -> anyhow::Result<Vec<Pen
         .collect())
 }
 
-/// `tracker devices`: the devices waiting for approval, then approved ones.
+/// `tome devices`: the devices waiting for approval, then approved ones.
 pub fn list(root: &Path, now: i64, out: &mut dyn Write) -> anyhow::Result<()> {
     let allowed: Vec<Allowed> = read_list(&state_dir(root).join(DEVICES_FILE))?;
     let pending = waiting(root, &allowed, now)?;
@@ -264,10 +265,7 @@ pub fn list(root: &Path, now: i64, out: &mut dyn Write) -> anyhow::Result<()> {
             let when = ago(now - p.seen);
             writeln!(out, "  {}  {when}  {}  {}", p.code, p.client, p.agent)?;
         }
-        writeln!(
-            out,
-            "Approve one with: tracker devices allow CODE --name NAME"
-        )?;
+        writeln!(out, "Approve one with: tome devices allow CODE --name NAME")?;
     }
     if allowed.is_empty() {
         writeln!(out, "No devices are approved yet.")?;
@@ -286,7 +284,7 @@ pub fn list(root: &Path, now: i64, out: &mut dyn Write) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `tracker devices allow CODE --name NAME`.
+/// `tome devices allow CODE --name NAME`.
 pub fn allow(root: &Path, code: &str, name: &str, now: i64) -> anyhow::Result<()> {
     let name = name.trim();
     if name.is_empty() {
@@ -304,7 +302,7 @@ pub fn allow(root: &Path, code: &str, name: &str, now: i64) -> anyhow::Result<()
     else {
         bail!(
             "no device is waiting with code {code}. Codes expire after an hour: \
-             reload the page on the device for a new one, and see `tracker devices`"
+             reload the page on the device for a new one, and see `tome devices`"
         );
     };
     allowed.push(Allowed {
@@ -315,14 +313,14 @@ pub fn allow(root: &Path, code: &str, name: &str, now: i64) -> anyhow::Result<()
     write_list(&path, &allowed).with_context(|| format!("writing {}", path.display()))
 }
 
-/// `tracker devices revoke NAME`.
+/// `tome devices revoke NAME`.
 pub fn revoke(root: &Path, name: &str) -> anyhow::Result<()> {
     let path = state_dir(root).join(DEVICES_FILE);
     let mut allowed: Vec<Allowed> = read_list(&path)?;
     let before = allowed.len();
     allowed.retain(|a| !a.name.eq_ignore_ascii_case(name.trim()));
     if allowed.len() == before {
-        bail!("no approved device is named {name:?}; see `tracker devices`");
+        bail!("no approved device is named {name:?}; see `tome devices`");
     }
     write_list(&path, &allowed).with_context(|| format!("writing {}", path.display()))
 }
