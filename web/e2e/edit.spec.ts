@@ -391,12 +391,41 @@ test('autocomplete page names', async ({ page }, info) => {
   await expect(editor(page)).toHaveText('Links: [[Project Alpha]]')
 })
 
+test('autocomplete names without a page yet', async ({ page }, info) => {
+  // Other tests link to names of their own on this server.
+  await page.route('**/api/unwritten', (r) => r.fulfill({ json: ['Garden', 'Gardening tools'] }))
+  const title = pageName(info, 'Edit unwritten')
+  await put(page.request, title, '- Links: \n')
+  await page.goto(url(title))
+  await block(page, 'Links').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('[[gard')
+  await expect(page.getByRole('option', { name: 'Gardening tools' })).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await shot(page, 'edit-autocomplete-unwritten.png')
+  await page.clock.setFixedTime(FROZEN_NOW.getTime() + 1000)
+  await page.keyboard.press('Enter')
+  await expect(editor(page)).toHaveText('Links: [[Garden]]')
+
+  // For real: a name just used is offered in the next block.
+  await page.unroute('**/api/unwritten')
+  const name = `Orchard ${info.project.name}`
+  await page.keyboard.type(` and [[${name}]]`)
+  const listed = page.waitForResponse('**/api/unwritten')
+  await page.keyboard.press('Enter')
+  await listed
+  await page.keyboard.type(`[[${name.slice(0, -1)}`)
+  await expect(page.getByRole('option', { name })).toBeVisible()
+})
+
 test('autocomplete adds related pages', async ({ page }, info) => {
   // The provider is replaced here; crates/tome/tests/related.rs tests the server.
   await page.route('**/api/related?*', (route) => {
     const q = new URL(route.request().url()).searchParams.get('q')
     return route.fulfill({ json: q === 'trip' ? ['Books/Fiction', 'Renew passport'] : ['Plan trip', 'Renew passport'] })
   })
+  // `#trip` itself gets listed once a test has saved it.
+  await page.route('**/api/unwritten', (r) => r.fulfill({ json: [] }))
   const title = pageName(info, 'Edit related')
   await put(page.request, title, '- Links: \n')
   await page.goto(url(title))

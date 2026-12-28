@@ -220,6 +220,25 @@ async fn lists_names_that_open_a_task() {
 }
 
 #[tokio::test]
+async fn lists_names_without_a_page() {
+    let dir = common::fixture_repo();
+    let app = app(dir.path());
+    let names = get_json(&app, "/api/unwritten").await;
+    let expected = serde_json::json!(["Bob", "City Hall", "Deep Work", "project", "reading"]);
+    assert_eq!(names, expected);
+
+    // Follows edits: a new name, and one that gets its page.
+    for (page, content) in [("Notes", "- About #[[Big Idea]]\n"), ("Bob", "- Hi\n")] {
+        let url = format!("/api/pages/{page}");
+        let version = get_json(&app, &url).await["version"].clone();
+        save(&app, page, content, &version).await;
+    }
+    let names = get_json(&app, "/api/unwritten").await;
+    let expected = serde_json::json!(["Big Idea", "City Hall", "Deep Work", "project", "reading"]);
+    assert_eq!(names, expected);
+}
+
+#[tokio::test]
 async fn lists_open_tasks_split_by_attention() {
     let dir = common::fixture_repo();
     let (status, body) = get(app(dir.path()), "/api/tasks").await;

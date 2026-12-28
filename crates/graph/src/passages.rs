@@ -38,7 +38,8 @@ pub struct Titles {
 /// Every passage, with its pages.
 pub fn passages(index: &Index, config: &Config) -> BTreeMap<String, Titles> {
     // Links to a page without a file may differ in case: use the first.
-    let mut unwritten: BTreeMap<String, String> = BTreeMap::new();
+    let mut unwritten = index.unwritten(config);
+    let names: Vec<String> = unwritten.values().cloned().collect();
     let mut linked_title = |name: &str| match index.resolve(name) {
         Some(page) => (page.summary.kind == PageKind::Page).then(|| page.summary.title.clone()),
         None if config.parse_journal_title(name).is_some() => None,
@@ -56,6 +57,10 @@ pub fn passages(index: &Index, config: &Config) -> BTreeMap<String, Titles> {
             titles.on.extend(on.cloned());
         }
     };
+    // Also those only named in properties, which aren't prose otherwise.
+    for name in names.iter().filter(|name| !name.contains("://")) {
+        add(name, Some(name), None);
+    }
     for page in index.pages() {
         let own = (page.summary.kind == PageKind::Page).then_some(&page.summary.title);
         if let Some(title) = own {
@@ -242,7 +247,7 @@ mod tests {
             page(
                 "Christmas",
                 PageKind::Page,
-                "alias:: Xmas\n\n- Buy a tree. Ask [[Anna]].\n",
+                "alias:: Xmas\ntags:: Holidays, https://x.org\n\n- Buy a tree. Ask [[Anna]].\n  owner:: [[Bob]], not me\n",
             ),
             page(
                 "2026/12/24",
@@ -268,8 +273,10 @@ mod tests {
             [
                 ("Anna", vec!["Anna"], vec![]),
                 ("Ask Anna.", vec!["Anna", "Christmas"], vec!["Christmas"]),
+                ("Bob", vec!["Bob"], vec![]),
                 ("Buy a tree.", vec!["Christmas"], vec!["Christmas"]),
                 ("Christmas", vec!["Christmas"], vec!["Christmas"]),
+                ("Holidays", vec!["Holidays"], vec![]),
                 (
                     "Rested, see 2026/12/25 and 2026/12/24",
                     vec![],

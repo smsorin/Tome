@@ -418,6 +418,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/tasks", get(list_tasks))
         .route("/todos", get(list_todos))
         .route("/task-names", get(list_task_names))
+        .route("/unwritten", get(list_unwritten))
         .route("/related", get(related_pages))
         .route("/search", get(search_notes))
         .route("/similar", get(similar_pages))
@@ -713,6 +714,11 @@ async fn list_task_names(
     State(state): State<Arc<AppState>>,
 ) -> Json<BTreeMap<String, graph::TaskKind>> {
     Json(state.graph.task_names(&state.index()))
+}
+
+/// Names that are linked to but have no page yet, for autocomplete.
+async fn list_unwritten(State(state): State<Arc<AppState>>) -> Json<Vec<String>> {
+    Json(state.graph.unwritten(&state.index()))
 }
 
 /// Query string of `/api/related`, `/api/search` and `/api/similar`.

@@ -26,7 +26,7 @@ IDs are for cross-referencing in issues and commits.
 - **R4** Every page shows **Linked references** (backlinks): blocks in other pages/journals that reference it, grouped by source page, with context.
 - **R5** (Nice to have) **Unlinked references**: plain-text mentions of the page name.
 - **R6** Name matching is case-insensitive, and aliases (`alias::` property) resolve to the same page.
-- **R7** When editing, typing `[[` or `#` gives autocomplete over existing page names.
+- **R7** When editing, typing `[[` or `#` gives autocomplete over the names of existing pages, and over names that are linked to but have no page yet (D-068).
 - **R9** The same autocomplete also suggests pages close in meaning to what's typed (`#gifts` → `Christmas`), below the matches by name and on a different background. Needs embeddings to be set up and the server to be reachable. *(Done, D-041.)*
 - **R8** A click on a page's title renames it, and changes the references to it and to the pages below it, in a commit of its own (D-059).
 

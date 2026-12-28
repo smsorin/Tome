@@ -232,6 +232,8 @@ export const api = {
   todos: (limit: number) => getJson<TodoList>(`/api/todos?limit=${limit}`),
   /** Lowercase names (titles, aliases, done tasks) whose links open a task, and its kind. */
   taskNames: () => getJson<Record<string, TaskKind>>('/api/task-names'),
+  /** Names that are linked to but have no page yet. */
+  unwritten: () => getJson<string[]>('/api/unwritten'),
   /** Titles of pages close in meaning to `text`; none if that can't be found out. */
   related: async (text: string): Promise<string[]> => {
     if (!connection.online) return []

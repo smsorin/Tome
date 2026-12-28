@@ -1,3 +1,4 @@
+import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
 import { EditorView } from '@codemirror/view'
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1203,6 +1204,42 @@ describe('PageView editing', () => {
     type(await editor(), '!')
     await press(await editor(), 'Escape')
     expect(await screen.findByText('Not saved: failed with 500')).toBeInTheDocument()
+  })
+
+  it('completes names without a page, also one that was just used', async () => {
+    let names = ['Garden']
+    const fetch = mockFetch({
+      '/api/pages/A': simple('- a\n- b\n', 'A'),
+      'PUT /api/pages/A': accept('pages/A.md'),
+      '/api/pages': [],
+      '/api/task-names': {},
+      '/api/unwritten': () => names,
+    })
+    const asked = () => fetch.mock.calls.filter(([url]) => url === '/api/unwritten').length
+    await loadPages()
+    const { container } = render(PageView, { title: 'A' })
+    await screen.findByText('a')
+    await fireEvent.click(blockBody(container, 'a'))
+    type(await editor(), ' #Garage')
+    names = ['Garage', 'Garden']
+    await press(await editor(), 'Escape')
+    await waitFor(() => expect(pageList.unwritten).toEqual(names))
+    expect(asked()).toBe(2)
+
+    // Only asked for again if the links changed.
+    await fireEvent.click(blockBody(container, 'b'))
+    type(await editor(), ' more')
+    await press(await editor(), 'Escape')
+    await waitFor(() => expect(puts(fetch)).toBe(2))
+    await screen.findByText('Saved')
+    expect(asked()).toBe(2)
+
+    await fireEvent.click(blockBody(container, 'b more'))
+    const ed = await editor()
+    type(ed, ' [[gar')
+    startCompletion(ed)
+    await waitFor(() => expect(currentCompletions(ed.state).map((c) => c.label)).toEqual(names))
+    pageList.unwritten = []
   })
 
   it('creates a missing page on first edit and refreshes the page list', async () => {

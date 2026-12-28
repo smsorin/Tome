@@ -178,3 +178,11 @@ export function splitMarker(text: string): { marker: string | null; text: string
   const m = MARKER.exec(text)
   return m ? { marker: m[1], text: text.slice(m[0].length) } : { marker: null, text }
 }
+
+/** The names a page links to, one per line: to tell whether they changed. */
+export function pageRefs(content: string): string {
+  const { page_refs, blocks } = parsePage(content)
+  return dedup([...page_refs, ...blocks.flatMap((b) => b.refs)])
+    .sort()
+    .join('\n')
+}

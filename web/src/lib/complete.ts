@@ -4,7 +4,7 @@ export type Completion = {
   label: string
   apply: string
   /** Shown after the label: why it's suggested, if not for its name. */
-  detail?: 'related' | 'new page'
+  detail?: 'related' | 'new page' | 'no page yet'
 }
 export type CompletionResult = { from: number; options: Completion[] }
 
@@ -33,14 +33,17 @@ export function refQuery(before: string, after: string): RefQuery | null {
   return { from: before.length - m[1].length, text: m[1], apply }
 }
 
-/** Page `titles` that contain what's typed. */
-export function nameMatches(query: RefQuery, titles: string[], limit = 30): Completion[] {
+/**
+ * Page `titles`, and `unwritten` names (linked to, but without a page yet),
+ * that contain what's typed: first those that start with it, pages before others.
+ */
+export function nameMatches(query: RefQuery, titles: string[], unwritten: string[] = [], limit = 30): Completion[] {
   const q = query.text.toLowerCase()
-  return titles
-    .filter((t) => t.toLowerCase().includes(q))
-    .sort((a, b) => Number(!a.toLowerCase().startsWith(q)) - Number(!b.toLowerCase().startsWith(q)))
+  const option = (label: string): Completion => ({ label, apply: query.apply(label) })
+  return [...titles.map(option), ...unwritten.map((name): Completion => ({ ...option(name), detail: 'no page yet' }))]
+    .filter((c) => c.label.toLowerCase().includes(q))
+    .sort((a, b) => Number(!a.label.toLowerCase().startsWith(q)) - Number(!b.label.toLowerCase().startsWith(q)))
     .slice(0, limit)
-    .map((label) => ({ label, apply: query.apply(label) }))
 }
 
 /**

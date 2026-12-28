@@ -20,12 +20,12 @@
     tidy,
     type Edit,
   } from '../lib/edit'
-  import { parsePage, rootBlock } from '../lib/outline'
+  import { pageRefs, parsePage, rootBlock } from '../lib/outline'
   import { blockKey, privacy, propsKey, rawKey as rawPrivacyKey, veiled } from '../lib/privacy.svelte'
   import { forgetCycles } from '../lib/cycle'
   import { sourceOffset } from '../lib/click'
   import { TypedDeadline } from '../lib/deadline'
-  import { loadPages, pageList } from '../lib/pages.svelte'
+  import { loadPages, loadUnwritten, pageList } from '../lib/pages.svelte'
   import { pageHref, redirect } from '../lib/router.svelte'
   import { refresh } from '../lib/changes.svelte'
   import { connection } from '../lib/connection.svelte'
@@ -104,6 +104,9 @@
   const conflict = $derived(hasConflict(content))
   const rawView = $derived(raw || conflict)
   const titles = () => pageList.pages.map((p) => p.title)
+  const unwritten = () => [...pageList.unwritten]
+  /** The names that the page on the server links to. */
+  let links = ''
   const rawStorageKey = (t: string) => `tracker:raw:${t.toLowerCase()}`
 
   const fetchPage = (t = title) => (today ? api.today() : api.page(t))
@@ -124,6 +127,7 @@
     error = null
     missing = false
     page = p
+    links = pageRefs(p.content)
     content = queued?.content ?? p.content
     steps = []
     rawBefore = null
@@ -404,6 +408,8 @@
   }
 
   function saved(result: SaveResult) {
+    const linksBefore = links
+    links = pageRefs(result.content)
     if (page && result.renamed_to) {
       // Renamed on another device. Only the title changes, not what's being edited.
       page.title = result.renamed_to
@@ -429,6 +435,9 @@
     } else if (kindChanged) {
       // Became a task or spark, or stopped being one: the badge on links to it changes.
       void loadPages()
+    } else if (links !== linksBefore) {
+      // Autocomplete offers names as soon as they're used, also without a page.
+      void loadUnwritten()
     }
     // The offline copy: what the server now has, at the version it has it.
     if (page) void rememberPage({ ...$state.snapshot(page), content: result.content, version: result.version })
@@ -670,6 +679,7 @@
       outline={segs[editing!.index].kind === 'block'}
       label="Edit block"
       {titles}
+      {unwritten}
       {onchange}
       {onkey}
       onblur={blurFor(editing!.key)}
@@ -730,6 +740,7 @@
             cursor={0}
             label="Edit page"
             {titles}
+            {unwritten}
             focus={rawFocus}
             onchange={onRawChange}
             onclick={() => (rawUsed = true)}

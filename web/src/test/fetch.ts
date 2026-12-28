@@ -13,7 +13,7 @@ export function mockFetch(routes: Record<string, unknown>) {
     const key = method === 'GET' ? url : `${method} ${url}`
     if (!(key in routes)) return new Response('not mocked', { status: 599 })
     let body = routes[key]
-    if (typeof body === 'function') body = (body as Handler)(JSON.parse(init!.body as string))
+    if (typeof body === 'function') body = (body as Handler)(init?.body ? JSON.parse(init.body as string) : undefined)
     return typeof body === 'number'
       ? new Response(JSON.stringify({ error: `failed with ${body}` }), { status: body })
       : new Response(JSON.stringify(body))

@@ -93,6 +93,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | PUT | `/api/open/{name}` | Reopens a done task: moves its file from `done/` back to `pages/`. Same answers as `/api/done/{name}`. **Implemented.** |
 | PUT | `/api/rename/{name}` | `{title}`: renames a page, the pages below it and the references to them, and returns its `PageData`. 409 with the reason if it can't be. Saves and views of the old name answer with `renamed_to` (D-059). **Implemented.** |
 | GET | `/api/task-names` | Lowercase names whose links open a task, mapped to its kind (`task` or `spark`): titles and aliases of open and done tasks. For the TASK and SPARK badges on links (D-036, D-045). **Implemented.** |
+| GET | `/api/unwritten` | Names that are linked to but have no page yet, as first written, sorted. Without journal days, day colors and done tasks. For autocomplete (D-068). **Implemented.** |
 | GET | `/api/related?q=` | Titles of up to 5 pages close in meaning to `q`, best first; empty if embeddings are off or fail (D-041). **Implemented.** |
 | GET | `/api/journals?before=YYYY-MM-DD&limit=N` | Paged journal feed |
 | GET | `/api/config` | Server timezone (IANA), journal filename/title formats, current repo version |

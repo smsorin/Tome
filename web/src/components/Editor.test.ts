@@ -43,6 +43,15 @@ describe('Editor', () => {
     expect(onchange).toHaveBeenLastCalledWith('see [[Project Alpha]]')
   })
 
+  it('offers names without a page yet, and says so', async () => {
+    render(Editor, { text: '', label: 'Edit', titles: () => ['Gardens of Rome'], unwritten: () => ['Garden'], onchange: () => {} })
+    const ed = view()
+    typeText(ed, '#gard')
+    await waitFor(() => expect(currentCompletions(ed.state).map((c) => c.label)).toEqual(['Gardens of Rome', 'Garden']))
+    const options = [...document.querySelectorAll('.cm-tooltip-autocomplete li')]
+    expect(options.map((li) => li.querySelector('.cm-completionDetail')?.textContent)).toEqual([undefined, 'no page yet'])
+  })
+
   it('offers nothing outside references', async () => {
     render(Editor, { text: 'plain', label: 'Edit', onchange: () => {} })
     const ed = view()

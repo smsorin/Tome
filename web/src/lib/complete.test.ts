@@ -4,7 +4,7 @@ import { nameMatches, refQuery, withRelated } from './complete'
 const titles = ['Project Alpha', 'Books/Fiction', 'alpha-tag', 'Deep Work']
 const complete = (before: string, after = '', limit?: number) => {
   const query = refQuery(before, after)
-  return query && { from: query.from, options: nameMatches(query, titles, limit) }
+  return query && { from: query.from, options: nameMatches(query, titles, [], limit) }
 }
 
 describe('completing by name', () => {
@@ -31,6 +31,16 @@ describe('completing by name', () => {
     expect(complete('[[done]] then')).toBeNull()
     expect(complete('a#b')).toBeNull()
     expect(complete('## heading')).toBeNull()
+  })
+
+  it('offers names without a page too, after the pages that match as well', () => {
+    const unwritten = ['Big Alps', 'Alps', 'Other']
+    expect(nameMatches(refQuery('#al', '')!, titles, unwritten)).toEqual([
+      { label: 'alpha-tag', apply: 'alpha-tag' },
+      { label: 'Alps', apply: 'Alps', detail: 'no page yet' },
+      { label: 'Project Alpha', apply: '[[Project Alpha]]' },
+      { label: 'Big Alps', apply: '[[Big Alps]]', detail: 'no page yet' },
+    ])
   })
 
   it('limits the number of options', () => {

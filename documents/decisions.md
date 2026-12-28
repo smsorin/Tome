@@ -94,7 +94,7 @@ Amends D-011, which planned a rebase in a server-owned jj workspace.
 - **Phones:** while editing, a toolbar with Outdent / Indent / Done sticks to the bottom of the screen, because phone keyboards have no Tab. Today is in the mobile top bar (J1).
 - **Autosave:** 1 s after typing stops, on leaving a block, and when the page is hidden or closed. One save at a time. Autosaving never changes the page while it is edited, not even to show a merge with changes made elsewhere (D-056): a new line or a half-typed property name stays as typed, and the page is only re-read into blocks when the editor is left. A status (Unsaved / Saving… / Saved / merged / conflict / error) is shown next to the title.
 - **New pages and Today:** a missing page offers "Click to start writing". Today (`/today`) opens the server's today journal with the cursor in a new empty block at the end. An empty block added this way that nothing is typed into is dropped again, so visiting doesn't create files or empty bullets. Files are created by the first save with content. Journal titles map to `journals/yyyy_MM_dd.md`, and other names to `pages/` with `/` → `___` and unsafe characters `%`-encoded.
-- **Autocomplete (R7):** `[[` and `#` complete page names from the page list, refreshed when a save creates a page.
+- **Autocomplete (R7):** `[[` and `#` complete page names from the page list, refreshed when a save creates a page. Since D-068, also names without a page.
 - **Task banner (T6):** clicking it edits the page properties, where the task's keys are, in place of the banner; clicking Next or Deadline puts the cursor at the end of that line. Saves return the task info recomputed from the saved content (`SaveResult.task`), so the banner is current straight away.
 - Not done yet: undo across blocks (CodeMirror's undo is per block), drag and drop, and collapsing blocks. (Marking a task done: D-037.)
 
@@ -197,7 +197,7 @@ Implements D-018. Only the interfaces and the two providers so far: no API route
 
 ## D-041 — Embeddings: suggesting pages by meaning (2026-12-24, accepted)
 Typing `#gifts` suggests [[Christmas]], even if nothing is called "gifts".
-- **Privacy (amends D-018):** with `[ai.embeddings]` in `.tome` and an API key, every sentence of the notes is sent to the provider once, and then each new or changed one, plus what is typed after `#` or `[[` when typing pauses. Without them, nothing is. Code, URLs, properties, block references and macros are never sent, as they aren't prose and may hold secrets.
+- **Privacy (amends D-018):** with `[ai.embeddings]` in `.tome` and an API key, every sentence of the notes is sent to the provider once, and then each new or changed one, plus what is typed after `#` or `[[` when typing pauses. Without them, nothing is. Code, URLs, properties, block references and macros are never sent, as they aren't prose and may hold secrets. Amended by D-068: names without a page are sent, also if they're only linked to in properties.
 - **What a page is about** (`crates/graph/src/passages.rs`): its title and aliases, the sentences on it, and the sentences elsewhere that link to it. A page is as close as its closest passage. Pages that are only linked to and have no file count too. Journals are never suggested, but their sentences count for the pages they link to.
 - **Sentences** are split with `unicode-segmentation`, and Markdown is removed with `pulldown-cmark`. A line break ends a sentence.
 - **When:** in the background, at startup for whatever isn't stored yet, and after edits once there were none for a minute, so half-typed sentences aren't sent. After a failure it tries again a minute later, and then waits twice as long each time, up to 10 minutes (an hour until 2026-12-26: quotas are usually per minute), or as long as the provider asks if that's longer. Once some sentences got through, the next wait is a minute again. Files changed outside Tome are noticed at the next start (S4).
@@ -409,3 +409,10 @@ Renamed from Tracker, the user's wish, before the code is published. Replaces D-
 - **An older version** doesn't know the new names. To go back to one, rename both by hand first.
 - **Docker:** the image, the Compose project and service, and `TOME_VERSION` are renamed. The old container has to be stopped by hand ([INSTALL.md](../docker/INSTALL.md)).
 - Tags, and the messages of older commits, stay as they are.
+
+## D-068 — Autocomplete offers names without a page (2026-12-28, accepted)
+The user's wish: notes about a subject often pile up under a link long before its page is written. That name should be offered like any other.
+- **Which:** every name linked to with `[[…]]`, `#…` or `tags::` that no page, alias or done task has, spelled as it was first written. Not journal days, nor day colors (`color:: #D97706`), which only look like tags. A name is gone from the list once nothing links to it.
+- **UI:** among the matches by name, labelled "no page yet". Names that start with what's typed come first, and pages before names without one.
+- **Up to date:** `GET /api/unwritten` is loaded with the page list and kept for offline use, and loaded again when a save changes which names a page links to. So a name just used is offered in the next block.
+- **By meaning (amends D-041):** the text of the name is embedded, as are the sentences that link to it, which was so already. New is that names only linked to in properties count too. For that, those names are sent to the provider, but nothing else of the properties. Names that contain a URL aren't.

@@ -1,13 +1,13 @@
 //! In-memory index over all pages: name/alias resolution and backlinks.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::parse::{ParsedPage, Property, aliases, parse_page};
+use crate::parse::{ParsedPage, Property, aliases, parse_page, property_refs};
 use crate::task::{Task, TaskKind, TaskList, TaskSummary};
-use crate::{PageKind, PageSummary};
+use crate::{Config, PageKind, PageSummary};
 use chrono::NaiveDate;
 
 #[derive(Debug)]
@@ -209,6 +209,27 @@ impl Index {
         self.by_name
             .iter()
             .filter_map(|(name, &i)| Some((name.as_str(), self.pages[i].task.as_ref()?.kind)))
+    }
+
+    /// Names that are referenced but lead to no indexed page, by normalized
+    /// name, as first written. Journal titles aren't included: every day has a
+    /// journal. Nor are day colors (`color:: #D97706`), which only look like
+    /// tags. Tasks in `done/` are, as they aren't indexed.
+    pub fn unwritten(&self, config: &Config) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        for page in &self.pages {
+            let blocks = page.parsed.blocks.iter().flat_map(|b| &b.refs);
+            let properties = page.parsed.page_properties.iter();
+            let properties = properties
+                .filter(|p| !p.0.eq_ignore_ascii_case("color"))
+                .flat_map(property_refs);
+            for name in properties.chain(blocks.cloned()) {
+                if self.resolve(&name).is_none() && config.parse_journal_title(&name).is_none() {
+                    out.entry(normalize(&name)).or_insert(name);
+                }
+            }
+        }
+        out
     }
 
     /// Finds a page by name or alias (case-insensitive).
@@ -550,6 +571,36 @@ mod tests {
         assert!(idx.resolve("delta").is_none());
         assert!(!idx.backlinks("beta").iter().any(|g| g.title == "Delta"));
         assert_eq!(idx.pages().count(), 5);
+    }
+
+    #[test]
+    fn lists_names_without_a_page() {
+        let config = Config::from_edn(r#"{:journal/page-title-format "yyyy/MM/dd"}"#);
+        let unwritten =
+            |idx: &Index| -> Vec<(String, String)> { idx.unwritten(&config).into_iter().collect() };
+        let pair = |id: &str, name: &str| (id.to_owned(), name.to_owned());
+        let mut idx = index();
+        // From page properties (`tags::`) and blocks; not the pages, aliases and journals.
+        assert_eq!(
+            unwritten(&idx),
+            [pair("missing", "missing"), pair("topic", "topic")]
+        );
+
+        // Once each, as first written. Days without a journal aren't names.
+        idx.upsert(
+            page("Aaa", PageKind::Page, None),
+            "- [[Big Idea]], #[[big idea]], [[2026/12/31]]\n  owner:: [[Bob]]\n- `[[code]]`\n",
+        );
+        // Gets a page.
+        idx.upsert(page("Topic", PageKind::Page, None), "");
+        assert_eq!(
+            unwritten(&idx),
+            [
+                pair("big idea", "Big Idea"),
+                pair("bob", "Bob"),
+                pair("missing", "missing")
+            ]
+        );
     }
 
     #[test]

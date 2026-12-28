@@ -183,6 +183,12 @@ async fn finds_related_pages_and_follows_edits() {
     server.wait_for("giraffe", &["Anna", "Notes", "Zoo"]).await;
     server.save("Notes", "- Nothing\n").await;
     server.wait_for("giraffe", &["Zoo"]).await;
+
+    // By its name alone, linked to in a property and without a page.
+    server
+        .save("Notes", "tags:: elephants\n\n- Nothing\n")
+        .await;
+    server.wait_for("giraffe", &["Zoo", "elephants"]).await;
     server.stop().await;
 }
 

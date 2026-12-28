@@ -320,6 +320,19 @@ impl Graph {
             .collect()
     }
 
+    /// Names that are referenced but have no page yet, as first written,
+    /// sorted. Tasks in `done/` have one.
+    pub fn unwritten(&self, index: &Index) -> Vec<String> {
+        let mut names = index.unwritten(&self.config);
+        for (title, path) in self.done_files().unwrap_or_default() {
+            names.remove(&index::normalize(&title));
+            for alias in parse::aliases(&self.properties(&path).unwrap_or_default()) {
+                names.remove(&index::normalize(&alias));
+            }
+        }
+        names.into_values().collect()
+    }
+
     /// The page properties of a file; `None` if it can't be read.
     fn properties(&self, rel_path: &str) -> Option<Vec<Property>> {
         Some(parse::parse_page(&self.read(rel_path).ok()?).page_properties)
@@ -602,6 +615,29 @@ mod tests {
             task::TaskState::Attention
         );
         assert!(task_info("pages/T.md", "- not a task\n", today()).is_none());
+    }
+
+    #[test]
+    fn unwritten_names_leave_out_done_tasks() {
+        let graph = Graph::open(fixture_graph()).unwrap();
+        let index = graph.build_index().unwrap();
+        // Not "Buy gifts", which is in done/, nor names only used there, nor a day's color.
+        assert_eq!(
+            graph.unwritten(&index),
+            ["Bob", "City Hall", "Deep Work", "project", "reading"]
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        for (path, content) in [
+            ("pages/A.md", "- [[Old]], [[Ancient]] and [[New]]\n"),
+            ("done/Old.md", "alias:: Ancient\ntype:: task\n"),
+        ] {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        let graph = Graph::open(dir.path()).unwrap();
+        assert_eq!(graph.unwritten(&graph.build_index().unwrap()), ["New"]);
     }
 
     #[test]

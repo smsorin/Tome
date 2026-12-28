@@ -28,6 +28,7 @@
     outline = false,
     label,
     titles = () => [],
+    unwritten = () => [],
     focus = true,
     onchange,
     onkey = () => false,
@@ -40,6 +41,8 @@
     outline?: boolean
     label: string
     titles?: () => string[]
+    /** Names that are linked to but have no page yet, to complete as well. */
+    unwritten?: () => string[]
     /** Take the focus right away. */
     focus?: boolean
     onchange: (text: string) => void
@@ -62,7 +65,7 @@
     if (last?.key === key) {
       last.options = withRelated(query, last.byName, last.related)
     } else {
-      const byName = nameMatches(query, titles())
+      const byName = nameMatches(query, titles(), unwritten())
       last = { key, byName, related: [], options: byName }
       if (query.text && ctx.view) findRelated(ctx.view, query.text, last)
     }
