@@ -115,7 +115,7 @@ Current state: the index (`crates/graph/src/index.rs`) is built at startup and u
 | GET | `/assets/*` | Files from the graph's `assets/` dir |
 | GET | `/api/conflicts` | Outstanding unresolved conflicts |
 
-Versions are jj commit ids, opaque to the client. Every write carries `base_version`, and stale writes go through the jj merge path (offline-and-sync.md). No passwords: the network is trusted, and TLS comes from a reverse proxy. With `--approve-devices`, every route but `/api/health` answers only approved devices, recognised by a cookie, and others get `403` with a code to approve them by (D-034).
+Versions are jj commit ids, opaque to the client. Every write carries `base_version`, and stale writes go through the jj merge path (offline-and-sync.md). No passwords: the network is trusted, and TLS comes from a reverse proxy. With `--approve-devices`, every route but `/api/health` and `/api/device` answers only approved devices, recognised by a cookie, and others get `403` with a code to approve them by. A request without the cookie gets `401`, and the app then asks for a token with `POST /api/device` (D-034).
 
 ## Repository layout (proposed)
 ```

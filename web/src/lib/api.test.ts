@@ -236,3 +236,43 @@ describe('a device the server refuses (D-034)', () => {
     expect(connection.denied).toBeNull()
   })
 })
+
+describe('a device without a token (D-034)', () => {
+  const noToken = () => new Response(JSON.stringify({ error: 'no device token' }), { status: 401 })
+  /** A server that answers `/api/device` with a cookie, which the browser keeps if `keeps`. */
+  function server(keeps = true) {
+    let cookie = false
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
+      const sent = cookie
+      await new Promise((r) => setTimeout(r))
+      if (url !== '/api/device') return sent ? new Response('[]') : noToken()
+      cookie = keeps
+      return new Response(null, { status: 204 })
+    })
+    vi.stubGlobal('fetch', fetch)
+    return () => fetch.mock.calls.filter(([url]) => url === '/api/device')
+  }
+
+  it('asks for one, once for all requests, and sends them again', async () => {
+    const asked = server()
+    await expect(Promise.all([api.pages(), api.unwritten(), api.addWord('x')])).resolves.toEqual([[], [], []])
+    expect(asked()).toEqual([
+      ['/api/device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }],
+    ])
+    expect(connection.denied).toBeNull()
+  })
+
+  it('says so if the browser does not keep the cookie, without trying forever', async () => {
+    const asked = server(false)
+    await expect(api.pages()).rejects.toThrow("this browser doesn't keep Tome's cookie")
+    await expect(api.addWord('x')).rejects.toThrow("this browser doesn't keep Tome's cookie")
+    expect(asked()).toHaveLength(2)
+  })
+
+  it('leaves a 401 from something else alone', async () => {
+    const fetch = vi.fn(async () => new Response('login', { status: 401 }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(api.pages()).rejects.toThrow('/api/pages: HTTP 401')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})

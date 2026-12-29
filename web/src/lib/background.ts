@@ -59,7 +59,7 @@ const request = (path: string, init: RequestInit = {}) =>
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
 
-/** Sends the page's entry. False if this device isn't approved (D-034): the rest would be refused too. */
+/** Sends the page's entry. False if this device isn't approved or has no token (D-034): the rest would be refused too. */
 async function send(title: string): Promise<boolean> {
   const e = await pendingFor(title) // the app may have sent it meanwhile
   if (!e) return true
@@ -68,7 +68,7 @@ async function send(title: string): Promise<boolean> {
     body: JSON.stringify({ content: e.content, base_version: e.base, base_content: e.baseContent }),
   })
   if (UNREACHABLE.has(resp.status)) throw new Error(`can't reach the server: HTTP ${resp.status}`)
-  if (!resp.ok) return resp.status !== 403
+  if (!resp.ok) return resp.status !== 403 && resp.status !== 401
   const result = (await resp.json()) as SaveResult
   // The receipt first: if the worker is stopped in between, the entry is sent
   // again, which changes nothing.

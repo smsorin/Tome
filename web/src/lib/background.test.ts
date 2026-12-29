@@ -61,6 +61,10 @@ describe('sendWaiting', () => {
     let fetch = mockFetch({ 'PUT /api/pages/A': 403 })
     await sendWaiting(closed)
     expect(fetch).toHaveBeenCalledTimes(1)
+    fetch = mockFetch({ 'PUT /api/pages/A': 401 }) // no token
+    await sendWaiting(closed)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(await allPending()).toHaveLength(2)
     fetch = mockFetch({ 'PUT /api/pages/A': 409, 'PUT /api/pages/B': accept, '/api/pages/B': 500 })
     await sendWaiting(closed)
     expect((await allPending()).map((p) => p.title)).toEqual(['A'])

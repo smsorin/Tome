@@ -38,6 +38,7 @@ wait_up() {
 wait_up
 [[ $(docker compose port tome 4747) == "127.0.0.1:$PORT" ]] || die "not only on 127.0.0.1"
 
+api -H 'Content-Type: application/json' -d '{}' "$url/api/device"
 code=$(api "$url/api/today" 2>/dev/null | sed -n 's/.*"code":"\([A-Z0-9]*\)".*/\1/p') || true
 [[ -n $code ]] || die "no code for a new device"
 docker compose exec -T tome tome devices allow "$code" --name test

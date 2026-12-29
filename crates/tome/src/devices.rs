@@ -1,6 +1,7 @@
 //! Device approval (`--approve-devices`, D-034).
 //!
-//! Every browser gets a random 256-bit token in a cookie. The API answers
+//! Every browser gets a random 256-bit token in a cookie, when the app asks
+//! for one. The API answers
 //! only tokens that were approved on the server with
 //! `tome devices allow CODE --name NAME`, where CODE is the short code the
 //! denied device shows. Codes are temporary (an hour); the token is the
@@ -80,6 +81,11 @@ pub fn valid_token(token: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Browsers can send anything as their name, so only the start is kept.
+pub fn short_agent(agent: &str) -> String {
+    agent.chars().take(MAX_AGENT).collect()
+}
+
 fn hash(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
 }
@@ -125,6 +131,17 @@ fn write_list<T: Serialize>(path: &Path, list: &[T]) -> io::Result<()> {
     tmp.write_all(b"\n")?;
     tmp.persist(path).map_err(|e| e.error)?;
     Ok(())
+}
+
+/// Lets one command at a time change `devices.json`, until it's dropped.
+/// Otherwise, of two devices approved at once, one could get lost.
+fn lock(root: &Path) -> anyhow::Result<std::fs::File> {
+    let dir = state_dir(root);
+    let path = dir.join("devices.lock");
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::File::create(&path))
+        .and_then(|file| file.lock().map(|()| file))
+        .with_context(|| format!("locking {}", path.display()))
 }
 
 /// The server's view: approved hashes (re-read when the file changes) and
@@ -214,7 +231,7 @@ impl Devices {
                 hash,
                 seen: now,
                 client: client.to_owned(),
-                agent: agent.chars().take(MAX_AGENT).collect(),
+                agent: short_agent(agent),
             });
             changed = true;
             Access::Denied { code }
@@ -290,6 +307,7 @@ pub fn allow(root: &Path, code: &str, name: &str, now: i64) -> anyhow::Result<()
     if name.is_empty() {
         bail!("the device needs a name, e.g. --name Phone");
     }
+    let _lock = lock(root)?;
     let path = state_dir(root).join(DEVICES_FILE);
     let mut allowed: Vec<Allowed> = read_list(&path)?;
     if allowed.iter().any(|a| a.name.eq_ignore_ascii_case(name)) {
@@ -315,6 +333,7 @@ pub fn allow(root: &Path, code: &str, name: &str, now: i64) -> anyhow::Result<()
 
 /// `tome devices revoke NAME`.
 pub fn revoke(root: &Path, name: &str) -> anyhow::Result<()> {
+    let _lock = lock(root)?;
     let path = state_dir(root).join(DEVICES_FILE);
     let mut allowed: Vec<Allowed> = read_list(&path)?;
     let before = allowed.len();
@@ -429,6 +448,21 @@ mod tests {
         revoke(dir.path(), "phone").unwrap();
         let again = denied_code(devices.check(&token, "x", "y", NOW + 300).unwrap());
         assert_ne!(again, code);
+    }
+
+    #[test]
+    fn devices_approved_at_the_same_time_are_all_kept() {
+        let dir = repo();
+        let devices = Devices::open(dir.path()).unwrap();
+        std::thread::scope(|s| {
+            for i in 0..MAX_PENDING {
+                let code = denied_code(devices.check(&new_token(), "", "", NOW).unwrap());
+                let root = dir.path();
+                s.spawn(move || allow(root, &code, &format!("d{i}"), NOW).unwrap());
+            }
+        });
+        let allowed: Vec<Allowed> = read_list(&state_dir(dir.path()).join(DEVICES_FILE)).unwrap();
+        assert_eq!(allowed.len(), MAX_PENDING);
     }
 
     #[test]

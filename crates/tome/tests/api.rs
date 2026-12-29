@@ -954,6 +954,37 @@ async fn device_get(
     (status, set_cookie, json)
 }
 
+/// Asks for a device token (`POST /api/device`), like the app does; returns
+/// the status and the cookie set.
+async fn ask_token(
+    app: &axum::Router,
+    cookie: Option<&str>,
+    headers: &[(&str, &str)],
+) -> (StatusCode, Option<String>) {
+    let mut req = Request::post("/api/device").header("content-type", "application/json");
+    if let Some(c) = cookie {
+        req = req.header("cookie", c);
+    }
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let resp = app
+        .clone()
+        .oneshot(req.body(Body::from("{}")).unwrap())
+        .await
+        .unwrap();
+    let set_cookie = resp.headers().get("set-cookie");
+    (
+        resp.status(),
+        set_cookie.map(|v| v.to_str().unwrap().to_owned()),
+    )
+}
+
+/// The cookie (`tracker_device=<token>`) of a new device.
+async fn new_device(app: &axum::Router) -> String {
+    cookie_pair(&ask_token(app, None, &[]).await.1.unwrap())
+}
+
 /// `tracker_device=<token>` from a Set-Cookie value.
 fn cookie_pair(set_cookie: &str) -> String {
     set_cookie.split(';').next().unwrap().to_owned()
@@ -964,18 +995,21 @@ async fn unapproved_devices_get_a_code_and_no_data() {
     let dir = common::fixture_repo();
     let app = guarded_app(dir.path());
 
-    let (status, set_cookie, body) = device_get(&app, "/api/pages", None, &[], None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(body["error"], "device not allowed");
-    let code = body["code"].as_str().unwrap().to_owned();
-    assert_eq!(code.len(), 6);
+    let (status, set_cookie) = ask_token(&app, None, &[]).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
     let set_cookie = set_cookie.unwrap();
     assert!(
-        set_cookie.ends_with("; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict"),
+        set_cookie.ends_with("; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax"),
         "{set_cookie}"
     );
     let cookie = cookie_pair(&set_cookie);
     assert_eq!(cookie.len(), "tracker_device=".len() + 64, "{cookie}");
+
+    let (status, _, body) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "device not allowed");
+    let code = body["code"].as_str().unwrap().to_owned();
+    assert_eq!(code.len(), 6);
 
     // The same device keeps its code; every protected route is closed.
     for uri in [
@@ -1002,8 +1036,8 @@ async fn unapproved_devices_get_a_code_and_no_data() {
 async fn approved_devices_get_through_until_revoked() {
     let dir = common::fixture_repo();
     let app = guarded_app(dir.path());
-    let (_, set_cookie, body) = device_get(&app, "/api/pages", None, &[], None).await;
-    let cookie = cookie_pair(&set_cookie.unwrap());
+    let cookie = new_device(&app).await;
+    let (_, _, body) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
     let code = body["code"].as_str().unwrap();
 
     let root = dir.path().canonicalize().unwrap();
@@ -1024,7 +1058,7 @@ async fn approved_devices_get_through_until_revoked() {
 }
 
 #[tokio::test]
-async fn forged_or_malformed_cookies_get_a_new_token() {
+async fn malformed_cookies_count_as_none() {
     let dir = common::fixture_repo();
     let app = guarded_app(dir.path());
     for bad in [
@@ -1033,9 +1067,9 @@ async fn forged_or_malformed_cookies_get_a_new_token() {
         "tracker_device",
         "other=1",
     ] {
-        let (status, set_cookie, _) = device_get(&app, "/api/pages", Some(bad), &[], None).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{bad}");
-        let fresh = cookie_pair(&set_cookie.unwrap());
+        let (status, ..) = device_get(&app, "/api/pages", Some(bad), &[], None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{bad}");
+        let fresh = cookie_pair(&ask_token(&app, Some(bad), &[]).await.1.unwrap());
         assert_ne!(fresh, bad);
         assert_eq!(fresh.len(), "tracker_device=".len() + 64);
     }
@@ -1048,21 +1082,19 @@ async fn records_where_a_waiting_device_is_and_marks_https_cookies_secure() {
     let root = dir.path().canonicalize().unwrap();
     let peer = "192.168.1.37:5555".parse().unwrap();
 
-    let (_, set_cookie, _) = device_get(
-        &app,
-        "/api/pages",
-        None,
-        &[("user-agent", "Phone browser")],
-        Some(peer),
-    )
-    .await;
-    assert!(!set_cookie.unwrap().contains("Secure"));
+    let phone = new_device(&app).await;
+    let agent = [("user-agent", "Phone browser")];
+    let (_, renewed, _) = device_get(&app, "/api/pages", Some(&phone), &agent, Some(peer)).await;
+    assert!(!renewed.unwrap().contains("Secure"));
     let proxied = [
         ("x-forwarded-for", "10.8.0.5, 127.0.0.1"),
         ("x-forwarded-proto", "https"),
     ];
-    let (_, set_cookie, _) = device_get(&app, "/api/pages", None, &proxied, Some(peer)).await;
-    assert!(set_cookie.unwrap().ends_with("; Secure"));
+    let set_cookie = ask_token(&app, None, &proxied).await.1.unwrap();
+    assert!(set_cookie.ends_with("; Secure"));
+    let other = cookie_pair(&set_cookie);
+    let (_, renewed, _) = device_get(&app, "/api/pages", Some(&other), &proxied, Some(peer)).await;
+    assert!(renewed.unwrap().ends_with("; Secure"));
 
     let mut out = Vec::new();
     tome::devices::list(&root, chrono::Utc::now().timestamp(), &mut out).unwrap();
@@ -1077,7 +1109,8 @@ async fn device_state_errors_are_500s() {
     let app = guarded_app(dir.path());
     let state = dir.path().join(".jj/tome");
     std::fs::write(state.join("devices.json"), "not json").unwrap();
-    let (status, _, body) = device_get(&app, "/api/pages", None, &[], None).await;
+    let cookie = new_device(&app).await;
+    let (status, _, body) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(
         body["error"].as_str().unwrap().contains("devices.json"),
@@ -1085,22 +1118,45 @@ async fn device_state_errors_are_500s() {
     );
 }
 
+/// Browsers sometimes leave the cookie out. Answering with a new token would
+/// replace the approved one for good.
 #[tokio::test]
-async fn the_page_itself_hands_out_the_device_cookie() {
+async fn a_request_without_the_cookie_gets_no_new_token() {
     let dir = common::fixture_repo();
     let app = guarded_app(dir.path());
-    let (_, set_cookie, _) = device_get(&app, "/", None, &[], None).await;
-    let cookie = cookie_pair(&set_cookie.unwrap());
-    // API requests made with it all share one code.
-    let (_, again, a) = device_get(&app, "/api/pages", Some(&cookie), &[], None).await;
-    let (_, _, b) = device_get(&app, "/api/today", Some(&cookie), &[], None).await;
-    assert_eq!(a["code"], b["code"]);
-    assert_eq!(cookie_pair(&again.unwrap()), cookie);
-    // A device that has one keeps it; without approval on, none is handed out.
-    let (_, kept, _) = device_get(&app, "/today", Some(&cookie), &[], None).await;
-    assert_eq!(kept, None);
-    let (_, none, _) = device_get(&app_on(dir.path(), 24), "/", None, &[], None).await;
-    assert_eq!(none, None);
+    let html = [("accept", "text/html")];
+    for uri in ["/", "/today", "/manifest.webmanifest"] {
+        let (_, set_cookie, _) = device_get(&app, uri, None, &html, None).await;
+        assert_eq!(set_cookie, None, "{uri}");
+    }
+    let (status, set_cookie, body) = device_get(&app, "/api/pages", None, &[], None).await;
+    assert_eq!((status, set_cookie), (StatusCode::UNAUTHORIZED, None));
+    assert_eq!(body, serde_json::json!({ "error": "no device token" }));
+    // Nothing waits for approval, as nothing could be approved.
+    let pending = std::fs::read_to_string(dir.path().join(".jj/tome/pending.json")).unwrap();
+    assert_eq!(pending.trim(), "[]");
+}
+
+#[tokio::test]
+async fn a_token_is_only_handed_out_to_the_app_and_if_there_is_none() {
+    let dir = common::fixture_repo();
+    let app = guarded_app(dir.path());
+    let cookie = new_device(&app).await;
+    let again = ask_token(&app, Some(&cookie), &[]).await;
+    assert_eq!(again, (StatusCode::NO_CONTENT, None));
+
+    // A form on another site can post here, without the cookie, but not JSON.
+    let form = Request::post("/api/device")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from("a=b"))
+        .unwrap();
+    let resp = app.clone().oneshot(form).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert!(resp.headers().get("set-cookie").is_none());
+
+    // Without approval on, there are no tokens.
+    let open = ask_token(&app_on(dir.path(), 24), None, &[]).await;
+    assert_eq!(open, (StatusCode::NO_CONTENT, None));
 }
 
 async fn search(app: &axum::Router, query: &str) -> serde_json::Value {

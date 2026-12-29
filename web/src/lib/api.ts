@@ -62,12 +62,39 @@ export class DeniedError extends Error {
   }
 }
 
+async function lacksToken(resp: Response): Promise<boolean> {
+  if (resp.status !== 401) return false
+  const body = (await resp.clone().json().catch(() => null)) as { error?: string } | null
+  return body?.error === 'no device token'
+}
+
+let asking: Promise<unknown> | null = null
+
+/**
+ * Fetches; a device that has no token yet gets one first (D-034). Requests
+ * sent together share it: with a token each, they'd show different codes.
+ */
+async function request(path: string, init: RequestInit): Promise<Response> {
+  const resp = await fetch(path, init)
+  if (!(await lacksToken(resp))) return resp
+  asking ??= fetch('/api/device', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  }).finally(() => (asking = null))
+  await asking
+  return fetch(path, init)
+}
+
 /**
  * Throws `DeniedError` if `resp` is the server refusing this device. The
  * copies kept for offline reading go too; edits waiting in the outbox stay,
  * to be sent once the device is approved again.
  */
 async function checkDenied(resp: Response): Promise<void> {
+  if (await lacksToken(resp)) {
+    throw new Error("this browser doesn't keep Tome's cookie, so this device can't be approved.")
+  }
   if (resp.status !== 403) return
   const body = await resp
     .clone()
@@ -88,7 +115,7 @@ async function checkDenied(resp: Response): Promise<void> {
 async function fetchJson<T>(path: string): Promise<T | null> {
   let resp: Response
   try {
-    resp = await fetch(path, { headers: { Accept: 'application/json' } })
+    resp = await request(path, { headers: { Accept: 'application/json' } })
   } catch {
     connection.online = false
     return null
@@ -123,7 +150,7 @@ async function getJson<T>(path: string): Promise<T> {
 async function sendJson<T>(method: 'PUT' | 'POST', path: string, body: unknown, keepalive = false): Promise<T> {
   let resp: Response
   try {
-    resp = await fetch(path, {
+    resp = await request(path, {
       method,
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

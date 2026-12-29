@@ -176,11 +176,22 @@ fn devices(dir: &std::path::Path, args: &[&str]) -> (bool, String, String) {
 #[test]
 fn devices_are_approved_from_the_command_line() {
     let dir = common::fixture_repo();
-    let (mut child, addr, _stderr) = start_with(dir.path(), &["--approve-devices"]);
+    let (mut child, addr, mut stderr) = start_with(dir.path(), &["--approve-devices"]);
 
-    let resp = http_get_with(&addr, "/api/pages", "User-Agent: Phone browser\r\n");
-    assert!(resp.starts_with("HTTP/1.0 403"), "{resp}");
-    let code = resp.split(r#""code":""#).nth(1).unwrap()[..6].to_owned();
+    let agent = "User-Agent: Phone browser\r\n";
+    let page = format!("{agent}Accept: text/html\r\nSec-Fetch-Site: cross-site\r\n");
+    http_get_with(&addr, "/tasks?q=secret", &page);
+    let resp = http_get_with(&addr, "/api/search?q=secret", agent);
+    assert!(resp.starts_with("HTTP/1.0 401"), "{resp}");
+    let mut stream = TcpStream::connect(&addr).unwrap();
+    write!(
+        stream,
+        "POST /api/device HTTP/1.0\r\nHost: {addr}\r\n{agent}\
+         Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"
+    )
+    .unwrap();
+    let mut resp = String::new();
+    stream.read_to_string(&mut resp).unwrap();
     let cookie = resp
         .lines()
         .find_map(|l| l.strip_prefix("set-cookie: "))
@@ -189,6 +200,10 @@ fn devices_are_approved_from_the_command_line() {
         .next()
         .unwrap()
         .to_owned();
+    let with_cookie = format!("{agent}Cookie: {cookie}\r\n");
+    let resp = http_get_with(&addr, "/api/pages", &with_cookie);
+    assert!(resp.starts_with("HTTP/1.0 403"), "{resp}");
+    let code = resp.split(r#""code":""#).nth(1).unwrap()[..6].to_owned();
 
     let (ok, out, _) = devices(dir.path(), &[]);
     assert!(ok);
@@ -219,6 +234,23 @@ fn devices_are_approved_from_the_command_line() {
     assert!(err.contains("no approved device is named"), "{err}");
     child.kill().unwrap();
     child.wait().unwrap();
+
+    // The log tells how a device came without its token, but gives away
+    // neither tokens nor searches.
+    let mut log = String::new();
+    stderr.read_to_string(&mut log).unwrap();
+    for (what, path, site) in [
+        ("page loaded without a token", "/tasks", "cross-site"),
+        ("API request without a token", "/api/search", "unknown"),
+        ("new device token issued", "/api/device", "unknown"),
+    ] {
+        let line = log.lines().find(|l| l.contains(what)).expect(what);
+        for part in [path, site, "Phone browser"] {
+            assert!(line.contains(part), "{part}: {line}");
+        }
+    }
+    let token = cookie.split('=').nth(1).unwrap();
+    assert!(!log.contains(token) && !log.contains("secret"), "{log}");
 }
 
 #[test]

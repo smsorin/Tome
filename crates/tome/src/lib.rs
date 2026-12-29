@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use anyhow::Context;
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, Path, Query, Request, State},
+    extract::{ConnectInfo, OriginalUri, Path, Query, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -406,7 +406,7 @@ pub async fn run(
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    // Everything but /health is for approved devices only (D-034).
+    // Everything but /health and /device is for approved devices only (D-034).
     let api = Router::new()
         .route("/pages", get(list_pages))
         .route("/pages/{*name}", get(view_page).put(save_page))
@@ -439,21 +439,22 @@ pub fn router(state: Arc<AppState>) -> Router {
             state.clone(),
             approved_devices,
         ))
+        .route("/device", post(issue_device_token))
         .route("/health", get(health))
         .fallback(|| async { StatusCode::NOT_FOUND });
 
     Router::new()
-        .nest("/api", api)
         .fallback(assets::serve::<assets::WebDist>)
         .layer(middleware::from_fn_with_state(
             state.clone(),
-            issue_device_cookie,
+            log_pages_without_token,
         ))
+        .nest("/api", api)
         .with_state(state)
 }
 
 /// Lets only approved devices through, with `--approve-devices`. Every
-/// answer (re)sets the device cookie, so it lives as long as it's used.
+/// answer sets the device cookie again, so it lives as long as it's used.
 async fn approved_devices(
     State(state): State<Arc<AppState>>,
     req: Request,
@@ -463,8 +464,15 @@ async fn approved_devices(
         return next.run(req).await;
     };
     let headers = req.headers();
-    let token = device_token(headers).unwrap_or_else(devices::new_token);
-    let https = header_str(headers, "x-forwarded-proto") == Some("https");
+    let Some(token) = device_token(headers) else {
+        // The request's own URI lacks the /api it's nested under.
+        let uri = req.extensions().get::<OriginalUri>();
+        let path = uri.map_or(req.uri().path(), |u| u.0.path());
+        log_no_token(headers, path, "API request without a token");
+        let body = json!({ "error": "no device token" });
+        return (StatusCode::UNAUTHORIZED, Json(body)).into_response();
+    };
+    let https = is_https(headers);
     let peer = req
         .extensions()
         .get::<ConnectInfo<std::net::SocketAddr>>()
@@ -496,26 +504,53 @@ async fn approved_devices(
     resp
 }
 
-/// Gives a device without a token one with the page itself, before the app
-/// starts: its first API requests go out together, and without a cookie
-/// each would get a different token and code.
-async fn issue_device_cookie(
+/// Hands a device its token, if it has none. Nothing else does (D-034):
+/// browsers sometimes leave the cookie out, and a new token in the answer
+/// would replace an approved one for good. The app asks once, when the API
+/// answers that there's no token. Taking only JSON keeps out forms on other
+/// sites, which are sent without the cookie too.
+async fn issue_device_token(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(_): Json<serde_json::Value>,
+) -> Response {
+    let mut resp = StatusCode::NO_CONTENT.into_response();
+    if state.devices.is_some() && device_token(&headers).is_none() {
+        log_no_token(&headers, "/api/device", "new device token issued");
+        resp.headers_mut().append(
+            header::SET_COOKIE,
+            device_cookie(&devices::new_token(), is_https(&headers)),
+        );
+    }
+    resp
+}
+
+/// Logs page loads without a device token: a clue if a device loses its
+/// approval. Not other files: browsers always fetch some without cookies.
+async fn log_pages_without_token(
     State(state): State<Arc<AppState>>,
     req: Request,
     next: Next,
 ) -> Response {
-    let fresh = state.devices.is_some()
-        && !req.uri().path().starts_with("/api/")
-        && device_token(req.headers()).is_none();
-    let https = header_str(req.headers(), "x-forwarded-proto") == Some("https");
-    let mut resp = next.run(req).await;
-    if fresh {
-        resp.headers_mut().append(
-            header::SET_COOKIE,
-            device_cookie(&devices::new_token(), https),
-        );
+    let headers = req.headers();
+    if state.devices.is_some()
+        && header_str(headers, "accept").is_some_and(|v| v.contains("text/html"))
+        && device_token(headers).is_none()
+    {
+        log_no_token(headers, req.uri().path(), "page loaded without a token");
     }
-    resp
+    next.run(req).await
+}
+
+/// The query is left out by the callers: it can hold text from the notes.
+fn log_no_token(headers: &HeaderMap, path: &str, what: &str) {
+    let agent = devices::short_agent(header_str(headers, "user-agent").unwrap_or_default());
+    let site = header_str(headers, "sec-fetch-site").unwrap_or("unknown");
+    tracing::info!(path, site, agent, "{what}");
+}
+
+fn is_https(headers: &HeaderMap) -> bool {
+    header_str(headers, "x-forwarded-proto") == Some("https")
 }
 
 fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -534,13 +569,13 @@ fn device_token(headers: &HeaderMap) -> Option<String> {
         .map(|(_, value)| value.to_owned())
 }
 
-/// Browsers cap cookies at 400 days; each answer renews it.
+/// Browsers cap cookies at 400 days; each API answer renews it.
 const COOKIE_MAX_AGE: u32 = 400 * 24 * 3600;
 
 fn device_cookie(token: &str, https: bool) -> HeaderValue {
     let secure = if https { "; Secure" } else { "" };
     let cookie = format!(
-        "{}={token}; Path=/; Max-Age={COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict{secure}",
+        "{}={token}; Path=/; Max-Age={COOKIE_MAX_AGE}; HttpOnly; SameSite=Lax{secure}",
         devices::COOKIE
     );
     HeaderValue::from_str(&cookie).expect("tokens are hex")

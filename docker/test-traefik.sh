@@ -44,9 +44,9 @@ for _ in $(seq 100); do get -f "$url/api/health" >/dev/null && up=1 && break; sl
 [[ -n $up ]] || die "Traefik doesn't reach Tome"
 echo "ok: Traefik serves Tome over HTTPS"
 
-denied=$(get -i "$url/api/today")
-grep -qi '^set-cookie: tracker_device=.*secure' <<<"$denied" || die "the cookie isn't Secure: $denied"
-code=$(sed -n 's/.*"code":"\([A-Z0-9]*\)".*/\1/p' <<<"$denied")
+issued=$(get -i -H 'Content-Type: application/json' -d '{}' "$url/api/device")
+grep -qi '^set-cookie: tracker_device=.*secure' <<<"$issued" || die "the cookie isn't Secure: $issued"
+code=$(get "$url/api/today" | sed -n 's/.*"code":"\([A-Z0-9]*\)".*/\1/p')
 docker compose exec -T tome tome devices allow "$code" --name test
 [[ $(get "$url/api/today") == *'"timezone"'* ]] || die "the approved device isn't let in"
 echo "ok: devices are approved through Traefik, with a Secure cookie"

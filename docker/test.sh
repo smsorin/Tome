@@ -36,6 +36,14 @@ get() {
   exec 3<&-
 }
 
+# PORT: asks for a device token, as the app does; prints the response.
+new_device() {
+  exec 3<>"/dev/tcp/127.0.0.1/$1" || return 1
+  printf 'POST /api/device HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}' >&3
+  cat <&3
+  exec 3<&-
+}
+
 refuses "/notes is not a mounted volume" "without a volume"
 mkdir "$tmp/empty"
 refuses "not the root of a jj repository" "an empty directory" -v "$tmp/empty:/notes"
@@ -48,13 +56,14 @@ refuses "can't write to" "a read-only mount" -v "$tmp/notes:/notes:ro"
 docker run -d --name "$NAME" --user "$user" -e TZ=Europe/Zurich \
   -v "$tmp/notes:/notes" -p 127.0.0.1::4747 "$IMAGE" >/dev/null
 port=$(docker port "$NAME" 4747/tcp | head -1 | sed 's/.*://')
-denied=
+issued=
 for _ in $(seq 50); do
-  denied=$(get "$port" /api/today 2>/dev/null) && break
+  issued=$(new_device "$port" 2>/dev/null) && break
   sleep 0.2
 done
+cookie=$(sed -n 's/^set-cookie: \(tracker_device=[0-9a-f]*\);.*/\1/p' <<<"$issued" | tr -d '\r')
+denied=$(get "$port" /api/today "Cookie: $cookie")
 code=$(sed -n 's/.*"code":"\([A-Z0-9]*\)".*/\1/p' <<<"$denied")
-cookie=$(sed -n 's/^set-cookie: \(tracker_device=[0-9a-f]*\);.*/\1/p' <<<"$denied" | tr -d '\r')
 if [[ $denied == *" 403 "* && -n $code && -n $cookie ]]; then
   echo "ok: refuses an unapproved device (code $code)"
 else

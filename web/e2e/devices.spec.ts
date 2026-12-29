@@ -36,6 +36,16 @@ test.describe('approval', () => {
     await expect(page.getByRole('heading', { level: 1, name: '2026/12/24' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Access denied' })).toHaveCount(0)
 
+    // Opened from another site, it stays approved. There's no service worker
+    // here, so the page itself comes from the server.
+    await page.route('http://elsewhere.test/', (route) =>
+      route.fulfill({ contentType: 'text/html', body: `<a href="http://127.0.0.1:${DEVICES_PORT}/">Tome</a>` }),
+    )
+    await page.goto('http://elsewhere.test/')
+    await page.getByRole('link', { name: 'Tome' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: '2026/12/24' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toHaveCount(0)
+
     execFileSync(tome, ['devices', 'revoke', info.project.name, '--dir', DEVICES_GRAPH])
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
